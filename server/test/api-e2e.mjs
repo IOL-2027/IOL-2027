@@ -179,7 +179,11 @@ signed.append('files', new Blob(['%PDF-1.4 signed forms'], { type: 'application/
 signed.append('files', new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], { type: 'image/jpeg' }), 'one-more.jpg')
 const upSigned = await tl.post(`/api/registration/delegations/${thaiId}/consent-files`, undefined, { form: signed })
 check('signed consent forms upload, several at once', upSigned.status === 201 && upSigned.json.attachments.length === 2, JSON.stringify(upSigned.json))
+// Run against a local API (files on disk in server/uploads), the removed form's file goes too.
+const consentFilesOnDisk = () => { try { return fs.readdirSync(`server/uploads/${thaiId}`).filter((f) => f.startsWith('consent-')).length } catch { return null } }
+const onDiskBefore = consentFilesOnDisk()
 check('a signed form uploaded by mistake can be removed', (await tl.req('DELETE', `/api/registration/attachments/${upSigned.json.attachments[1].id}/consent`)).status === 200)
+if (onDiskBefore !== null) check('the removed form leaves storage too', consentFilesOnDisk() === onDiskBefore - 1, `${onDiskBefore} -> ${consentFilesOnDisk()}`)
 const thaiPeople = (await tl.get(`/api/registration/delegations/${thaiId}`)).json.members
 check('a consent answer must be yes, no or blank (400)', (await tl.req('PUT', `/api/registration/delegations/${thaiId}/consents`, { answers: [{ memberId: thaiPeople[0].id, consents: 'maybe' }] })).status === 400)
 const answers = await tl.req('PUT', `/api/registration/delegations/${thaiId}/consents`, { answers: thaiPeople.map((m, i) => ({ memberId: m.id, consents: i !== 1 })) })
@@ -286,6 +290,14 @@ check('About you makes the jury member’s own record', jury.members.some((m) =>
 check('a jury member’s details open without a payment', (await juror.c.post(`/api/registration/delegations/${juror.id}/members`, { role: 'observer', displayName: 'Jury Guest' })).status === 201)
 check('a jury member brings at most the observer chosen (400)', (await juror.c.post(`/api/registration/delegations/${juror.id}/members`, { role: 'observer', displayName: 'Second Guest' })).status === 400)
 check('a jury member has no contestants (400)', (await juror.c.post(`/api/registration/delegations/${juror.id}/members`, { role: 'contestant', displayName: 'Kid' })).status === 400)
+// A jury member who saves an invoice for an observer, then drops the observer: the open invoice follows to 0 and nothing
+// is owed any more (release check, 29 Nov 2026).
+await juror2.c.patch(`/api/registration/delegations/${juror2.id}`, { nationalRepresentativeName: 'Ben Juror', needsAccommodation: true, numberOfObservers: 1, observerTeams: [0], singleRooms: { teamLeaders: [false], observers: [false] }, completedSteps: ['start', 'setup'] })
+const j2Invoice = await juror2.c.put(`/api/registration/delegations/${juror2.id}/invoice`, { recipientName: 'Ben Juror', invoiceCount: 1 })
+check('a jury member with an observer saves an invoice', j2Invoice.status === 200 || j2Invoice.status === 201, JSON.stringify(j2Invoice.json))
+await juror2.c.patch(`/api/registration/delegations/${juror2.id}`, { numberOfObservers: 0, observerTeams: [] })
+const j2 = (await juror2.c.get(`/api/registration/delegations/${juror2.id}`)).json
+check('dropping the observer brings the open invoice to 0', j2.fees.total === 0 && Number(j2.payments[0]?.amountDue) === 0, JSON.stringify([j2.fees.total, j2.payments]))
 const volunteer = await selfSignUp('IOL2027-VOL-TEST', 'volunteer.one@iol2027.test')
 check('a volunteer cannot bring an observer (400)', (await volunteer.c.patch(`/api/registration/delegations/${volunteer.id}`, { nationalRepresentativeName: 'Vee Volunteer', numberOfObservers: 1 })).status === 400)
 await volunteer.c.patch(`/api/registration/delegations/${volunteer.id}`, { nationalRepresentativeName: 'Vee Volunteer', needsAccommodation: false, numberOfObservers: 0, observerTeams: [], singleRooms: { teamLeaders: [true], observers: [] }, completedSteps: ['start', 'setup'] })

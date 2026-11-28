@@ -167,7 +167,7 @@ export async function missingTravel(delegationId) {
 
 /** What still stands between this registration and its QR badges. Empty when it is settled. */
 export async function badgeBlockers(delegationId) {
-  const d = (await query(`SELECT registration_status, payment_status, kind <> 'country' AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.delegation_id = d.id) AS nothing_to_pay
+  const d = (await query(`SELECT registration_status, payment_status, kind <> 'country' AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.delegation_id = d.id AND (p.amount_due > 0 OR p.status IN ('awaiting_review', 'approved'))) AS nothing_to_pay
      FROM delegations d WHERE id = $1`, [delegationId])).rows[0]
   if (!d) return ['Registration not found']
   const blockers = []

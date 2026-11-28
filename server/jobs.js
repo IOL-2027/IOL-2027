@@ -39,7 +39,7 @@ async function setState(key, value) {
 
 // Paid, or nothing to pay: a jury member or volunteer with no observer and no single room has no payment at all (submitting
 // asks for one whenever something is owed), and their badge must not wait for one (review of 27 Nov 2026).
-const settled = `registration_status NOT IN ('draft', 'cancelled') AND (payment_status = 'approved' OR (kind <> 'country' AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.delegation_id = delegations.id)))`
+const settled = `registration_status NOT IN ('draft', 'cancelled') AND (payment_status = 'approved' OR (kind <> 'country' AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.delegation_id = delegations.id AND (p.amount_due > 0 OR p.status IN ('awaiting_review', 'approved')))))`
 
 /** Registrations that look settled but whose Team Leader never got the badges. Their travel is checked on the way. */
 async function missedBadges() {
@@ -110,7 +110,9 @@ async function reminders(now) {
     { key: 'reminder_registration_end', deadline: fees.registrationEnds, title: 'Registration closes soon', lead: 'Please finish and submit your registration by', step: 'submit',
       items: async (d) => (d.registration_status === 'draft' ? (await missingFor(d.id)).missing : []) },
     { key: 'reminder_people', deadline: event.peopleDeadline, title: 'Everyone’s details are due soon', lead: 'Please complete everyone’s details in People by', step: 'people',
-      items: async (d) => (await missingFor(d.id)).missing.filter((item) => item.includes(':') && !/^Invoice/.test(item)) },
+      // Only what is entered in People: each person's gaps, contestants per team, observers. Travel, consent forms, team
+      // languages, Team Leaders' names and the invoice have their own steps (release check, 29 Nov 2026).
+      items: async (d) => (await missingFor(d.id)).missing.filter((item) => item.includes(':') && !/^(Invoice|Travel|Consent forms|Team Leaders):/.test(item) && !/: working language missing$/.test(item)) },
     { key: 'reminder_travel', deadline: event.travelDeadline, title: 'Flight details are due soon', lead: 'Please add everyone’s arrival and departure in Travel by', step: 'travel',
       items: async (d) => missingTravel(d.id) },
     { key: 'reminder_languages', deadline: event.languageLock, title: 'Contest languages lock soon', lead: 'Contest languages can be chosen and changed until', step: 'teams',

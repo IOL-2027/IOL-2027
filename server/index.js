@@ -13,7 +13,7 @@ import {
 } from './email.js'
 import { consentFileName, consentFormKind, consentPdf } from './consent-pdf.js'
 import { zipStore } from './zip.js'
-import { readUpload, saveUpload } from './storage.js'
+import { readUpload, removeUpload, saveUpload } from './storage.js'
 import { invoicePdf } from './invoice-pdf.js'
 import { badgeQrDataUrl, findBadge, issueBadge, missingTravel, sendBadgesIfSettled } from './badges.js'
 import {
@@ -584,8 +584,8 @@ app.patch('/api/registration/delegations/:delegationId', ...signedIn, delegation
     }
     // An invoice not paid yet follows the new numbers, as it does when Finance changes the fees, and the answers
     // reach the Team Leaders' and observers' records in People.
-    if ('singleRooms' in body) {
-      await syncSingleRooms(client, result.rows[0].id)
+    if ('singleRooms' in body) await syncSingleRooms(client, result.rows[0].id)
+    if (['singleRooms', 'numberOfObservers', 'numberOfTeams', 'feeCategory'].some((k) => k in body)) {
       const open = (await client.query(`SELECT id, fee_tier FROM payments WHERE delegation_id = $1 AND status IN ('awaiting_proof', 'rejected')`, [result.rows[0].id])).rows
       for (const p of open) await client.query('UPDATE payments SET amount_due = $1, updated_at = now() WHERE id = $2', [delegationFees(fees, result.rows[0], p.fee_tier).total, p.id])
     }
@@ -881,7 +881,7 @@ app.post('/api/registration/delegations/:delegationId/members', ...signedIn, del
   )
   await syncSingleRooms(requireDb(), req.params.delegationId)
   await insertAudit(requireDb(), { actorAccountId: req.user.id, delegationId: req.params.delegationId, eventType: 'member_added', entityType: 'member', entityId: result.rows[0].id })
-  consentFormsWhenReady(req.params.delegationId)
+  await consentFormsWhenReady(req.params.delegationId)
   res.status(201).json({ member: camelizeRow((await query('SELECT * FROM members WHERE id = $1', [result.rows[0].id])).rows[0]) })
 }))
 
@@ -910,7 +910,7 @@ app.patch('/api/registration/members/:memberId', ...signedIn, childAccess('membe
   await query(`UPDATE members SET ${sets.join(', ')} WHERE id = $${values.length}`, values)
   if (body.role) await syncSingleRooms(requireDb(), req.delegationId)
   await insertAudit(requireDb(), { actorAccountId: req.user.id, delegationId: req.delegationId, eventType: 'member_updated', entityType: 'member', entityId: req.params.memberId, details: { fields: Object.keys(req.body) } })
-  consentFormsWhenReady(req.delegationId)
+  await consentFormsWhenReady(req.delegationId)
   res.json({ member: camelizeRow((await query('SELECT * FROM members WHERE id = $1', [req.params.memberId])).rows[0]) })
 }))
 
@@ -970,6 +970,8 @@ app.post('/api/registration/members/:memberId/guardian-consent', ...signedIn, ch
 // The organisers go by the ticks and keep the files as evidence; nobody reads the files.
 const consentCountry = (d) => (d.kind === 'jury' ? 'IOL 2027 jury' : d.kind === 'volunteer' ? 'IOL 2027 volunteers' : d.country_territory)
 const MAX_CONSENT_FILES = 30
+// Files of up to 10 MB are held in memory during an upload, and the API has 512 MB: at most 10 in one upload.
+const MAX_CONSENT_FILES_AT_ONCE = 10
 
 app.get('/api/registration/members/:memberId/consent-form', ...signedIn, childAccess('members', 'memberId', 'read'), asyncHandler(async (req, res) => {
   const member = (await query('SELECT * FROM members WHERE id = $1', [req.params.memberId])).rows[0]
@@ -1032,7 +1034,9 @@ async function emailConsentFormsWhenReady(delegationId) {
     throw error
   }
 }
-const consentFormsWhenReady = (delegationId) => { emailConsentFormsWhenReady(delegationId).catch((e) => console.error(`consent forms: ${e.message}`)) }
+// Awaited by the saves that call it, so Cloud Run does not throttle or stop it once the response is out (release check,
+// 29 Nov 2026). It sends once per registration, when the last person's details are complete.
+const consentFormsWhenReady = (delegationId) => emailConsentFormsWhenReady(delegationId).catch((e) => console.error(`consent forms: ${e.message}`))
 
 app.post('/api/registration/delegations/:delegationId/consent-forms/email', ...signedIn, delegationAccess('write'), asyncHandler(async (req, res) => {
   const sent = await emailConsentForms(req.params.delegationId, true)
@@ -1057,7 +1061,7 @@ app.put('/api/registration/delegations/:delegationId/consents', ...signedIn, del
 }))
 
 // The signed forms: one PDF for everyone, or a file for each person, or photos of printed forms. Each upload adds to them.
-app.post('/api/registration/delegations/:delegationId/consent-files', ...signedIn, delegationAccess('write'), upload.array('files', MAX_CONSENT_FILES), asyncHandler(async (req, res) => {
+app.post('/api/registration/delegations/:delegationId/consent-files', ...signedIn, delegationAccess('write'), upload.array('files', MAX_CONSENT_FILES_AT_ONCE), asyncHandler(async (req, res) => {
   await requirePeopleOpen(req, req.params.delegationId)
   const files = req.files ?? []
   if (!files.length) throw new HttpError(400, 'Choose the signed consent forms to upload.')
@@ -1090,10 +1094,12 @@ app.delete('/api/registration/attachments/:attachmentId/consent', ...signedIn, a
   const d = (await query('SELECT registration_status FROM delegations WHERE id = $1', [attachment.delegation_id])).rows[0]
   const others = (await query(`SELECT count(*)::int AS n FROM attachments WHERE delegation_id = $1 AND kind = 'consent_form' AND id <> $2`, [attachment.delegation_id, attachment.id])).rows[0].n
   if (d.registration_status !== 'draft' && !others) throw new HttpError(409, 'Your registration is submitted, so one file of signed forms must stay. Upload the right one first, then remove this one.')
+  // Signed forms carry personal data (often a minor's and a parent's), so a removed one leaves storage too (release check, 29 Nov 2026).
   await withTransaction(async (client) => {
     await client.query('DELETE FROM attachments WHERE id = $1', [attachment.id])
     await insertAudit(client, { actorAccountId: req.user.id, delegationId: attachment.delegation_id, eventType: 'consent_form_removed', entityType: 'attachment', entityId: attachment.id, details: { originalFilename: attachment.original_filename } })
   })
+  await removeUpload(attachment.stored_path).catch((e) => console.error(`consent form file not removed: ${e.message}`))
   res.json({ ok: true })
 }))
 
@@ -1369,7 +1375,7 @@ async function notifySubmitted(d) {
   // A split invoice is attached as one PDF per payer, as each payer pays their own. A jury member or volunteer with
   // nothing to pay gets no invoice.
   const settings = await loadSettings(requireDb())
-  const owes = d.kind === 'country' || Boolean(payment) || delegationFees(settings.fees, d).total > 0
+  const owes = d.kind === 'country' || delegationFees(settings.fees, d).total > 0 || ['awaiting_review', 'approved'].includes(payment?.status)
   const parts = !owes ? [] : payment?.invoice_splits?.length ? payment.invoice_splits.map((_, i) => i + 1) : [null]
   const attachments = await Promise.all(parts.map(async (part) => ({ filename: invoiceFilename(d, payment, part), content: await delegationInvoice(d, payment, part), contentType: 'application/pdf' })))
   const { subject, html } = buildRegistrationSubmittedEmail({
@@ -1478,9 +1484,13 @@ registerBadgeRoutes(app, { signedIn })
 app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Not found.')))
 
 app.use((error, _req, res, _next) => {
-  const status = error.status || (error.code === 'LIMIT_FILE_SIZE' ? 400 : 500)
+  // multer: a file over the size limit, or more files in one upload than the route takes.
+  const tooMany = error.code === 'LIMIT_UNEXPECTED_FILE' || error.code === 'LIMIT_FILE_COUNT'
+  const status = error.status || (error.code === 'LIMIT_FILE_SIZE' || tooMany ? 400 : 500)
   if (status >= 500) console.error(error)
-  const message = error.code === 'LIMIT_FILE_SIZE' ? 'The file is larger than 10 MB.' : status >= 500 ? 'Something went wrong on our side. Please try again.' : error.message
+  const message = error.code === 'LIMIT_FILE_SIZE' ? 'The file is larger than 10 MB.'
+    : tooMany ? 'Too many files in one upload. Upload them a few at a time.'
+    : status >= 500 ? 'Something went wrong on our side. Please try again.' : error.message
   res.status(status).json({ error: message })
 })
 
