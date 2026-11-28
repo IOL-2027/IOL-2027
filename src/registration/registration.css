@@ -1091,3 +1091,42 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 /* Ticking people on a trip in one go. */
 .reg-tick-tools { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 4px 0 14px; }
 .reg-tick-tools .reg-btn-link { display: inline-flex; align-items: center; gap: 6px; }
+/* Hand-offs (29 Nov 2026): what happens when a step goes outside the portal, who has the ball, and the emails sent. */
+.reg-handoff { padding: clamp(20px, 2.6vw, 28px); border: 1px solid var(--reg-border); border-left: 4px solid var(--plum); border-radius: var(--reg-radius-lg); background: var(--reg-surface); }
+.reg-handoff-kicker { display: flex; align-items: center; gap: 7px; margin: 0 0 6px; font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--reg-plum-text); }
+.reg-handoff h3 { margin: 0; font-size: 21px; line-height: 1.25; letter-spacing: -.02em; }
+.reg-handoff-rows { display: grid; gap: 10px; margin: 16px 0 0; }
+.reg-handoff-rows > div { display: grid; grid-template-columns: 130px 1fr; gap: 4px 16px; }
+.reg-handoff-rows dt { font-size: 14px; font-weight: 700; color: var(--reg-muted); }
+.reg-handoff-rows dd { margin: 0; font-size: 15px; line-height: 1.5; }
+.reg-handoff-action { margin-top: 18px; }
+.reg-handoff-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--reg-border); }
+.reg-handoff-foot p { display: flex; align-items: flex-start; gap: 10px; margin: 0; max-width: 62ch; font-size: 15px; line-height: 1.5; }
+.reg-handoff-foot p svg { flex: none; margin-top: 3px; color: var(--reg-plum-text); }
+.reg-news { display: flex; align-items: flex-start; gap: 12px; margin: 20px 0; padding: 14px 16px; border-radius: var(--reg-radius); background: var(--reg-plum-tint); color: var(--reg-text); font-size: 15px; line-height: 1.5; }
+.reg-news > svg { flex: none; margin-top: 3px; color: var(--reg-plum-text); }
+.reg-news > div { flex: 1; min-width: 0; }
+.reg-news ul { margin: 4px 0 0; padding: 0; list-style: none; }
+.reg-news li + li { margin-top: 4px; }
+.reg-news-close { flex: none; display: grid; place-items: center; width: 32px; height: 32px; margin: -4px -6px 0 0; border: 0; border-radius: 50%; background: transparent; color: var(--reg-muted); cursor: pointer; }
+.reg-news-close:hover { background: var(--reg-tint-strong); color: var(--reg-text); }
+.reg-news-close:focus-visible { outline: 3px solid var(--reg-focus); outline-offset: 1px; }
+.reg-waiting h3 { margin: 0 0 14px; font-size: 21px; letter-spacing: -.02em; }
+.reg-waiting-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px 32px; }
+.reg-waiting h4 { margin: 0 0 8px; font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--reg-muted); }
+.reg-waiting ul { display: grid; gap: 10px; margin: 0; padding: 0 0 0 18px; font-size: 15px; line-height: 1.5; }
+.reg-emails > summary { cursor: pointer; list-style: none; }
+.reg-emails > summary::-webkit-details-marker { display: none; }
+.reg-emails > summary h3 { display: inline; font-size: 19px; letter-spacing: -.02em; }
+.reg-emails > summary::after { content: " +"; font-weight: 700; color: var(--reg-muted); }
+.reg-emails[open] > summary::after { content: " −"; }
+.reg-emails > summary:focus-visible { outline: 3px solid var(--reg-focus); outline-offset: 4px; border-radius: 6px; }
+.reg-emails ul { display: grid; gap: 8px; margin: 14px 0 0; padding: 0; list-style: none; font-size: 15px; }
+.reg-emails li { display: grid; grid-template-columns: 90px 1fr auto; gap: 4px 14px; align-items: baseline; padding-top: 8px; border-top: 1px solid var(--reg-border); }
+.reg-emails-day { color: var(--reg-muted); font-size: 14px; }
+.reg-emails-failed { color: var(--reg-error); }
+@media (max-width: 640px) {
+  .reg-handoff-rows > div { grid-template-columns: 1fr; }
+  .reg-emails li { grid-template-columns: 1fr; }
+}
+.reg-verify-from { margin: 12px 0 18px; }

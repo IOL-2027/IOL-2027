@@ -100,7 +100,7 @@ export function personRecord(member: Member, data: DelegationData): PortalRecord
   const team = data.teams.find((t) => t.id === member.teamId)
   // Team Leaders' and observers' single rooms are chosen in the first step and copied here (the server's
   // syncSingleRooms), so the record shows the answer instead of asking again.
-  const setupStep = (data.delegation.kind ?? 'country') === 'country' ? 'Team and observers' : 'About you'
+  const setupStep = (data.delegation.kind ?? 'country') === 'country' ? 'Team and observers' : 'Name and room'
   const room = member.role === 'contestant' ? []
     : [{ label: 'Single room', value: member.roomTypePreference === 'single' ? 'Yes' : member.roomTypePreference === 'shared' ? 'No, shares a twin room' : 'Not chosen yet', help: `Chosen in ${setupStep}. Change it there.` }]
   const role = member.role === 'team_leader'

@@ -286,7 +286,7 @@ check('the jury code is still not used up', (await new Client().post('/api/regis
 const jurySetup = await juror.c.patch(`/api/registration/delegations/${juror.id}`, { nationalRepresentativeName: 'Anna Juror', needsAccommodation: true, numberOfObservers: 1, observerTeams: [0], singleRooms: { teamLeaders: [true], observers: [false] }, completedSteps: ['start', 'setup'] })
 const jury = (await juror.c.get(`/api/registration/delegations/${juror.id}`)).json
 check('a jury member with an observer and a single room pays for those only', jurySetup.status === 200 && jury.fees.total === jury.feeRules.observerFee + jury.feeRules.singleRoomFee && jury.teams.length === 0, JSON.stringify([jurySetup.json, jury.fees]))
-check('About you makes the jury member’s own record', jury.members.some((m) => m.role === 'jury' && m.displayName === 'Anna Juror' && m.email === 'juror.one@iol2027.test'), JSON.stringify(jury.members))
+check('Name and room makes the jury member’s own record', jury.members.some((m) => m.role === 'jury' && m.displayName === 'Anna Juror' && m.email === 'juror.one@iol2027.test'), JSON.stringify(jury.members))
 check('a jury member’s details open without a payment', (await juror.c.post(`/api/registration/delegations/${juror.id}/members`, { role: 'observer', displayName: 'Jury Guest' })).status === 201)
 check('a jury member brings at most the observer chosen (400)', (await juror.c.post(`/api/registration/delegations/${juror.id}/members`, { role: 'observer', displayName: 'Second Guest' })).status === 400)
 check('a jury member has no contestants (400)', (await juror.c.post(`/api/registration/delegations/${juror.id}/members`, { role: 'contestant', displayName: 'Kid' })).status === 400)
@@ -442,6 +442,15 @@ for (let i = 0; i < 5; i++) await new Client().post('/api/auth/password-reset/co
 check('five wrong guesses retire the code', (await new Client().post('/api/auth/password-reset/confirm', { email: 'results@iol2027.test', code: guessed.json.developmentCode, password: 'guessing-password-123' })).status === 400)
 
 // --- logout, lockout
+// --- "Emails we sent you" and "Since your last visit" (29 Nov 2026)
+const mailList = await tl.get(`/api/registration/delegations/${thaiId}/emails`)
+check('the registration lists the emails it was sent', mailList.status === 200 && mailList.json.emails.some((e) => e.purpose === 'payment_confirmed'), JSON.stringify(mailList.json?.emails?.map((e) => e.purpose)))
+check('Finance’s own alerts are not in the registration’s list', !mailList.json.emails.some((e) => e.purpose === 'finance_proof_alert'))
+check('another delegation cannot list them (404)', (await resetter.get(`/api/registration/delegations/${thaiId}/emails`)).status === 404)
+check('the seen mark is set by the registration’s own account', (await tl.post(`/api/registration/delegations/${thaiId}/emails/seen`)).status === 204)
+check('right after, nothing is news', (await tl.get(`/api/registration/delegations/${thaiId}/emails`)).json.news.length === 0)
+check('staff opening the registration do not mark it seen', (await S.admin.post(`/api/registration/delegations/${thaiId}/emails/seen`)).status === 204)
+
 // --- consent forms as one ZIP, and a mistyped address corrected before it is confirmed (review of 27 Nov 2026)
 const zip = await tl.get(`/api/registration/delegations/${thaiId}/consent-forms.zip`)
 check('consent forms download as one ZIP', zip.status === 200 && /zip/.test(zip.headers.get('content-type') ?? '') && zip.text.startsWith('PK'), `${zip.status} ${zip.headers.get('content-type')}`)
