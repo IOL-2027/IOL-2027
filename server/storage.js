@@ -31,6 +31,19 @@ export async function saveUpload(key, file) {
   return storedPath
 }
 
+/** Delete a stored upload (a signed consent form removed by its uploader). A file already gone is fine. */
+export async function removeUpload(storedPath) {
+  if (storedPath.startsWith('gs://')) {
+    const prefix = `gs://${bucketName}/`
+    if (!bucket || !storedPath.startsWith(prefix)) return
+    await bucket.file(storedPath.slice(prefix.length)).delete({ ignoreNotFound: true })
+    return
+  }
+  const resolved = path.resolve(storedPath)
+  if (!resolved.startsWith(uploadDir + path.sep)) return
+  await fs.rm(resolved, { force: true })
+}
+
 /** Open a stored upload for reading. Only paths inside the configured bucket or upload folder are allowed. */
 export async function readUpload(storedPath) {
   if (storedPath.startsWith('gs://')) {

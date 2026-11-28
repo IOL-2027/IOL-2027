@@ -101,7 +101,10 @@ function sortMembers(data: DelegationData): DelegationData {
     .map(({ m }) => m)
   return { ...data, members }
 }
-const owesFor = (data: DelegationData) => (data.delegation.kind ?? 'country') === 'country' || data.fees.total > 0 || data.payments.length > 0
+// Something owed: always for a country; for a jury member or volunteer, an amount due (an observer or a single room) or a
+// payment already with Finance. An unpaid invoice whose total went back to 0 does not count.
+const owesFor = (data: DelegationData) => (data.delegation.kind ?? 'country') === 'country' || data.fees.total > 0
+  || data.payments.some((p) => ['awaiting_review', 'approved'].includes(p.status))
 /** Parts of a step folded away once they are done with (Payment's parts 1 to 3 once the proof is in), to open again on demand. */
 function Fold({ folded, summary, children }: { folded: boolean; summary: string; children: ReactNode }) {
   return folded ? <details className="reg-fold"><summary>{summary}</summary><div className="reg-cards">{children}</div></details> : <>{children}</>
@@ -327,7 +330,8 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
       : `Observers: ${d.numberOfObservers} in Team and observers, ${namedObservers} in People`)
   }
   // Everyone on an arrival and a departure, those who make their own way too (meeting of 24 Nov 2026).
-  if (peopleOpen && data.members.length && data.travelRecords.length) {
+  // With no trips at all too, as Submit on the server asks (release check, 29 Nov 2026); only a volunteer may have none.
+  if (peopleOpen && data.members.length && (data.travelRecords.length || d.kind !== 'volunteer')) {
     const on = (dir: 'arrival' | 'departure') => new Set(data.travelRecords.filter((t) => t.direction === dir).flatMap((t) => t.memberIds))
     for (const m of data.members) {
       const gaps = [!on('arrival').has(m.id) && 'an arrival', !on('departure').has(m.id) && 'a departure'].filter(Boolean)
@@ -672,9 +676,12 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
 
   // Consent forms (meeting of 24 Nov 2026): signed files for the whole registration, and each person's answer.
   const uploadConsentFiles = (files: File[]) => run(async () => {
-    const form = new FormData()
-    files.forEach((file) => form.append('files', file))
-    await api(`/api/registration/delegations/${d.id}/consent-files`, { method: 'POST', form })
+    // The server takes 10 files in one upload, so a bigger selection goes up 10 at a time.
+    for (let i = 0; i < files.length; i += 10) {
+      const form = new FormData()
+      files.slice(i, i + 10).forEach((file) => form.append('files', file))
+      await api(`/api/registration/delegations/${d.id}/consent-files`, { method: 'POST', form })
+    }
     await load()
     setSavedNote(files.length > 1 ? `${files.length} files uploaded.` : 'File uploaded.')
   })
