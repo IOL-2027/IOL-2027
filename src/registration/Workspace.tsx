@@ -726,6 +726,9 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     await api(`/api/registration/delegations/${d.id}/submit`, { method: 'POST', body: { acknowledgeDressCode: true, acknowledgeInsurance: true } })
     await load()
     setInfoNote({ tone: 'ok', text: 'Your registration is submitted.' })
+    // The button is at the end of the page; the "Submitted" card and what comes next are at the top.
+    titleRef.current?.focus({ preventScroll: true })
+    panelRef.current?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
   })
 
   const groupFields = (fields: Field[]) => {
