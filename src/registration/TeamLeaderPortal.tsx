@@ -225,6 +225,7 @@ export default function TeamLeaderPortal({ door = 'team' }: { door?: Door }) {
           {user && !user.emailVerified && (
             <div className="reg-account reg-entry">
               <VerifyEmail user={user} developmentCode={devCode} fresh={fromSignup} onSignOut={signOut}
+                onAddressChanged={(email) => setState({ status: 'ready', user: { ...user, email } })}
                 onVerified={(u) => { setDevCode(undefined); setState({ status: 'ready', user: u }); window.scrollTo({ top: 0 }) }} />
             </div>
           )}

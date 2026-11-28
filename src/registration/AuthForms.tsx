@@ -290,8 +290,10 @@ function SignUp({ onCreated, onSignIn, onForgot, initialCode, onKind }: {
  * The last step of the account setup. `fresh` is straight after creating the account, when the code has just been sent;
  * otherwise this is a national representative coming back to an unverified account, so a new code goes out as the page opens.
  */
-export function VerifyEmail({ user, developmentCode, fresh, onVerified, onSignOut }: {
+export function VerifyEmail({ user, developmentCode, fresh, onVerified, onSignOut, onAddressChanged }: {
   user: User; developmentCode?: string; fresh: boolean; onVerified: (user: User) => void; onSignOut: () => void
+  /** The page header shows the signed-in address, so it follows a corrected one. */
+  onAddressChanged?: (email: string) => void
 }) {
   const [address, setAddress] = useState(user.email)
   const [changing, setChanging] = useState(false)
@@ -327,7 +329,7 @@ export function VerifyEmail({ user, developmentCode, fresh, onVerified, onSignOu
     setBusy(true); setError(''); setStatus('')
     try {
       const result = await api<{ email: string; developmentCode?: string }>('/api/auth/verify-email/change-address', { method: 'POST', body: { email } })
-      setAddress(result.email); setChanging(false)
+      setAddress(result.email); setChanging(false); onAddressChanged?.(result.email)
       if (result.developmentCode) setCode(result.developmentCode)
       setStatus(`Changed. A new code is on its way to ${result.email}.`)
     } catch (e) { setError(messageOf(e)) } finally { setBusy(false) }
