@@ -800,7 +800,7 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-step h3, .reg-step h4 { margin: 0; font-size: 18px; font-weight: 800; letter-spacing: -.01em; }
 .reg-step-note { margin: 0 0 16px; }
 .reg-cards { display: grid; gap: 16px; }
-.reg-step > .reg-card + .reg-card, .reg-step > .reg-card + .reg-cards, .reg-step > .reg-cards + .reg-card { margin-top: 16px; }
+.reg-step > .reg-card + .reg-card, .reg-step > .reg-card + .reg-cards, .reg-step > .reg-cards + .reg-card, .reg-step > .reg-fold + .reg-card, .reg-step > .reg-fold + .reg-cards { margin-top: 16px; }
 .reg-card { min-width: 0; margin: 0; padding: clamp(20px, 2.6vw, 32px); border: 1px solid var(--reg-border); border-radius: var(--reg-radius-lg); background: var(--reg-surface); }
 .reg-card-head { display: flex; align-items: flex-start; gap: 14px 16px; margin-bottom: 22px; }
 .reg-card-head:last-child { margin-bottom: 0; }
@@ -978,3 +978,116 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-shared-codes li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 14px 16px; border: 1px solid var(--reg-border); border-radius: var(--reg-radius); background: var(--reg-field-bg); }
 .reg-shared-codes li > div:first-child { display: grid; gap: 2px; }
 .reg-cell-list { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.45; }
+
+/* Meeting of 24 Nov 2026 ------------------------------------------------------------------------ */
+/* Main contact comes first on Team and observers, kept short so the teams below are in view: the three facts on one row,
+   then your name beside the question whether you are also a Team Leader. */
+#setup-delegation .reg-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 0 8px; }
+.reg-main-contact { align-items: start; }
+.reg-main-contact > fieldset { grid-column: auto; }
+.reg-main-contact > fieldset legend { font-size: 15px; font-weight: 700; }
+@media (max-width: 720px) {
+  #setup-delegation .reg-facts { grid-template-columns: 1fr; }
+}
+
+/* People: with ten or more people the list scrolls on its own, beside the open record, instead of running down the page. */
+@media (min-width: 1081px) {
+  .reg-record-list { max-height: calc(100vh - var(--reg-header-offset) - 24px); overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding-right: 4px; }
+}
+
+.reg-requests-text p { margin: 0 0 10px; }
+.reg-requests-text ul { margin: 0 0 4px; padding-left: 20px; }
+.reg-requests-text li + li { margin-top: 4px; }
+@media (max-width: 720px) { .reg-review { grid-template-columns: 1fr; } }
+
+/* Consent forms. */
+.reg-consent-status { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 10px; margin: 0 0 18px; padding: 14px 16px; border-radius: var(--reg-radius); background: var(--reg-tint); font-size: 15px; line-height: 1.5; }
+.reg-consent-status > span { flex: 1 1 280px; }
+.reg-consent-status svg { flex: none; margin-top: 2px; }
+.reg-consent-people { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.reg-consent-people li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--reg-border); }
+.reg-consent-people li > span:first-child { display: grid; gap: 2px; min-width: 0; }
+.reg-consent-people small { font-size: 14px; color: var(--reg-muted); }
+.reg-consent-people a { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.reg-consent-table { width: 100%; border-collapse: collapse; font-size: 15px; }
+.reg-consent-table th, .reg-consent-table td { padding: 12px 8px; border-top: 1px solid var(--reg-border); text-align: left; vertical-align: middle; }
+.reg-consent-table thead th { border-top: 0; font-size: 14px; font-weight: 600; color: var(--reg-muted); }
+.reg-consent-table thead th:not(:first-child), .reg-consent-table td { width: 9.5em; text-align: center; }
+.reg-consent-table tbody th { font-weight: 700; }
+.reg-consent-table tbody th small { display: block; font-size: 13.5px; font-weight: 500; color: var(--reg-muted); }
+.reg-consent-choice { display: inline-grid; place-items: center; width: 44px; height: 44px; cursor: pointer; }
+.reg-consent-choice input { width: 20px; height: 20px; accent-color: var(--reg-accent); cursor: pointer; }
+@media (max-width: 560px) { .reg-consent-table thead th:not(:first-child), .reg-consent-table td { width: auto; } }
+.reg-files + .reg-field { margin-top: 20px; }
+
+/* Review and requests (25 Nov 2026): totals at a glance, then rooms, food and health, and travel as short tables. */
+.reg-review { display: grid; gap: 16px; }
+.reg-review-totals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.reg-review-totals li { display: flex; align-items: flex-start; gap: 10px; padding: 14px 16px; border: 1px solid var(--reg-border); border-radius: var(--reg-radius); background: var(--reg-surface); }
+.reg-review-totals li > svg { flex: none; margin-top: 2px; color: var(--reg-muted); }
+.reg-review-totals li.is-ok > svg { color: var(--reg-ok, #2e6644); }
+.reg-review-totals li.is-warn > svg { color: var(--reg-warn, #b4532a); }
+.reg-review-totals span { display: grid; gap: 2px; min-width: 0; font-size: 13.5px; line-height: 1.4; color: var(--reg-muted); }
+.reg-review-totals strong { font-size: 15.5px; color: var(--ink); }
+.reg-review-group { min-width: 0; padding: clamp(18px, 2.4vw, 28px); border: 1px solid var(--reg-border); border-radius: var(--reg-radius-lg); background: var(--reg-surface); }
+.reg-review-group h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; font-size: 18px; }
+.reg-review-group h3 svg { color: var(--reg-muted); }
+.reg-review-group > .reg-hint { margin: 12px 0 0; }
+.reg-review-rows { display: grid; margin: 0; }
+.reg-review-rows > div { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 4px 20px; padding: 12px 0; border-top: 1px solid var(--reg-border); }
+.reg-review-rows > div:first-child { border-top: 0; padding-top: 0; }
+.reg-review-rows dt { font-size: 14px; color: var(--reg-muted); }
+.reg-review-rows dd { margin: 0; font-size: 15.5px; font-weight: 700; line-height: 1.45; }
+.reg-review-rows dd small, .reg-review-table small { display: block; margin-top: 3px; font-size: 13.5px; font-weight: 500; line-height: 1.45; color: var(--reg-muted); }
+.reg-review-table { width: 100%; border-collapse: collapse; font-size: 15px; line-height: 1.45; }
+.reg-review-table th, .reg-review-table td { padding: 10px 12px 10px 0; border-top: 1px solid var(--reg-border); text-align: left; vertical-align: top; }
+.reg-review-table thead th { border-top: 0; padding-top: 0; font-size: 13.5px; font-weight: 600; color: var(--reg-muted); }
+.reg-review-table tbody th { font-weight: 700; }
+.reg-review-trips + .reg-review-trips { margin-top: 18px; }
+.reg-review-trips h4 { margin: 0 0 8px; font-size: 15px; }
+.reg-review-empty { margin: 0; font-size: 15.5px; }
+.reg-review-foot { margin: 0; }
+@media (max-width: 900px) { .reg-review-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) {
+  .reg-review-totals { grid-template-columns: 1fr; }
+  .reg-review-rows > div { grid-template-columns: 1fr; }
+  .reg-review-table thead { display: none; }
+  .reg-review-table tr { display: grid; padding: 10px 0; border-top: 1px solid var(--reg-border); }
+  .reg-review-table th, .reg-review-table td { padding: 2px 0; border-top: 0; }
+}
+
+/* Travel: hotel nights and airport transfers as four short tiles, each led by the one fact to remember. */
+.reg-info-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.reg-info-tiles li { padding: 16px 18px; border: 1px solid var(--reg-border); border-radius: var(--reg-radius); background: var(--reg-field-bg); }
+.reg-info-tiles li > svg { color: var(--reg-muted); }
+.reg-info-tiles p { margin: 4px 0 0; font-size: 14.5px; line-height: 1.5; color: var(--reg-muted); }
+.reg-info-tiles .reg-info-label { margin-top: 8px; font-size: 13.5px; font-weight: 600; }
+.reg-info-tiles .reg-info-fact { margin: 2px 0 6px; font-size: 16.5px; font-weight: 700; line-height: 1.35; color: var(--ink); }
+@media (max-width: 720px) { .reg-info-tiles { grid-template-columns: 1fr; } }
+
+/* Consent: the question as it was asked in People, set out to read easily. */
+.reg-consent-text p { margin: 0 0 8px; }
+.reg-consent-text ul { margin: 0 0 4px; padding-left: 20px; }
+.reg-consent-text li + li { margin-top: 4px; }
+
+/* People, Teams and Travel save together (25 Nov 2026): records with changes not saved yet, and the bar that saves them. */
+.reg-chip.is-unsaved { background: var(--reg-tint-strong); color: var(--ink); }
+.reg-unsaved-note { font-size: 14px; color: var(--reg-muted); }
+.reg-record-editor .reg-editor-actions { position: sticky; bottom: 0; z-index: 2; margin-top: 24px; padding: 14px 0; border-top: 1px solid var(--reg-border); background: var(--reg-surface); }
+
+/* Review of 27 Nov 2026 ---------------------------------------------------------------------------------------- */
+/* The back office's slim header on every section but Home. */
+.reg-head-compact { padding: 16px 0 20px; }
+.reg-head-compact .reg-head-main { margin-top: 6px; }
+.reg-head-compact h1 { font-size: 24px; }
+/* Parts of a step folded away once done with (Payment's parts 1 to 3 after the proof; Travel's information once a trip is in). */
+.reg-fold { border: 1px solid var(--reg-border); border-radius: var(--reg-radius-lg); background: var(--reg-surface); }
+.reg-fold > summary { cursor: pointer; padding: 16px 20px; font-weight: 700; color: var(--ink); list-style: none; display: flex; align-items: center; gap: 10px; }
+.reg-fold > summary::-webkit-details-marker { display: none; }
+.reg-fold > summary::before { content: "+"; display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--reg-border); font-weight: 700; line-height: 1; }
+.reg-fold[open] > summary::before { content: "−"; }
+.reg-fold > summary:focus-visible { outline: 3px solid var(--reg-focus); outline-offset: 2px; border-radius: var(--reg-radius-lg); }
+.reg-fold > .reg-cards { padding: 0 12px 12px; }
+/* Ticking people on a trip in one go. */
+.reg-tick-tools { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 4px 0 14px; }
+.reg-tick-tools .reg-btn-link { display: inline-flex; align-items: center; gap: 6px; }

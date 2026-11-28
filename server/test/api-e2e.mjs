@@ -165,13 +165,29 @@ check('a fifth contestant in a team is refused (400)', (await tl.post(`/api/regi
 check('food must come from the list (400)', (await tl.patch(`/api/registration/members/${thaiLeaders[0].id}`, { diet: ['Pizza only'] })).status === 400)
 check('“No special diet” stands alone (400)', (await tl.patch(`/api/registration/members/${thaiLeaders[0].id}`, { diet: ['No special diet', 'Vegan'] })).status === 400)
 const snapshot = (await tl.get(`/api/registration/delegations/${thaiId}`)).json
-const details = { badgeName: 'Test', officialName: 'Test Person', passportName: 'TEST PERSON', passportNumber: 'T1234567', passportNationality: 'Thai', dateOfBirth: '2008-01-01', genderForRoomAllocation: 'Male', tshirtSize: 'M', poloSize: 'M', emergencyContact: 'Test Contact +66 80 000 0000', diet: ['No special diet'], photoConsent: true, medicalAccessibilityNotes: 'None' }
+const details = { badgeName: 'Test', officialName: 'Test Person', passportName: 'TEST PERSON', passportNumber: 'T1234567', passportNationality: 'Thai', dateOfBirth: '2008-01-01', genderForRoomAllocation: 'Male', tshirtSize: 'M', poloSize: 'M', emergencyContact: 'Test Contact +66 80 000 0000', diet: ['No special diet'], medicalAccessibilityNotes: 'None' }
 for (const m of snapshot.members) await tl.patch(`/api/registration/members/${m.id}`, { ...details, ...(m.role === 'contestant' ? { teamId: m.teamId ?? snapshot.teams[0].id, examLanguage: 'English' } : {}) })
 for (const t of snapshot.teams) await tl.patch(`/api/registration/teams/${t.id}`, { contestLanguage: t.contestLanguage ?? 'English' })
-const noTicks = await tl.post(`/api/registration/delegations/${thaiId}/submit`)
-check('submitting needs the dress code and insurance boxes ticked (400)', noTicks.status === 400, JSON.stringify(noTicks.json))
-const submitted = await tl.post(`/api/registration/delegations/${thaiId}/submit`, { acknowledgeDressCode: true, acknowledgeInsurance: true })
-check('submit when complete -> 200', submitted.status === 200 && Boolean(submitted.json.delegation?.dressCodeAcknowledgedAt), JSON.stringify(submitted.json))
+const early = await tl.post(`/api/registration/delegations/${thaiId}/submit`, { acknowledgeDressCode: true, acknowledgeInsurance: true })
+check('submit lists the consent forms and travel still missing (409)', early.status === 409 && early.json.missing.some((m) => m.startsWith('Consent forms: upload')) && early.json.missing.some((m) => m.startsWith('Consent forms: tick')) && early.json.missing.some((m) => m.startsWith('Travel:')), JSON.stringify(early.json))
+
+// --- consent forms (24 Nov 2026): a filled-in PDF per person, signed files uploaded, a tick for each person
+const formPdf = await tl.req('GET', `/api/registration/members/${thaiLeaders[0].id}/consent-form`)
+check('each person’s consent form downloads as a PDF', formPdf.status === 200, String(formPdf.status))
+const signed = new FormData()
+signed.append('files', new Blob(['%PDF-1.4 signed forms'], { type: 'application/pdf' }), 'thailand-signed.pdf')
+signed.append('files', new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], { type: 'image/jpeg' }), 'one-more.jpg')
+const upSigned = await tl.post(`/api/registration/delegations/${thaiId}/consent-files`, undefined, { form: signed })
+check('signed consent forms upload, several at once', upSigned.status === 201 && upSigned.json.attachments.length === 2, JSON.stringify(upSigned.json))
+// Run against a local API (files on disk in server/uploads), the removed form's file goes too.
+const consentFilesOnDisk = () => { try { return fs.readdirSync(`server/uploads/${thaiId}`).filter((f) => f.startsWith('consent-')).length } catch { return null } }
+const onDiskBefore = consentFilesOnDisk()
+check('a signed form uploaded by mistake can be removed', (await tl.req('DELETE', `/api/registration/attachments/${upSigned.json.attachments[1].id}/consent`)).status === 200)
+if (onDiskBefore !== null) check('the removed form leaves storage too', consentFilesOnDisk() === onDiskBefore - 1, `${onDiskBefore} -> ${consentFilesOnDisk()}`)
+const thaiPeople = (await tl.get(`/api/registration/delegations/${thaiId}`)).json.members
+check('a consent answer must be yes, no or blank (400)', (await tl.req('PUT', `/api/registration/delegations/${thaiId}/consents`, { answers: [{ memberId: thaiPeople[0].id, consents: 'maybe' }] })).status === 400)
+const answers = await tl.req('PUT', `/api/registration/delegations/${thaiId}/consents`, { answers: thaiPeople.map((m, i) => ({ memberId: m.id, consents: i !== 1 })) })
+check('each person’s consent is ticked', answers.status === 200 && answers.json.members.every((m) => m.photoConsent !== null), JSON.stringify(answers.json))
 
 // --- travel: the two airports, dates around the programme, one arrival per person
 const trip = (body) => tl.post(`/api/registration/delegations/${thaiId}/travel`, { direction: 'arrival', ...body })
@@ -182,6 +198,17 @@ check('an arrival at BKK saves', firstArrival.status === 201 && firstArrival.jso
 check('the same person on a second arrival is refused (400)', (await trip({ transport: 'own', localDate: '2027-07-21', localTime: '18:00', peopleIds: [thaiLeaders[0].id] })).status === 400)
 const ownWay = await trip({ transport: 'own', travelPoint: 'Suvarnabhumi Airport (BKK)', localDate: '2027-07-21', localTime: '18:00', peopleIds: [thaiLeaders[1].id] })
 check('making their own way to the hotel saves, without an airport', ownWay.status === 201 && ownWay.json.travelRecord.transport === 'own' && ownWay.json.travelRecord.travelPoint === null, JSON.stringify(ownWay.json))
+// Everyone on an arrival and a departure, those who make their own way too (24 Nov 2026).
+const rest = thaiPeople.filter((m) => m.id !== thaiLeaders[0].id && m.id !== thaiLeaders[1].id).map((m) => m.id)
+await trip({ travelPoint: 'Don Mueang Airport (DMK)', flightServiceNumber: 'FD 3011', localDate: '2027-07-21', localTime: '11:00', peopleIds: rest })
+const halfway = await tl.post(`/api/registration/delegations/${thaiId}/submit`, { acknowledgeDressCode: true, acknowledgeInsurance: true })
+check('submit names the people without a departure (409)', halfway.status === 409 && halfway.json.missing.some((m) => m.startsWith('Travel:') && m.includes('departure')), JSON.stringify(halfway.json))
+await tl.post(`/api/registration/delegations/${thaiId}/travel`, { direction: 'departure', transport: 'organisers', travelPoint: 'Suvarnabhumi Airport (BKK)', flightServiceNumber: 'TG 662', localDate: '2027-07-28', localTime: '20:00', peopleIds: thaiPeople.map((m) => m.id) })
+const noTicks = await tl.post(`/api/registration/delegations/${thaiId}/submit`)
+check('submitting needs the dress code and insurance boxes ticked (400)', noTicks.status === 400, JSON.stringify(noTicks.json))
+const submitted = await tl.post(`/api/registration/delegations/${thaiId}/submit`, { acknowledgeDressCode: true, acknowledgeInsurance: true })
+check('submit when complete -> 200', submitted.status === 200 && Boolean(submitted.json.delegation?.dressCodeAcknowledgedAt), JSON.stringify(submitted.json))
+check('once submitted, the last signed-form file cannot be removed (409)', (await tl.req('DELETE', `/api/registration/attachments/${upSigned.json.attachments[0].id}/consent`)).status === 409)
 check('submit twice -> 409', (await tl.post(`/api/registration/delegations/${thaiId}/submit`)).status === 409)
 
 // --- finance review
@@ -263,6 +290,14 @@ check('About you makes the jury member’s own record', jury.members.some((m) =>
 check('a jury member’s details open without a payment', (await juror.c.post(`/api/registration/delegations/${juror.id}/members`, { role: 'observer', displayName: 'Jury Guest' })).status === 201)
 check('a jury member brings at most the observer chosen (400)', (await juror.c.post(`/api/registration/delegations/${juror.id}/members`, { role: 'observer', displayName: 'Second Guest' })).status === 400)
 check('a jury member has no contestants (400)', (await juror.c.post(`/api/registration/delegations/${juror.id}/members`, { role: 'contestant', displayName: 'Kid' })).status === 400)
+// A jury member who saves an invoice for an observer, then drops the observer: the open invoice follows to 0 and nothing
+// is owed any more (release check, 29 Nov 2026).
+await juror2.c.patch(`/api/registration/delegations/${juror2.id}`, { nationalRepresentativeName: 'Ben Juror', needsAccommodation: true, numberOfObservers: 1, observerTeams: [0], singleRooms: { teamLeaders: [false], observers: [false] }, completedSteps: ['start', 'setup'] })
+const j2Invoice = await juror2.c.put(`/api/registration/delegations/${juror2.id}/invoice`, { recipientName: 'Ben Juror', invoiceCount: 1 })
+check('a jury member with an observer saves an invoice', j2Invoice.status === 200 || j2Invoice.status === 201, JSON.stringify(j2Invoice.json))
+await juror2.c.patch(`/api/registration/delegations/${juror2.id}`, { numberOfObservers: 0, observerTeams: [] })
+const j2 = (await juror2.c.get(`/api/registration/delegations/${juror2.id}`)).json
+check('dropping the observer brings the open invoice to 0', j2.fees.total === 0 && Number(j2.payments[0]?.amountDue) === 0, JSON.stringify([j2.fees.total, j2.payments]))
 const volunteer = await selfSignUp('IOL2027-VOL-TEST', 'volunteer.one@iol2027.test')
 check('a volunteer cannot bring an observer (400)', (await volunteer.c.patch(`/api/registration/delegations/${volunteer.id}`, { nationalRepresentativeName: 'Vee Volunteer', numberOfObservers: 1 })).status === 400)
 await volunteer.c.patch(`/api/registration/delegations/${volunteer.id}`, { nationalRepresentativeName: 'Vee Volunteer', needsAccommodation: false, numberOfObservers: 0, observerTeams: [], singleRooms: { teamLeaders: [true], observers: [] }, completedSteps: ['start', 'setup'] })
@@ -275,6 +310,10 @@ const badPhoto = new FormData(); badPhoto.append('photo', new Blob(['%PDF'], { t
 check('a photo must be a JPG or PNG (400)', (await volunteer.c.post(`/api/registration/members/${vSelf.id}/photo`, undefined, { form: badPhoto })).status === 400)
 await volunteer.c.patch(`/api/registration/members/${vSelf.id}`, { ...details })
 await volunteer.c.patch(`/api/registration/delegations/${volunteer.id}`, { completedSteps: ['start', 'setup', 'people', 'welfare', 'travel'] })
+for (const direction of ['arrival', 'departure']) await volunteer.c.post(`/api/registration/delegations/${volunteer.id}/travel`, { direction, transport: 'own', localDate: direction === 'arrival' ? '2027-07-20' : '2027-07-29', localTime: '10:00', peopleIds: [vSelf.id] })
+const volForm = new FormData(); volForm.append('files', new Blob(['%PDF-1.4 signed'], { type: 'application/pdf' }), 'my-form.pdf')
+await volunteer.c.post(`/api/registration/delegations/${volunteer.id}/consent-files`, undefined, { form: volForm })
+await volunteer.c.req('PUT', `/api/registration/delegations/${volunteer.id}/consents`, { answers: [{ memberId: vSelf.id, consents: true }] })
 const volSubmit = await volunteer.c.post(`/api/registration/delegations/${volunteer.id}/submit`, { acknowledgeDressCode: true, acknowledgeInsurance: true })
 check('a volunteer submits without any payment', volSubmit.status === 200, JSON.stringify(volSubmit.json))
 check('the incomplete list shows the jury member, not the submitted volunteer', await (async () => {
@@ -292,7 +331,8 @@ check('super admin cannot change own role', (await S.superadmin.patch(`/api/admi
 // --- people status
 const people = await S.admin.get('/api/admin/people')
 check('admin people list has stages and missing details', people.status === 200 && people.json.people.length > 0 && people.json.people.every((p) => Array.isArray(p.missingDetails)))
-check('approved Thailand people show as paid', people.json.people.filter((p) => p.delegationId === thaiId).every((p) => p.stage === 'paid'))
+// Thailand is submitted with everyone's travel in, so its badges are issued on submit (stage after "paid").
+check('approved Thailand people show as paid, or badged', people.json.people.filter((p) => p.delegationId === thaiId).every((p) => ['paid', 'badge_issued'].includes(p.stage)), JSON.stringify(people.json.people.filter((p) => p.delegationId === thaiId).map((p) => p.stage)))
 check('check-in staff sees people without their missing details', (await S.checkin.get('/api/admin/people')).json.people.every((p) => !('missingDetails' in p)))
 check('Content editor cannot list people (403)', await can(S.content, '/api/admin/people') === 403)
 check('dashboard has people stages', ((await S.finance.get('/api/admin/dashboard')).json.stages ?? []).length === 5)
@@ -360,13 +400,11 @@ check('Admin switches guardian consent on', policy.status === 200 && policy.json
 const yui = (await S.admin.get(`/api/registration/delegations/${japanId}`)).json.members.find((m) => m.role === 'contestant')
 await S.admin.patch(`/api/registration/members/${yui.id}`, { dateOfBirth: '2011-05-01' })
 const japanNow = (await S.admin.get(`/api/registration/delegations/${japanId}`)).json
-check('a contestant under 18 is flagged for consent', japanNow.members.find((m) => m.id === yui.id).needsGuardianConsent === true)
+// The old per-contestant guardian upload is superseded by the Consent forms step (review of 27 Nov 2026): even with the
+// stored policy on, nobody is flagged and submitting never asks for it.
+check('the old guardian consent policy flags nobody', japanNow.members.find((m) => m.id === yui.id).needsGuardianConsent === false)
 const consentMissing = await S.admin.post(`/api/registration/delegations/${japanId}/submit`)
-check('submission lists the missing consent form', consentMissing.status === 409 && consentMissing.json.missing.some((m) => m.includes('guardian consent form')), JSON.stringify(consentMissing.json))
-const consentForm = new FormData(); consentForm.append('consent', new Blob(['%PDF-1.4 consent'], { type: 'application/pdf' }), 'consent.pdf')
-check('consent form upload', (await S.admin.post(`/api/registration/members/${yui.id}/guardian-consent`, undefined, { form: consentForm })).status === 201)
-const afterConsent = await S.admin.post(`/api/registration/delegations/${japanId}/submit`)
-check('uploaded consent clears that item', afterConsent.status === 409 && !afterConsent.json.missing.some((m) => m.includes('guardian consent form')))
+check('submission never asks for the old guardian consent form', consentMissing.status === 409 && !consentMissing.json.missing.some((m) => m.includes('guardian consent form')), JSON.stringify(consentMissing.json))
 check('consent policy switched back off', (await S.admin.put('/api/admin/settings/guardian-consent', { required: false, ageThreshold: 18, referenceDate: '2027-07-21' })).json?.guardianConsent?.required === false)
 
 // --- staff accounts
@@ -404,7 +442,29 @@ for (let i = 0; i < 5; i++) await new Client().post('/api/auth/password-reset/co
 check('five wrong guesses retire the code', (await new Client().post('/api/auth/password-reset/confirm', { email: 'results@iol2027.test', code: guessed.json.developmentCode, password: 'guessing-password-123' })).status === 400)
 
 // --- logout, lockout
-check('logout ends the session', (await tl.post('/api/auth/logout')).status === 204 && (await tl.get('/api/auth/me')).json.user === null)
+// --- consent forms as one ZIP, and a mistyped address corrected before it is confirmed (review of 27 Nov 2026)
+const zip = await tl.get(`/api/registration/delegations/${thaiId}/consent-forms.zip`)
+check('consent forms download as one ZIP', zip.status === 200 && /zip/.test(zip.headers.get('content-type') ?? '') && zip.text.startsWith('PK'), `${zip.status} ${zip.headers.get('content-type')}`)
+const otherZip = await resetter.get(`/api/registration/delegations/${thaiId}/consent-forms.zip`) // Japan, signed in again after its reset
+check('another delegation cannot download them (404)', otherZip.status === 404, String(otherZip.status))
+const typo = new Client()
+const typoMade = await typo.post('/api/registration/team-leader-account', { inviteCode: 'IOL2027-TST-LOOP', email: 'typo.leader@iol2027.tset', password: 'a-long-enough-password' })
+check('sign-up with a mistyped address', typoMade.status === 201, JSON.stringify(typoMade.json))
+check('change to an address already in use -> 409', (await typo.post('/api/auth/verify-email/change-address', { email: 'tl.thailand@iol2027.test' })).status === 409)
+const moved = await typo.post('/api/auth/verify-email/change-address', { email: 'typo.leader@iol2027.test' })
+check('the address can be corrected, with a new code', moved.status === 201 && moved.json.email === 'typo.leader@iol2027.test' && /^\d{6}$/.test(moved.json.developmentCode ?? ''), JSON.stringify(moved.json))
+check('the old code no longer works', (await typo.post('/api/auth/verify-email', { code: typoMade.json.developmentCode })).status === 400)
+const typoMe = (await typo.get('/api/auth/me')).json.user
+check('the account uses the new address', typoMe.email === 'typo.leader@iol2027.test', JSON.stringify(typoMe))
+await typo.post('/api/auth/verify-email/change-address', { email: 'typo.leader2@iol2027.test' })
+const third = await typo.post('/api/auth/verify-email/change-address', { email: 'typo.leader3@iol2027.test' })
+check('a fourth change within the hour -> 429', (await typo.post('/api/auth/verify-email/change-address', { email: 'typo.leader4@iol2027.test' })).status === 429)
+check('the latest code confirms it', (await typo.post('/api/auth/verify-email', { code: third.json?.developmentCode })).json?.user?.emailVerified === true)
+const typoNow = (await typo.get(`/api/registration/delegations/${typoMe.delegationId}`)).json
+check('the registration uses the new address too', typoNow?.delegation?.teamLeaderEmail === 'typo.leader3@iol2027.test', JSON.stringify(typoNow?.delegation))
+check('a confirmed address cannot be changed here (409)', (await tl.post('/api/auth/verify-email/change-address', { email: 'other@iol2027.test' })).status === 409)
+
+check('logout ends the session',(await tl.post('/api/auth/logout')).status === 204 && (await tl.get('/api/auth/me')).json.user === null)
 const lock = new Client()
 for (let i = 0; i < 5; i++) await lock.post('/api/auth/login', { email: 'nobody@iol2027.test', password: 'wrong-password-' + i })
 check('6th failed sign-in within 15 minutes -> 429', (await lock.post('/api/auth/login', { email: 'nobody@iol2027.test', password: 'whatever-password' })).status === 429)
