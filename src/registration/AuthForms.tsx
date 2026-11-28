@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowLeft, ArrowRight, Check, CircleAlert, Info, KeyRound, LogIn, MailCheck, ShieldCheck } from 'lucide-react'
 import { api, ApiError, type User } from './api'
+import { mail } from './portalData'
 import { Alert, TextField, focusFirstError, messageOf } from './ui'
 
 const accountSteps = ['Invitation', 'Account', 'Email code']
@@ -368,6 +369,7 @@ export function VerifyEmail({ user, developmentCode, fresh, onVerified, onSignOu
         <p className="reg-lede">{fresh
           ? <>We sent a 6-digit code to <strong>{address}</strong>. It expires in 30 minutes.</>
           : <>Your account is set up, but the email address still needs checking. We sent a new 6-digit code to <strong>{address}</strong>.</>}</p>
+        <p className="reg-hint reg-verify-from">Look for an email from <strong>{mail.from}</strong>, “{mail.verification}”. Every email about your registration comes from this address, so add it to your contacts.</p>
         <DevCode code={code} />
         <div className={`reg-field${error ? ' has-error' : ''}`}>
           <label htmlFor="acc-otp">Code from the email</label>
