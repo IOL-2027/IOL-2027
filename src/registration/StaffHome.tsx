@@ -39,7 +39,7 @@ function ComingPanel({ role }: { role: Role }) {
   const tools = role === 'content_editor' ? 'News and the gallery' : 'Score entry and results publishing'
   return (
     <Panel id="coming" title="Your tools are on the way" intro={`${tools} will be added here before the event. Your account and role already work.`}>
-      <p className="reg-aside">For security, this role cannot see any participant data.</p>
+      <p className="reg-aside">Meanwhile you can download the registration files below, as every organiser can.</p>
     </Panel>
   )
 }
@@ -132,7 +132,8 @@ export default function StaffHome({ user, onSessionEnd, session }: { user: User;
   const page = (body: ReactNode) => <>{head}<div className="reg-shell wrap">{body}</div></>
 
   if (role === 'participant') return page(<div className="reg-staff"><ParticipantPanel /></div>)
-  if (role === 'content_editor' || role === 'results_staff') return page(<div className="reg-staff"><ComingPanel role={role} /></div>)
+  // Exports were opened to every staff role on 30 Oct 2026; these two roles have no other page yet (test run of 29 Nov 2026).
+  if (role === 'content_editor' || role === 'results_staff') return page(<div className="reg-staff"><ComingPanel role={role} /><Exports /></div>)
 
   const canOpen = role === 'registration_admin' || isSuper
   const openCountry = canOpen ? (id: string) => { setOpenDelegation(id); window.scrollTo({ top: 0 }) } : undefined

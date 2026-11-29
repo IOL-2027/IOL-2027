@@ -76,6 +76,8 @@ export type Delegation = {
   /** A jury member or volunteer who needs a hotel room (volunteers living in Bangkok may not). */
   needsAccommodation?: boolean | null
   dressCodeAcknowledgedAt?: string | null; insuranceAcknowledgedAt?: string | null; consentFormsEmailedAt?: string | null
+  /** When the badges were last emailed to the registration. */
+  badgesMailed?: string | null
   teamLeaderEmail: string; numberOfTeams: number; numberOfObservers: number; registrationStatus: string
   paymentStatus: string; declaredArrivalDate: string | null; declaredDepartureDate: string | null
   stayWindowNote: string | null; welfareNote: string | null; contestantRoomType: string | null; completedSteps: string[]; submittedAt: string | null
@@ -87,6 +89,10 @@ export type Delegation = {
   singleRooms: { teamLeaders: boolean[]; observers: boolean[]; observerTeams?: number[] }
 }
 /** A file uploaded to the delegation. A proof of payment's files carry their payment (paymentId). */
+/** An email the registration was sent, as listed in the portal (29 Nov 2026). */
+export type SentEmail = { id: string; purpose: string; subject: string | null; recipientEmail: string; status: string; sentAt: string }
+/** The registration's emails, and those sent since its own account last opened the portal. */
+export type EmailsData = { emails: SentEmail[]; news: SentEmail[]; seenAt: string | null }
 export type Attachment = { id: string; memberId: string | null; paymentId?: string | null; kind: string; originalFilename: string; mimeType: string; createdAt: string }
 export type GuardianConsentPolicy = { required: boolean; ageThreshold: number; referenceDate: string }
 /** Team fees per tier and category: [first team, second team], or [team] for a country that is not accredited. */

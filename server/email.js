@@ -72,6 +72,7 @@ function layout(previewText, bodyHtml, reason = TEAM_LEADER_REASON) {
         <p style="margin:0;font-size:14px;color:${C.muted};line-height:1.6">
           IOL 2027 Organising Committee · Bangkok, Thailand<br>
           <a href="mailto:iol2027.th@gmail.com" style="color:${C.ink}">iol2027.th@gmail.com</a>
+          · add it to your contacts, so our emails reach your inbox and not spam
         </p>
         <p style="margin:12px 0 0;font-size:13px;color:${C.muted};line-height:1.5">
           ${reason}
@@ -168,7 +169,7 @@ export function buildProofReceivedEmail({ countryTerritory, fullName, paymentRef
     ])}
     ${notice(country ? '<strong>You do not need to wait.</strong> People is open now, so you can add everyone’s details while Finance checks the payment.' : '<strong>You do not need to wait.</strong> Carry on with the other steps while Finance checks the payment.')}
     ${peopleUrl ? button('Continue your registration', peopleUrl) : ''}
-    ${p(`${country ? 'Team and observers' : 'About you'} and the invoice details are now locked, because they set the amount you paid. To change them, reply to this email.`, SMALL)}
+    ${p(`${country ? 'Team and observers' : 'Name and room'} and the invoice details are now locked, because they set the amount you paid. To change them, reply to this email.`, SMALL)}
     ${p(`If you have questions about your payment, reply to this email with your payment reference.`, SMALL)}
   `
   return { subject, html: layout(preview, body, reasonFor(kind)) }
@@ -257,7 +258,7 @@ export function buildRegistrationSubmittedEmail({ countryTerritory, fullName, nu
       ...(owes ? [['Payment', paymentConfirmed ? 'Confirmed' : 'Being checked by Finance']] : []),
     ])}
     ${notice(`<strong>What happens next</strong><ul style="margin:8px 0 0;padding-left:20px">${next.map((item) => `<li style="margin:4px 0">${item}</li>`).join('')}</ul>`, settled ? C.jade : C.orange)}
-    ${travelComplete ? '' : button('Add flight details', travelUrl)}
+    ${travelComplete ? button('See where everything stands', travelUrl.replace('step=travel', 'step=submit')) : button('Add flight details', travelUrl)}
     ${p(peopleDeadline && travelDeadline
       ? `You can still change ${country ? 'people’s details' : 'your details'} in the registration system until ${longDate(peopleDeadline)}, and flights until ${longDate(travelDeadline)}.`
       : 'You can still update people and travel in the registration system.', SMALL)}

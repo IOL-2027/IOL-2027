@@ -1,16 +1,16 @@
 // The national representative's registration workspace: a step rail on the left and one step at a time on the right. The last
 // step, Submit, shows where every step stands and is where the registration is submitted.
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, BedDouble, Bus, CalendarClock, Check, CheckCheck, CircleAlert, Clock, Copy, Download, FileText, Info, Lock, Plus, Send, Upload, UserPlus } from 'lucide-react'
-import { api, ApiError, type DelegationData, type DelegationKind, type Member, type TravelRecord } from './api'
-import { personFieldGroups, sections, type Field, type PortalRecord, type Section, type SectionId } from './portalData'
+import { ArrowLeft, ArrowRight, BedDouble, Bus, CalendarClock, Check, CheckCheck, CircleAlert, Clock, Copy, Download, FileText, Info, Lock, Mail, Plus, Send, Upload, UserPlus, X } from 'lucide-react'
+import { api, ApiError, type DelegationData, type DelegationKind, type EmailsData, type Member, type SentEmail, type TravelRecord } from './api'
+import { mail, personFieldGroups, sections, type Field, type PortalRecord, type Section, type SectionId } from './portalData'
 import { ConsentStep, consentDone, consentFiles, consentUnanswered } from './ConsentStep'
 import { ReviewSummary } from './ReviewStep'
 import { consentFor, needsFoodDetails, personFields, personPayload, personRecord, photoFor, teamRecord, transportChoices, transportLabel, tripComplete, tripPayload, tripRecord } from './live'
 import { FeeTable, InvoiceDetails, SelfSetup, TeamSetup, UnsavedNote, invoiceProblems, readInvoices, usd, type SetupBody } from './SetupForms'
 import { openReceipt } from './invoice'
 import { PhotoField } from './PhotoField'
-import { Alert, Card, Chip, Facts, FieldControl, PageHead, focusFirstError, longDate, messageOf, unsavedWork } from './ui'
+import { Alert, Card, Chip, EmailName, Facts, FieldControl, Handoff, PageHead, focusFirstError, longDate, messageOf, unsavedWork } from './ui'
 
 // "attention": saved, but something in it is missing since (a person's details, the stay dates), or a proof of payment
 // Finance returned.
@@ -62,6 +62,12 @@ function withDraft(record: PortalRecord, entries: Draft | undefined, people: boo
 /** A save that failed for a reason the person can fix in the form, shown on the field. */
 class SaveProblem extends Error { constructor(message: string, readonly field?: string) { super(message) } }
 const dayOf = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })
+/** The step each email is about, for "Since your last visit" and "Emails we sent you" (29 Nov 2026). */
+const emailStep: Record<string, SectionId> = {
+  payment_proof_received: 'payment', payment_proof_returned: 'payment', payment_confirmed: 'payment', reminder_early_bird: 'payment',
+  registration_submitted: 'submit', reminder_registration_end: 'submit', consent_forms: 'consent', consent_forms_again: 'consent',
+  badges_issued: 'badges', badges_updated: 'badges', pickup_schedule: 'travel', reminder_travel: 'travel', reminder_people: 'people', reminder_languages: 'teams',
+}
 // Trips in date and time order; undated ones last, and trips at the same time in the order they were added.
 const tripOrder = (t: TravelRecord) => `${t.localDate ?? '9999'}${t.localTime ?? ''}${t.createdAt ?? ''}`
 // Room requests go to the welfare team as free text, as the IOL Host's Handbook (6.2.2) asks registration to allow.
@@ -77,7 +83,7 @@ function stepsFor(kind: DelegationKind, owes: boolean) {
   const all: Section[] = sections
     .filter((s) => country || (s.id !== 'teams' && (s.id !== 'payment' || owes)))
     .map((s) => (country ? s
-      : s.id === 'setup' ? { ...s, title: 'About you', intro: kind === 'jury' ? 'Your name, your hotel room, and whether you bring an observer. This sets anything you pay.' : 'Your name, and whether you need a hotel room.' }
+      : s.id === 'setup' ? { ...s, title: 'Name and room', intro: kind === 'jury' ? 'Your name, your hotel room, and whether you bring an observer. This sets anything you pay.' : 'Your name, and whether you need a hotel room.' }
       : s.id === 'people' ? { ...s, title: 'Your details', intro: kind === 'jury' ? 'Your passport and personal details, your photo, and your observer’s details if you bring one. Save changes saves everything on this page.' : 'Your passport and personal details, and your photo.' }
       : s.id === 'start' ? { ...s, intro: 'Registration happens in a few short steps. You can stop at any point and come back later.' }
       // Volunteers mostly live in or near Bangkok and come on their own (review of 27 Nov 2026): flights are optional.
@@ -174,11 +180,26 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     return () => { unsavedWork.current = false }
   }, [hasUnsaved])
 
+  // The emails this registration was sent, and those sent since its own account last opened the portal (29 Nov 2026).
+  // The first load takes the news and marks it seen; it then stays on the page until closed.
+  const [mailData, setMailData] = useState<EmailsData | null>(null)
+  const [news, setNews] = useState<SentEmail[]>([])
+  const mailSeen = useRef(false)
+  const refreshMail = useCallback(async () => {
+    const got = await api<EmailsData>(`/api/registration/delegations/${delegationId}/emails`).catch(() => null)
+    if (!got) return
+    setMailData(got)
+    if (mailSeen.current) return
+    mailSeen.current = true
+    setNews(got.news)
+    api(`/api/registration/delegations/${delegationId}/emails/seen`, { method: 'POST' }).catch(() => undefined)
+  }, [delegationId])
   const load = useCallback(async () => {
     const next = sortMembers(await api<DelegationData>(`/api/registration/delegations/${delegationId}`))
     setData(next)
+    void refreshMail()
     return next
-  }, [delegationId])
+  }, [delegationId, refreshMail])
 
   // Opens the first unfinished step once the data arrives, unless the person has already picked a step.
   const navigated = useRef(false)
@@ -791,7 +812,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   }
   const singleRoomsChosen = [...d.singleRooms.teamLeaders, ...d.singleRooms.observers].filter(Boolean).length
   const unsavedNames: Record<string, string> = {
-    setup: country ? 'Team and observers' : 'About you', invoice: 'the invoice details', welfare: 'the note for the welfare team', consent: 'the consent answers',
+    setup: country ? 'Team and observers' : 'Name and room', invoice: 'the invoice details', welfare: 'the note for the welfare team', consent: 'the consent answers',
     record: `${sectionEdited.length === 1 ? 'one record' : `${sectionEdited.length} records`} in ${section.title}`,
   }
   // A jury member's or volunteer's own record asks for their photo.
@@ -820,6 +841,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
       : payment ? 'Invoice details saved. Transfer, then upload the bank’s proof.' : 'Invoice details, the bank transfer, then the proof of transfer.',
     teams: steps.has('teams') ? data.teams.map((t) => `${t.name}: ${t.contestLanguage ?? 'no language yet'}`).join(' · ') : 'Choose each team’s contest language.',
     people: !peopleOpen ? 'Opens once the proof of payment is uploaded.'
+      : !country ? (peopleToFinish ? `${peopleCount > 1 ? `${peopleToFinish} of ${peopleCount} records` : 'Your record'} still to finish.` : peopleCount ? (peopleCount > 1 ? 'Your details and your observer’s are in.' : 'Your details are in.') : 'Your passport details, sizes, food and photo.')
       : `${peopleCount} ${peopleCount === 1 ? 'person' : 'people'} entered${peopleToFinish ? `, ${peopleToFinish} still to finish` : ''}.`,
     welfare: !peopleOpen ? 'Opens with People, once the proof of payment is uploaded.' : steps.has('welfare') ? 'Summary checked.' : `Check the summary built from ${country ? 'People' : 'Your details'} and Travel, and add any requests.`,
     consent: !peopleOpen ? 'Opens with People, once the proof of payment is uploaded.' : consentDone(data) ? `Signed forms uploaded, and everyone’s answer ticked.` : 'A signed form for each person, uploaded, and a tick for each person’s answer.',
@@ -828,7 +850,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     badges: '',
   }
   type TrackState = StepStatus | 'next'
-  type TrackStep = { key: string; title: string; detail: string; state: TrackState; label: string; to?: SectionId; items?: string[] }
+  type TrackStep = { key: string; title: string; detail: ReactNode; state: TrackState; label: string; to?: SectionId; items?: string[] }
   const trackOf = (s: Section): TrackStep => {
     const st = statusOf(s)
     const state: TrackState = st !== 'locked' && s.id === firstOpenStep?.id ? 'next' : st === 'info' ? 'todo' : st
@@ -837,6 +859,12 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     const items = st !== 'locked' && (isDone(s.id) || s.id === 'people') ? todo[s.id] : undefined
     return { key: s.id, title: s.title, detail: trackDetail[s.id], state, label: state === 'next' ? 'Next' : stepLabel(s, st), to: s.id, items }
   }
+  // The badges go once the registration is submitted, paid (or nothing owed) and everyone's flights are in (29 Nov 2026).
+  const travelOutstanding = kind === 'volunteer' && !data.travelRecords.length ? false : flightsMissing
+  const badgesDue = submitted && (!owesFor(data) || paymentStatus === 'approved') && !travelOutstanding
+  const badgeEmail = mailData?.emails.find((e) => e.purpose === 'badges_issued' || e.purpose === 'badges_updated')
+  const badgesSentOn = badgeEmail?.sentAt ?? d.badgesMailed ?? null
+  const badgesSent = Boolean(badgesSentOn)
   // What can still change after submitting, and until when (review of 27 Nov 2026: "the change deadline" named no date).
   const changeUntil = `You can still change ${country ? 'people’s details' : 'your details'} until ${longDate(ev.peopleDeadline)}, and flights until ${longDate(ev.travelDeadline)}.`
   // Submitting is the last step of the registration, done on this page.
@@ -853,7 +881,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     { title: 'Registration', steps: [...numbered.filter((s) => s.id !== 'submit').map(trackOf), submitStep] },
     { title: 'Before the Olympiad', steps: [
       { key: 'letters', title: 'Invitation letters', detail: !owesFor(data) ? 'For visa applications, if you need one: sent by email after you submit.' : paymentStatus === 'approved' ? 'Your payment is confirmed, so letters for visa applications follow by email.' : 'One for each person, sent once the payment is confirmed.', state: 'after', label: 'Later' },
-      { key: 'badges', title: 'QR badges', detail: kind === 'volunteer' ? 'Emailed to you as a PDF once your registration is submitted.' : !owesFor(data) ? 'Emailed to you as PDFs once you submit and your arrival and departure are in.' : 'Emailed to you as PDFs once the payment is confirmed and everyone’s arrival and departure are in.', state: 'after', label: 'Later', to: 'badges' },
+      { key: 'badges', title: 'QR badges', detail: badgesSent ? `Emailed to ${d.teamLeaderEmail}${badgesSentOn ? ` on ${dayOf(badgesSentOn)}` : ''}. Check ${country ? 'each name' : 'your name'} on ${country ? 'them' : 'it'}.` : badgesDue ? <>Everything is in, so {country ? 'they are' : 'it is'} on {country ? 'their' : 'its'} way: <EmailName subject={mail.badges(country, d.countryTerritory)} />.</> : kind === 'volunteer' ? 'Emailed to you as a PDF once your registration is submitted.' : !owesFor(data) ? 'Emailed to you as PDFs once you submit and your arrival and departure are in.' : 'Emailed to you as PDFs once the payment is confirmed and everyone’s arrival and departure are in.', state: badgesSent ? 'done' : 'after', label: badgesSent ? 'Sent' : badgesDue ? 'On its way' : 'Later', to: 'badges' },
       { key: 'arrival', title: 'Arrival in Bangkok', detail: 'From 21 July 2027. Badges are scanned at the arrival desk.', state: 'after', label: 'Later' },
     ] },
   ]
@@ -918,9 +946,56 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     </div>
   )
 
+  // Who has the ball, outside this page: things you are waiting on (a bank transfer, signatures, flights to book), and
+  // things the organisers are doing, with the email that says when it is done (29 Nov 2026).
+  const withYou: { key: string; text: ReactNode; to: SectionId }[] = []
+  const withUs: { key: string; text: ReactNode; to?: SectionId }[] = []
+  if (owesFor(data) && (!payment || payment.status === 'awaiting_proof')) withYou.push({ key: 'transfer', to: 'payment', text: <>The bank transfer, then its proof uploaded in Payment{country && data.fees.tier === 'early_bird' ? <>: by {longDate(ev.earlyBirdEnds)} for the early bird rate</> : <>, by {longDate(country ? ev.registrationEnds : data.fees.dueDate)}</>}.</> })
+  if (payment?.status === 'rejected') withYou.push({ key: 'reproof', to: 'payment', text: 'A new proof of payment: Finance returned the last one.' })
+  if (peopleOpen && consentFiles(data).length === 0 && data.members.length > 0) withYou.push({ key: 'consent', to: 'consent', text: country || data.members.length > 1 ? 'The signed consent forms (a parent or guardian signs for anyone under 18 on 21 July 2027).' : 'Your signed consent form.' })
+  if (travelOutstanding && data.members.length > 0) withYou.push({ key: 'flights', to: 'travel', text: <>Flights, once booked: everyone on an arrival and a departure by {longDate(ev.travelDeadline)}.</> })
+  if (paymentStatus === 'awaiting_review') withUs.push({ key: 'finance', to: 'payment', text: <>Finance is checking your proof of payment{proofDay ? ` (uploaded ${proofDay})` : ''}, usually within 5 business days. Then <EmailName subject={mail.paymentConfirmed} />.</> })
+  if (badgesDue && !badgesSent) withUs.push({ key: 'badges', to: 'badges', text: <>Your QR badges are on their way: <EmailName subject={mail.badges(country, d.countryTerritory)} />.</> })
+  if (submitted && data.travelRecords.some((t) => t.transport !== 'own') && !mailData?.emails.some((e) => e.purpose === 'pickup_schedule')) withUs.push({ key: 'pickup', to: 'travel', text: <>Airport pickup times, once the organisers plan the buses: <EmailName subject={mail.pickup} />.</> })
+  const waitingCard = (withYou.length > 0 || withUs.length > 0) && (
+    <section className="reg-card reg-waiting" aria-labelledby="waiting-title">
+      <h3 id="waiting-title">Waiting on</h3>
+      <div className="reg-waiting-cols">
+        {[['With you', withYou], ['With the organisers', withUs]].map(([label, items]) => (items as typeof withUs).length > 0 && (
+          <div key={label as string}>
+            <h4>{label as string}</h4>
+            <ul>{(items as typeof withUs).map((item) => <li key={item.key}>{item.text}{item.to && item.to !== activeId && <> <button type="button" className="reg-inline-btn" onClick={() => open(item.to!)}>Open {sectionList.find((x) => x.id === item.to)?.title}</button></>}</li>)}</ul>
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+
+  // Every email sent to the registration, newest first: a lost or deleted one can be found again here (29 Nov 2026).
+  const sentEmails = mailData?.emails ?? []
+  const emailsCard = sentEmails.length > 0 && (
+    <details className="reg-card reg-emails">
+      <summary><h3>Emails we sent you <span className="reg-muted">({sentEmails.length})</span></h3></summary>
+      <p className="reg-hint">From {mail.from}, to {d.teamLeaderEmail}. Not in your inbox? Check the spam folder, and add {mail.from} to your contacts so the next ones arrive.</p>
+      <ul>
+        {sentEmails.map((e) => {
+          const to = emailStep[e.purpose]
+          return (
+            <li key={e.id}>
+              <span className="reg-emails-day">{dayOf(e.sentAt)}</span>
+              <span>{e.subject}{e.status === 'failed' ? <strong className="reg-emails-failed"> Could not be delivered: write to {mail.from}.</strong> : null}</span>
+              {to && <button type="button" className="reg-inline-btn" onClick={() => open(to)}>{sectionList.find((x) => x.id === to)?.title}</button>}
+            </li>
+          )
+        })}
+      </ul>
+    </details>
+  )
+
   const overview = (
     <div className="reg-home">
       {!nextStep.submit && nextCard}
+      {waitingCard}
 
       <div className="reg-track">
         {phases.map((phase) => (
@@ -952,11 +1027,12 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
       {/* At the end of the flow: the notices to read and tick, then the button that submits. */}
       {notices}
       {nextStep.submit && nextCard}
+      {emailsCard}
 
       <div className="reg-home-foot">
         <dl>
-          {country && <div><dt>Early bird rate</dt><dd>Proof of payment uploaded by {longDate(ev.earlyBirdEnds)}</dd></div>}
-          {owesFor(data) && <div><dt>{country ? 'Regular rate ends' : 'Payment due'}</dt><dd>{longDate(country ? ev.registrationEnds : data.fees.dueDate)}</dd></div>}
+          {country && !paymentDone && <div><dt>Early bird rate</dt><dd>Proof of payment uploaded by {longDate(ev.earlyBirdEnds)}</dd></div>}
+          {owesFor(data) && !paymentDone && <div><dt>{country ? 'Regular rate ends' : 'Payment due'}</dt><dd>{longDate(country ? ev.registrationEnds : data.fees.dueDate)}</dd></div>}
           {country && <div><dt>Contest languages</dt><dd>Can change until {longDate(ev.languageLock)}</dd></div>}
           <div><dt>People details</dt><dd>By {longDate(ev.peopleDeadline)}</dd></div>
           <div><dt>Flights</dt><dd>Add and change until {longDate(ev.travelDeadline)}</dd></div>
@@ -1095,7 +1171,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
       }>
       <ul className="reg-ws-summary" aria-label="Delegation summary">
         {country && <li>{d.numberOfTeams} {d.numberOfTeams === 1 ? 'team' : 'teams'} · {d.numberOfTeams * 4} contestants</li>}
-        {kind !== 'volunteer' && <li>{d.numberOfObservers} {d.numberOfObservers === 1 ? 'observer' : 'observers'}</li>}
+        {(country || d.numberOfObservers > 0) && <li>{d.numberOfObservers} {d.numberOfObservers === 1 ? 'observer' : 'observers'}</li>}
         <li>{submitted ? 'Registration submitted' : owesFor(data) ? paymentLabel[payment?.status ?? 'none'] : 'Nothing to pay'}</li>
       </ul>
     </PageHead>
@@ -1116,7 +1192,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
             {main.map((s) => {
               const st = statusOf(s)
               return (
-                <li key={s.id}>
+                <li key={s.id} className={`is-${st}`}>
                   <button type="button" className={`reg-rail-item is-${st}${s.id === activeId ? ' is-current' : ''}`} aria-current={s.id === activeId ? 'step' : undefined} onClick={() => open(s.id)}>
                     <StatusMark status={st} number={stepNumber(s)} />
                     <span className="reg-rail-text"><span>{s.title}</span><small>{stepLabel(s, st)}</small>{!submitted && st !== 'done' && deadlineOf(s.id) && <small className="reg-rail-deadline">{deadlineOf(s.id)}</small>}{!submitted && st !== 'done' && regularRateLine(s.id) && <small className="reg-rail-deadline">{regularRateLine(s.id)}</small>}</span>
@@ -1126,7 +1202,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
             })}
           </ol>
           <p className="reg-rail-group" id="after-group">After you submit</p>
-          <ul aria-labelledby="after-group">
+          <ul aria-labelledby="after-group" className="reg-rail-after">
             {after.map((s) => {
               const st = statusOf(s)
               return (
@@ -1149,6 +1225,28 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
             <p>{section.id === 'submit' && submitted ? 'Your registration is submitted. Here is where everything stands, and what comes next.' : section.intro}</p>
             {deadlineOf(section.id) && <p className="reg-step-deadline"><Clock size={15} aria-hidden="true" />{deadlineOf(section.id, true)}</p>}
           </header>
+
+          {news.length > 0 && (
+            <div className="reg-news" role="status">
+              <Mail size={18} aria-hidden="true" />
+              <div>
+                <strong>Since your last visit</strong>
+                <ul>
+                  {news.map((e) => {
+                    const to = emailStep[e.purpose]
+                    const target = to && sectionList.find((s) => s.id === to)
+                    return (
+                      <li key={e.id}>
+                        {dayOf(e.sentAt)}: we emailed you “{e.subject}”.
+                        {target && to !== activeId && <> <button type="button" className="reg-inline-btn" onClick={() => open(to)}>Open {target.title}</button></>}
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
+              <button type="button" className="reg-news-close" aria-label="Close" onClick={() => setNews([])}><X size={18} aria-hidden="true" /></button>
+            </div>
+          )}
 
           {infoNote && (
             <p className={`reg-aside reg-step-note ${infoNote.tone === 'ok' ? 'reg-aside-ok' : 'reg-aside-warn'}`} role="status">
@@ -1182,7 +1280,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
             ) : (
               <Card id="start-steps" title="How registration works" intro="A few steps, the last of them submitting. Everything you save is kept, so you can stop at any point and come back later.">
                 <ol className="reg-journey">
-                  <li><strong>About you.</strong> Your name, whether you need a hotel room{kind === 'jury' ? ', and whether you bring an observer' : ''}.</li>
+                  <li><strong>Name and room.</strong> Your name, whether you need a hotel room{kind === 'jury' ? ', and whether you bring an observer' : ''}.</li>
                   {owesFor(data) && <li><strong>Payment.</strong> Only for {kind === 'jury' ? 'an observer or ' : ''}a single room: the invoice, the bank transfer, then the proof.</li>}
                   <li><strong>Your details.</strong> Passport and personal details, and your photo, by {longDate(ev.peopleDeadline)}.</li>
                   <li><strong>Travel.</strong> Your flights once they are booked, by {longDate(ev.travelDeadline)}.</li>
@@ -1261,7 +1359,23 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
                         </li>
                       ))}
                     </ol>
+                    {payment?.status === 'awaiting_review' && (
+                      <div className="reg-handoff-foot">
+                        <p><Mail size={17} aria-hidden="true" /><span>You will know by <EmailName subject={mail.paymentConfirmed} />, and this step turns green. Nothing to wait for meanwhile.</span></p>
+                        {firstOpenStep && firstOpenStep.id !== 'payment' && <button type="button" className="reg-btn reg-btn-primary" onClick={() => open(firstOpenStep.id)}>Continue to {firstOpenStep.title} <ArrowRight size={18} aria-hidden="true" /></button>}
+                      </div>
+                    )}
+                    {payment?.status === 'rejected' && <p className="reg-hint reg-handoff-foot">We emailed you this too: “{mail.proofReturned}”.</p>}
                   </Card>
+                )}
+
+                {payment?.status === 'awaiting_proof' && !dirty.invoice && (
+                  <Handoff id="pay-handoff" title="Next: transfer the fees with your bank"
+                    who="You and your bank, or whoever pays the invoice. The invoice and the account details are below."
+                    when="A transfer from abroad usually takes 1 to 5 business days to arrive. Upload the bank’s proof of transfer as soon as you have it."
+                    know={<>Upload the proof in part 4 below{country && data.fees.tier === 'early_bird' ? <> by {longDate(ev.earlyBirdEnds)} to keep the early bird rate</> : <> by {longDate(data.fees.dueDate)}</>}. Finance then checks it, and you get <EmailName subject={mail.proofReceived} /> straight away.</>}
+                    meanwhile={<>Your invoice details are saved: you can sign out, and come back to upload the proof. {country ? 'Teams can be done now; People opens once the proof is uploaded.' : 'The other steps can be done now.'}</>}
+                    action={<button type="button" className="reg-btn reg-btn-secondary" onClick={() => open(nextOf('payment'))}>Continue to {sectionList.find((s) => s.id === nextOf('payment'))?.title} <ArrowRight size={18} aria-hidden="true" /></button>} />
                 )}
 
                 <Card id="pay-amount" title="Amount to transfer" status={country ? <Chip tone="later">{data.fees.tierLabel} rate</Chip> : undefined}>

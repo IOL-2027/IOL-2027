@@ -7,7 +7,8 @@ import type { FormEvent } from 'react'
 import { Download, FileText, Mail, Upload } from 'lucide-react'
 import type { DelegationData, Member } from './api'
 import { roleToLabel } from './live'
-import { Alert, Card } from './ui'
+import { mail } from './portalData'
+import { Alert, Card, EmailName, Handoff } from './ui'
 
 /** Ages count on the first day of the Olympiad, as on the server (server/consent-pdf.js). */
 const AGE_DAY = '2027-07-21'
@@ -60,6 +61,13 @@ export function ConsentStep({ data, busy, country, error, onUpload, onRemove, on
   return (
     <form onSubmit={submit} noValidate data-dirty-key="consent">
       <div className="reg-cards">
+        {!self && !files.length && (
+          <Handoff id="consent-handoff" title="Collecting the signatures can take a while"
+            who="Each person signs their own form; for anyone under 18 on 21 July 2027, a parent or guardian signs."
+            when="Allow a week or two, especially where parents sign."
+            know={<>When the signed forms are back with you: upload them in part 2, then tick each person’s answer in part 3. All three parts are needed to submit.</>}
+            meanwhile={<>The forms are in your inbox too, in <EmailName subject={mail.consentForms} />. Everything here is saved, so you can sign out and come back with the signed forms.</>} />
+        )}
         <Card id="consent-forms" number={1} title={self ? 'Get your form' : 'Get each person’s form'}
           intro={self
             ? 'The form covers the photos, videos and personal data of IOL 2027. Your name is already filled in: type the rest in on a computer or tablet, or print it, sign it and take a photo.'

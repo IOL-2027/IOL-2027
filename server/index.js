@@ -984,6 +984,34 @@ app.get('/api/registration/members/:memberId/consent-form', ...signedIn, childAc
 }))
 
 // Everyone's forms in one ZIP (review of 27 Nov 2026: eleven separate downloads otherwise).
+// The emails this registration was sent, for "Emails we sent you" and "Since your last visit" in the portal (29 Nov
+// 2026). Only those to the registration itself: not Finance's alerts, and not codes (verification, passwords).
+const PORTAL_EMAILS = ['payment_proof_received', 'payment_proof_returned', 'payment_confirmed', 'registration_submitted', 'consent_forms',
+  'consent_forms_again', 'badges_issued', 'badges_updated', 'pickup_schedule', 'reminder_early_bird', 'reminder_registration_end',
+  'reminder_people', 'reminder_travel', 'reminder_languages']
+// What someone else did (or the reminders did) rather than the representative: these are news on the next visit.
+const NEWS_EMAILS = ['payment_proof_returned', 'payment_confirmed', 'consent_forms', 'badges_issued', 'badges_updated', 'pickup_schedule',
+  'reminder_early_bird', 'reminder_registration_end', 'reminder_people', 'reminder_travel', 'reminder_languages']
+
+app.get('/api/registration/delegations/:delegationId/emails', ...signedIn, delegationAccess('read'), asyncHandler(async (req, res) => {
+  const d = (await query('SELECT account_id, emails_seen_at FROM delegations WHERE id = $1', [req.params.delegationId])).rows[0]
+  const emails = (await query(
+    `SELECT id, purpose, subject, recipient_email, status, coalesce(sent_at, created_at) AS sent_at FROM email_deliveries
+     WHERE delegation_id = $1 AND purpose = ANY($2) AND (status <> 'skipped' OR $3) ORDER BY created_at DESC LIMIT 50`,
+    // On a test server with sending switched off, the emails that would have gone are listed too, so this can be tried.
+    [req.params.delegationId, PORTAL_EMAILS, exposeDevCodes])).rows
+  // News only for the registration's own account, and only from its second visit on (the first visit has seen nothing yet).
+  const own = d.account_id === req.user.id
+  const news = own && d.emails_seen_at ? emails.filter((e) => NEWS_EMAILS.includes(e.purpose) && new Date(e.sent_at) > new Date(d.emails_seen_at)) : []
+  res.json({ emails: camelizeRows(emails), news: camelizeRows(news), seenAt: d.emails_seen_at })
+}))
+
+// The registration's own account has opened the portal: what was sent until now is no longer news.
+app.post('/api/registration/delegations/:delegationId/emails/seen', ...signedIn, delegationAccess('read'), asyncHandler(async (req, res) => {
+  await query('UPDATE delegations SET emails_seen_at = now() WHERE id = $1 AND account_id = $2', [req.params.delegationId, req.user.id])
+  res.status(204).end()
+}))
+
 app.get('/api/registration/delegations/:delegationId/consent-forms.zip', ...signedIn, delegationAccess('read'), asyncHandler(async (req, res) => {
   const { d, attachments } = await consentAttachments(req.params.delegationId)
   if (!attachments.length) throw new HttpError(409, 'No form is ready yet: each person’s date of birth decides which form they sign.')
@@ -1281,7 +1309,7 @@ async function missingForSubmission(delegationId) {
   const missing = []
   // Teams, People and Travel count as done once everything in them is filled in, which the checks below look at, so
   // pressing Continue on them is not needed (review of 27 Nov 2026). The first step and the review are still saved.
-  const steps = country ? [['setup', 'Team and observers'], ['welfare', 'Review and requests']] : [['setup', 'About you'], ['welfare', 'Review and requests']]
+  const steps = country ? [['setup', 'Team and observers'], ['welfare', 'Review and requests']] : [['setup', 'Name and room'], ['welfare', 'Review and requests']]
   for (const [step, label] of steps) {
     if (!d.completed_steps.includes(step)) missing.push(`Finish “${label}”`)
   }
