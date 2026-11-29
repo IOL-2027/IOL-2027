@@ -16,6 +16,10 @@
   --reg-ok-bg: rgba(113, 154, 121, .16);
   --reg-attn-text: #8f4413;
   --reg-attn-bg: rgba(237, 163, 99, .2);
+  /* Waiting on someone else (a proof of payment with Finance): yellow, with a clock. */
+  --reg-wait: #f0c24b;
+  --reg-wait-ink: #3d2c00;
+  --reg-wait-text: #7a5600;
   --reg-error: #a3352b;
   /* Destructive choices (leave without saving, remove): a deep red, as text rather than a filled button. */
   --reg-danger: #962a24;
@@ -268,6 +272,8 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-mark.is-locked, .reg-mark.is-after { border-style: dashed; color: var(--reg-muted); background: transparent; }
 .reg-mark.is-waiting { opacity: .7; }
 .reg-mark.is-attention, .is-attention .reg-track-mark { border-color: var(--reg-attn-text); background: var(--reg-attn-bg); color: var(--reg-attn-text); }
+.reg-mark.is-pending, .is-pending .reg-track-mark { border-color: var(--reg-wait); background: var(--reg-wait); color: var(--reg-wait-ink); }
+.reg-rail-item.is-pending small, .is-pending .reg-track-label { color: var(--reg-wait-text); font-weight: 700; }
 /* The steps joined by a line from one number to the next, so they read as one path (29 Nov 2026). The line runs between
    the marks (28px, centred in each row), never through them; a finished step colours the line down to the next one. */
 .reg-rail ol > li, .reg-rail-after > li { position: relative; }
@@ -1141,3 +1147,4 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
   .reg-emails li { grid-template-columns: 1fr; }
 }
 .reg-verify-from { margin: 12px 0 18px; }
+.reg-dialog .reg-code { white-space: nowrap; }
