@@ -1,8 +1,8 @@
 // Form pieces shared by the national representative portal, sign-in screens and the staff back office.
 import { useState, type InputHTMLAttributes, type ReactNode } from 'react'
-import { Check, CircleAlert, Clock, Eye, EyeOff, LogOut } from 'lucide-react'
+import { Check, CircleAlert, Clock, Eye, EyeOff, Hourglass, LogOut } from 'lucide-react'
 import { ApiError, type User } from './api'
-import { selectOptions, type Field } from './portalData'
+import { mail, selectOptions, type Field } from './portalData'
 
 // Until launch the portal runs on test data that may be reset; its build (VITE_TEST_ENVIRONMENT) and local development say so.
 export const testEnvironment = import.meta.env.VITE_TEST_ENVIRONMENT === 'true' || /^(localhost|127\.0\.0\.1)$/.test(window.location.hostname)
@@ -118,6 +118,32 @@ export function Facts({ items, compact }: { items: { label: string; value: strin
  * One part of a step on a card of its own, so the parts of a long step read as separate things. `number` gives the
  * order to do them in (Payment); `done` turns the number into a tick. `status` sits on the right: a chip, usually.
  */
+/**
+ * What happens after a step hands over to someone else or to the world outside the portal (the bank, Finance, parents
+ * signing forms, the organisers' emails): who acts, how long it takes, how you will know, and what to do meanwhile.
+ * The same card wherever it happens, so nobody is left wondering whether to wait (29 Nov 2026).
+ */
+export function Handoff({ id, title, who, when, know, meanwhile, action }: {
+  id: string; title: ReactNode; who?: ReactNode; when?: ReactNode; know?: ReactNode; meanwhile?: ReactNode; action?: ReactNode
+}) {
+  const rows = [['Who', who], ['How long', when], ['You will know', know], ['Meanwhile', meanwhile]].filter(([, text]) => text)
+  return (
+    <section className="reg-handoff" id={id} aria-labelledby={`${id}-title`}>
+      <p className="reg-handoff-kicker"><Hourglass size={15} aria-hidden="true" />What happens now</p>
+      <h3 id={`${id}-title`}>{title}</h3>
+      <dl className="reg-handoff-rows">
+        {rows.map(([label, text]) => <div key={String(label)}><dt>{label}</dt><dd>{text}</dd></div>)}
+      </dl>
+      {action && <div className="reg-handoff-action">{action}</div>}
+    </section>
+  )
+}
+
+/** An email named the way it appears in an inbox: who it is from, and its subject. */
+export function EmailName({ subject }: { subject: string }) {
+  return <>an email from <strong>{mail.from}</strong>, “{subject}”</>
+}
+
 export function Card({ id, title, intro, number, done, status, children, className }: {
   id: string; title: ReactNode; intro?: ReactNode; number?: number; done?: boolean; status?: ReactNode; children?: ReactNode; className?: string
 }) {

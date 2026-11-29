@@ -39,6 +39,22 @@ export type PortalRecord = {
   facts?: Fact[]
 }
 
+/**
+ * The emails the portal mentions by name, so a reader knows what to look for in their inbox (and spam folder). The
+ * subjects are the server's (server/email.js); keep them the same (29 Nov 2026).
+ */
+export const mail = {
+  from: 'iol2027.th@gmail.com',
+  verification: 'Your IOL 2027 verification code',
+  proofReceived: 'Payment proof received — IOL 2027',
+  proofReturned: 'Please upload a new proof of payment — IOL 2027',
+  paymentConfirmed: 'Payment confirmed — IOL 2027 registration',
+  submitted: 'Registration submitted — IOL 2027',
+  consentForms: 'Consent forms to sign — IOL 2027',
+  pickup: 'Your airport pickup and drop-off — IOL 2027',
+  earlyBird: 'The early bird rate ends soon — IOL 2027',
+  badges: (country: boolean, place: string) => (country ? `Badges for ${place}: please check the names — IOL 2027` : 'Your IOL 2027 badge: please check the name'),
+}
 export type SectionId = 'start' | 'setup' | 'payment' | 'teams' | 'people' | 'travel' | 'welfare' | 'consent' | 'submit' | 'badges'
 
 export type Section = {
