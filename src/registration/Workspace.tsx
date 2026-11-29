@@ -1192,7 +1192,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
             {main.map((s) => {
               const st = statusOf(s)
               return (
-                <li key={s.id}>
+                <li key={s.id} className={`is-${st}`}>
                   <button type="button" className={`reg-rail-item is-${st}${s.id === activeId ? ' is-current' : ''}`} aria-current={s.id === activeId ? 'step' : undefined} onClick={() => open(s.id)}>
                     <StatusMark status={st} number={stepNumber(s)} />
                     <span className="reg-rail-text"><span>{s.title}</span><small>{stepLabel(s, st)}</small>{!submitted && st !== 'done' && deadlineOf(s.id) && <small className="reg-rail-deadline">{deadlineOf(s.id)}</small>}{!submitted && st !== 'done' && regularRateLine(s.id) && <small className="reg-rail-deadline">{regularRateLine(s.id)}</small>}</span>
@@ -1202,7 +1202,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
             })}
           </ol>
           <p className="reg-rail-group" id="after-group">After you submit</p>
-          <ul aria-labelledby="after-group">
+          <ul aria-labelledby="after-group" className="reg-rail-after">
             {after.map((s) => {
               const st = statusOf(s)
               return (

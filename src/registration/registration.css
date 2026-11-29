@@ -268,6 +268,15 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-mark.is-locked, .reg-mark.is-after { border-style: dashed; color: var(--reg-muted); background: transparent; }
 .reg-mark.is-waiting { opacity: .7; }
 .reg-mark.is-attention, .is-attention .reg-track-mark { border-color: var(--reg-attn-text); background: var(--reg-attn-bg); color: var(--reg-attn-text); }
+/* The steps joined by a line from one number to the next, so they read as one path (29 Nov 2026). The line runs between
+   the marks (28px, centred in each row), never through them; a finished step colours the line down to the next one. */
+.reg-rail ol > li, .reg-rail-after > li { position: relative; }
+.reg-rail ol > li::before, .reg-rail ol > li::after, .reg-rail-after > li::before, .reg-rail-after > li::after { content: ""; position: absolute; left: 26px; width: 2px; background: var(--reg-border); pointer-events: none; }
+.reg-rail ol > li::before, .reg-rail-after > li::before { top: -1px; height: calc(50% - 15px); }
+.reg-rail ol > li::after, .reg-rail-after > li::after { bottom: -1px; height: calc(50% - 15px); }
+.reg-rail ol > li:first-child::before, .reg-rail ol > li:last-child::after, .reg-rail-after > li:first-child::before, .reg-rail-after > li:last-child::after { display: none; }
+.reg-rail ol > li.is-done::after, .reg-rail ol > li.is-done + li::before { background: var(--reg-ok-text); }
+.reg-rail-after > li::before, .reg-rail-after > li::after { background: none; border-left: 2px dashed var(--reg-border); width: 0; }
 
 .reg-panel { min-width: 0; padding: clamp(24px, 3.2vw, 44px); border: 1px solid var(--reg-border); border-radius: var(--reg-radius-lg); background: var(--reg-surface); scroll-margin-top: var(--reg-header-offset); animation: reg-enter var(--reg-med) var(--reg-ease); }
 .reg-panel-head { margin-bottom: 28px; }
