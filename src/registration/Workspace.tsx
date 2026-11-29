@@ -321,9 +321,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
       && data.members.every((m) => onTrip('arrival').has(m.id) && onTrip('departure').has(m.id))
     return false
   }
-  const isDone = (id: SectionId) => (id === 'payment' ? paymentDone : id === 'submit' ? submitted : id === 'consent' ? consentDone(data) : steps.has(id) || filledIn(id))
-  const doneCount = required.filter((s) => isDone(s.id)).length
-  const allRequiredDone = doneCount === required.length
+  const baseDone = (id: SectionId) => (id === 'payment' ? paymentDone : id === 'submit' ? submitted : id === 'consent' ? consentDone(data) : steps.has(id) || filledIn(id))
 
   /* still to do, by step ------------------------------------------- */
   // What a step needs beyond being saved: unfinished teams and people, stay dates, observers that match the fees.
@@ -367,16 +365,25 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     if (unanswered.length) needs('consent', `Tick the answer of ${unanswered.length === data.members.length ? 'each person' : unanswered.map((m) => m.badgeName || m.displayName).join(', ')}`)
     if (!consentFiles(data).length) needs('consent', 'Upload the signed forms')
   }
+  // Travel, Review and requests and Consent forms are built on People, so they are done only once People is complete
+  // (audit of 30 Nov 2026: with two of eleven people entered, all three showed Done and flipped back as people were added).
+  const peopleComplete = peopleOpen && baseDone('people') && !todo.people?.length
+  const builtOnPeople = (id: SectionId) => id === 'travel' || id === 'welfare' || id === 'consent'
+  const peopleTitle = sectionList.find((s) => s.id === 'people')?.title ?? 'People'
+  const isDone = (id: SectionId) => baseDone(id) && (!builtOnPeople(id) || peopleComplete)
+  const doneCount = required.filter((s) => isDone(s.id)).length
+  const allRequiredDone = doneCount === required.length
   const ready = !submitted && allRequiredDone && !Object.values(todo).some((items) => items?.length)
 
   const statusOf = (s: Section): StepStatus => {
+    // Before you begin is a guide, not a task: it keeps its information mark, so it never looks finished (30 Nov 2026).
+    if (s.id === 'start') return 'info'
     // People, and the steps built from it (Review and requests, Consent forms), open once the proof of payment is uploaded.
     if ((s.id === 'people' || s.id === 'welfare' || s.id === 'consent') && !peopleOpen) return 'locked'
     if (s.id === 'payment' && payment?.status === 'rejected') return 'attention'
     // The representative's part is done once the proof is in, but the step is not finished until Finance confirms it.
     if (s.id === 'payment' && payment?.status === 'awaiting_review') return 'pending'
     if (isDone(s.id)) return todo[s.id]?.length ? 'attention' : 'done'
-    if (s.id === 'start') return 'info'
     if (s.id === 'submit') return ready ? 'todo' : 'waiting'
     if (s.afterSubmission) return submitted ? 'todo' : 'after'
     return 'todo'
@@ -387,6 +394,8 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   // Payment is done on the representative's side once the proof is in; the label says where Finance is with it.
   const stepLabel = (s: Section, st = statusOf(s)) => (s.id === 'payment' && st === 'done' ? 'Confirmed'
     : s.id === 'payment' && st === 'attention' ? 'Proof returned'
+    : s.id === 'start' ? (steps.has('start') ? 'Read any time' : 'Read first')
+    : st === 'todo' && builtOnPeople(s.id) && baseDone(s.id) ? `Saved; ${peopleTitle} first`
     : s.id === 'submit' ? (submitted ? 'Submitted' : ready ? 'Ready to submit' : statusLabel.waiting)
     : st === 'attention' ? `${todo[s.id]!.length} ${todo[s.id]!.length === 1 ? 'thing' : 'things'} to finish`
     : st === 'todo' && !s.required && s.id === 'travel' ? 'Optional' : statusLabel[st])
@@ -730,7 +739,12 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   const saveWelfare = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const note = String(new FormData(event.currentTarget).get(welfareNoteLabel) ?? '').trim()
-    run(() => finishStep('welfare', { welfareNote: note || null }))
+    if (peopleComplete) return run(() => finishStep('welfare', { welfareNote: note || null }))
+    // With People still being filled in, the summary is not final: the note is saved and the step stays on the list.
+    run(async () => {
+      await patchDelegation({ welfareNote: note || null }); await load(); setDirty({})
+      moveOn(`Your note is saved. Review and requests stays on your list until ${peopleTitle} is complete, so you can check the full summary then.`)
+    })
   }
 
   const uploadPhoto = (memberId: string, file: Blob) => run(async () => {
@@ -847,7 +861,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     people: !peopleOpen ? 'Opens once the proof of payment is uploaded.'
       : !country ? (peopleToFinish ? `${peopleCount > 1 ? `${peopleToFinish} of ${peopleCount} records` : 'Your record'} still to finish.` : peopleCount ? (peopleCount > 1 ? 'Your details and your observer’s are in.' : 'Your details are in.') : 'Your passport details, sizes, food and photo.')
       : `${peopleCount} ${peopleCount === 1 ? 'person' : 'people'} entered${peopleToFinish ? `, ${peopleToFinish} still to finish` : ''}.`,
-    welfare: !peopleOpen ? 'Opens with People, once the proof of payment is uploaded.' : steps.has('welfare') ? 'Summary checked.' : `Check the summary built from ${country ? 'People' : 'Your details'} and Travel, and add any requests.`,
+    welfare: !peopleOpen ? 'Opens with People, once the proof of payment is uploaded.' : isDone('welfare') ? 'Summary checked.' : steps.has('welfare') ? `Checked before ${peopleTitle} was complete: check it again once it is.` : `Check the summary built from ${country ? 'People' : 'Your details'} and Travel, and add any requests.`,
     consent: !peopleOpen ? 'Opens with People, once the proof of payment is uploaded.' : consentDone(data) ? `Signed forms uploaded, and everyone’s answer ticked.` : 'A signed form for each person, uploaded, and a tick for each person’s answer.',
     travel: kind === 'volunteer' && !data.travelRecords.length ? 'Only if you fly in. Nothing to add if you live in or near Bangkok.' : flightsIn ? `${flightsIn} ${flightsIn === 1 ? 'trip' : 'trips'} added${flightsMissing ? ', but not everyone is on an arrival and a departure yet' : ''}. Changes until ${longDate(ev.travelDeadline)}.` : `Flights once they are booked, by ${longDate(ev.travelDeadline)}.`,
     submit: '',
@@ -1064,7 +1078,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
           <h3>{activeId === 'travel' ? 'Flights' : (() => { const n = sectionRecords.filter((r) => !isNew(r.id)).length; return `${n} ${n === 1 ? section.records.noun : section.records.plural}` })()}</h3>
           {activeId === 'people' && canAdd && <button type="button" className="reg-btn-link" onClick={addPerson}><UserPlus size={16} aria-hidden="true" />{country ? 'Add person' : 'Add your observer'}</button>}
         </div>
-        {activeId === 'people' && !canAdd && kind !== 'volunteer' && <p className="reg-hint">Everyone is in: {country ? `four contestants for each team, the Team Leaders and ${d.numberOfObservers === 1 ? 'the observer' : d.numberOfObservers ? `the ${d.numberOfObservers} observers` : 'no observers'} chosen in Team and observers` : 'you, and your observer if you bring one'}. To add someone, change {country ? 'Team and observers' : 'About you'} (before the proof of payment), or email the organisers.</p>}
+        {activeId === 'people' && !canAdd && kind !== 'volunteer' && <p className="reg-hint">Everyone is in: {country ? `four contestants for each team, the Team Leaders and ${d.numberOfObservers === 1 ? 'the observer' : d.numberOfObservers ? `the ${d.numberOfObservers} observers` : 'no observers'} chosen in Team and observers` : 'you, and your observer if you bring one'}. To add someone, change {country ? 'Team and observers' : 'Name and room'} (before the proof of payment), or email the organisers.</p>}
         {activeId === 'people' && canAdd && country && <p className="reg-hint">Still to add: {[placesLeft.contestant > 0 && `${placesLeft.contestant} ${placesLeft.contestant === 1 ? 'contestant' : 'contestants'}`, placesLeft.observer > 0 && `${placesLeft.observer} ${placesLeft.observer === 1 ? 'observer' : 'observers'}`].filter(Boolean).join(' and ')}.</p>}
         {activeId === 'travel' && <p className="reg-hint">Add each flight once it is booked. People on different flights? Add an arrival or departure for each flight, and tick who is on it.</p>}
         <ul ref={listRef}>
@@ -1227,7 +1241,9 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
           <header className="reg-panel-head">
             <p className="reg-step-kicker">{section.afterSubmission ? 'After you submit' : section.id === 'start' ? 'Start here' : `Step ${stepNumber(section)} of ${numbered.length}`}</p>
             <h2 id="reg-panel-title" ref={titleRef} tabIndex={-1}>{section.title}</h2>
-            <p>{section.id === 'submit' && submitted ? 'Your registration is submitted. Here is where everything stands, and what comes next.' : section.intro}</p>
+            <p>{section.id === 'submit' && submitted ? 'Your registration is submitted. Here is where everything stands, and what comes next.'
+              : section.id === 'payment' && payment?.status === 'approved' ? 'Your payment is confirmed. Your invoice and e-receipt stay here.'
+              : section.intro}</p>
             {deadlineOf(section.id) && <p className="reg-step-deadline"><Clock size={15} aria-hidden="true" />{deadlineOf(section.id, true)}</p>}
           </header>
 
@@ -1299,7 +1315,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
               <Alert>{sectionError}</Alert>
               {steps.has('start')
                 ? <button type="button" className="reg-btn reg-btn-primary" onClick={() => go(firstOpenStep?.id ?? 'submit')}>Continue to {firstOpenStep?.title ?? 'Submit'} <ArrowRight size={18} aria-hidden="true" /></button>
-                : <button type="button" className="reg-btn reg-btn-primary" disabled={busy} onClick={() => run(() => finishStep('start'))}>{country ? 'Start with team and observers' : 'Start with About you'} <ArrowRight size={18} aria-hidden="true" /></button>}
+                : <button type="button" className="reg-btn reg-btn-primary" disabled={busy} onClick={() => run(() => finishStep('start'))}>{country ? 'Start with team and observers' : 'Start with Name and room'} <ArrowRight size={18} aria-hidden="true" /></button>}
             </div>
           </>}
 
@@ -1452,7 +1468,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
                 </Fold>
 
                 <Card id="pay-proof" number={4} done={paymentDone} title="Upload the proof of transfer"
-                  intro={country ? 'People opens as soon as it is uploaded. Team and observers and the invoice details then lock, because they set the amount you pay.' : 'About you and the invoice details then lock, because they set the amount you pay.'} status={proofChip}>
+                  intro={country ? 'People opens as soon as it is uploaded. Team and observers and the invoice details then lock, because they set the amount you pay.' : 'Name and room and the invoice details then lock, because they set the amount you pay.'} status={proofChip}>
                   {proofFiles.length > 0 && (
                     <ul className="reg-files reg-proof-files" aria-label="Your proof of transfer">
                       {proofFiles.map((file) => (

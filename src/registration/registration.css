@@ -1147,3 +1147,4 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
   .reg-emails li { grid-template-columns: 1fr; }
 }
 .reg-verify-from { margin: 12px 0 18px; }
+.reg-dialog .reg-code { white-space: nowrap; }
