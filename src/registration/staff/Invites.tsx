@@ -4,6 +4,9 @@ import { api, feeCategoryLabel, type FeeCategory } from '../api'
 import { Alert, TextField } from '../ui'
 import { Done, FilterField, Note, Panel, Problem, TableWrap, day, errorText, useLoad } from './common'
 
+/** An email address that may wrap before the @ and after each dot, never in the middle of a word (test run of 29 Nov 2026). */
+const breakable = (email: string) => email.split(/(?=@)|(?<=\.)/).flatMap((part, i) => (i ? [<wbr key={i} />, part] : [part]))
+
 type Invite = {
   id: string; code: string; countryTerritory: string; accreditedOrganisation: string | null; contactEmail: string | null
   status: 'active' | 'used' | 'revoked'; usedAt: string | null; usedByEmail: string | null; sentAt: string | null; sendCount: number
@@ -180,7 +183,7 @@ export default function Invites() {
       <Done message={done} />
       {data && (rows.length === 0 ? <Note>No codes match.</Note> : (
         <TableWrap label="Invitation codes">
-          <thead><tr><th scope="col">Country</th><th scope="col">Code</th><th scope="col">Fee rate</th><th scope="col">Contact</th><th scope="col">Status</th><th scope="col"><span className="reg-visually-hidden">Actions</span></th></tr></thead>
+          <thead><tr><th scope="col">Country</th><th scope="col">Code</th><th scope="col">Fee rate</th><th scope="col">Contact</th><th scope="col">Status</th></tr></thead>
           <tbody>{rows.map((i) => (
             <tr key={i.id}>
               <th scope="row">{i.countryTerritory}{i.accreditedOrganisation && <small>{i.accreditedOrganisation}</small>}</th>
@@ -199,11 +202,11 @@ export default function Invites() {
                   <input id={`inv-org-${i.id}`} name="organisation" className="reg-control reg-control-compact" defaultValue={i.accreditedOrganisation ?? ''} placeholder="Organisation" />
                   <span><button type="submit" className="reg-btn-link">Save</button> <button type="button" className="reg-btn-link" onClick={() => setEditing(null)}>Cancel</button></span>
                 </form>
-              ) : <>{i.contactEmail ?? <span className="reg-muted">No email</span>}{i.status !== 'used' && <> <button type="button" className="reg-inline-btn" onClick={() => setEditing(i.id)}>Edit<span className="reg-visually-hidden"> contact for {i.countryTerritory}</span></button></>}</>}</td>
+              ) : <>{i.contactEmail ? breakable(i.contactEmail) : <span className="reg-muted">No email</span>}{i.status !== 'used' && <> <button type="button" className="reg-inline-btn" onClick={() => setEditing(i.id)}>Edit<span className="reg-visually-hidden"> contact for {i.countryTerritory}</span></button></>}</>}</td>
               <td>{statusText(i)}<small>{i.status === 'used'
-                ? <>{i.usedByEmail && i.usedByEmail !== i.contactEmail ? `by ${i.usedByEmail} ` : ''}on {day(i.usedAt)}</>
-                : i.sentAt ? <>Sent {day(i.sentAt)}{i.sendCount > 1 ? ` (${i.sendCount} times)` : ''}</> : 'Not sent yet'}</small></td>
-              <td><div className="reg-row-actions">
+                ? <>{i.usedByEmail && i.usedByEmail !== i.contactEmail ? <>by {breakable(i.usedByEmail)} </> : ''}on {day(i.usedAt)}</>
+                : i.sentAt ? <>Sent {day(i.sentAt)}{i.sendCount > 1 ? ` (${i.sendCount} times)` : ''}</> : 'Not sent yet'}</small>
+              <div className="reg-row-actions">
                 <button type="button" className="reg-btn-link" onClick={() => copy(i)}><Copy size={15} aria-hidden="true" />Copy<span className="reg-visually-hidden"> {i.code}</span></button>
                 {i.status === 'active' && i.contactEmail && <button type="button" className="reg-btn-link" onClick={() => send(i)}><Send size={15} aria-hidden="true" />{i.sentAt ? 'Send again' : 'Send'}<span className="reg-visually-hidden"> to {i.countryTerritory}</span></button>}
                 {i.status === 'active' && <button type="button" className="reg-btn-link" onClick={() => setStatus(i, 'revoked')}><Ban size={15} aria-hidden="true" />Revoke<span className="reg-visually-hidden"> {i.code}</span></button>}
