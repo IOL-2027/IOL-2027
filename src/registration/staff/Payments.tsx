@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Check, Download, Eye, EyeOff, FileText, RotateCcw } from 'lucide-react'
 import { api, feeCategoryLabel, type FeeCategory } from '../api'
 import { openReceipt } from '../invoice'
@@ -46,6 +46,16 @@ export default function Payments({ canReview }: { canReview: boolean }) {
   const [actionError, setActionError] = useState('')
   const [done, setDone] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
+  // Approving issues a numbered e-receipt and emails the country, and cannot be undone, so it asks first (audit of 30 Nov 2026).
+  const [confirming, setConfirming] = useState<PaymentRow | null>(null)
+  const confirmRef = useRef<HTMLDialogElement>(null)
+  const cancelRef = useRef<HTMLButtonElement>(null)
+  // The dialog opens on Cancel, its safe answer.
+  useEffect(() => {
+    if (!confirming || confirmRef.current?.open) return
+    confirmRef.current?.showModal()
+    cancelRef.current?.focus()
+  }, [confirming])
 
   const act = async (payment: PaymentRow, action: 'approve' | 'reject') => {
     setActionError(''); setDone('')
@@ -54,6 +64,7 @@ export default function Payments({ canReview }: { canReview: boolean }) {
       document.getElementById(`note-${payment.id}`)?.focus()
       return
     }
+    confirmRef.current?.close()
     setBusy(payment.id)
     try {
       await api(`/api/admin/payments/${payment.id}/${action}`, { method: 'POST', body: { note: notes[payment.id] ?? '' } })
@@ -143,13 +154,24 @@ export default function Payments({ canReview }: { canReview: boolean }) {
                   <input id={`note-${p.id}`} className="reg-control reg-control-compact" value={notes[p.id] ?? ''} aria-invalid={noteErrors[p.id] ? true : undefined}
                     aria-describedby={noteErrors[p.id] ? `note-${p.id}-error` : undefined} onChange={(e) => setNotes((n) => ({ ...n, [p.id]: e.target.value }))} />
                 </div>
-                <button type="button" className="reg-btn reg-btn-primary" disabled={busy === p.id} onClick={() => act(p, 'approve')}><Check size={16} aria-hidden="true" />Approve</button>
+                <button type="button" className="reg-btn reg-btn-primary" disabled={busy === p.id} onClick={() => { setActionError(''); setDone(''); setConfirming(p) }}><Check size={16} aria-hidden="true" />Approve</button>
                 <button type="button" className="reg-btn reg-btn-secondary" disabled={busy === p.id} onClick={() => act(p, 'reject')}><RotateCcw size={16} aria-hidden="true" />Return</button>
               </div>
             )}
           </li>
         ))}</ul>
       ))}
+      <dialog ref={confirmRef} className="reg-dialog" aria-labelledby="approve-title" aria-describedby="approve-text" onClose={() => setConfirming(null)}>
+        <h2 id="approve-title">Approve this payment?</h2>
+        {confirming && <>
+          <p><strong>{confirming.kind && confirming.kind !== 'country' ? confirming.nationalRepresentativeName || confirming.teamLeaderEmail : confirming.countryTerritory}</strong>: {confirming.currency} {Number(confirming.amountDue).toLocaleString('en-US')}, reference <span className="reg-code">{confirming.paymentReference}</span></p>
+          <p id="approve-text">Approve only if the full amount is on the POSN bank statement. Approving issues a numbered e-receipt and emails {confirming.teamLeaderEmail}. It cannot be undone.</p>
+        </>}
+        <div className="reg-dialog-actions">
+          <button type="button" className="reg-btn reg-btn-primary" disabled={!confirming || busy === confirming.id} onClick={() => confirming && act(confirming, 'approve')}><Check size={16} aria-hidden="true" />Yes, approve</button>
+          <button type="button" className="reg-btn reg-btn-secondary" ref={cancelRef} onClick={() => confirmRef.current?.close()}>Cancel</button>
+        </div>
+      </dialog>
     </Panel>
   )
 }
