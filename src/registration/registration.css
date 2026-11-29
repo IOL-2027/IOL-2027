@@ -722,6 +722,8 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 }
 /* Back-office tables keep their columns readable and scroll sideways rather than squeezing words apart. */
 .reg-staff-main .reg-table { min-width: 640px; }
+.reg-staff-main .reg-table .reg-code { white-space: nowrap; }
+.reg-table td > .reg-row-actions { margin-top: 6px; }
 .reg-table small { overflow-wrap: break-word; }
 .reg-table select.reg-control { min-width: 170px; }
 .reg-table time, .reg-nowrap { white-space: nowrap; }
