@@ -14,9 +14,9 @@ import { Alert, Card, Chip, EmailName, Facts, FieldControl, Handoff, PageHead, f
 
 // "attention": saved, but something in it is missing since (a person's details, the stay dates), or a proof of payment
 // Finance returned.
-type StepStatus = 'done' | 'attention' | 'todo' | 'locked' | 'info' | 'waiting' | 'after'
+type StepStatus = 'done' | 'pending' | 'attention' | 'todo' | 'locked' | 'info' | 'waiting' | 'after'
 const statusLabel: Record<StepStatus, string> = {
-  done: 'Done', attention: 'Something to finish', todo: 'To do', locked: 'Opens after payment', info: 'Read first', waiting: 'After the steps above', after: 'After you submit',
+  done: 'Done', pending: 'With Finance', attention: 'Something to finish', todo: 'To do', locked: 'Opens after payment', info: 'Read first', waiting: 'After the steps above', after: 'After you submit',
 }
 const paymentLabel: Record<string, string> = {
   none: 'Payment: invoice details not saved yet', awaiting_proof: 'Payment: waiting for proof', awaiting_review: 'Payment: waiting for Finance',
@@ -29,6 +29,8 @@ type PayStage = { key: string; state: keyof typeof progressWords; title: string;
 
 function StatusMark({ status, number }: { status: StepStatus; number: number }) {
   if (status === 'done') return <span className="reg-mark is-done" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7" /></svg></span>
+  // Payment with its proof in, waiting for Finance: a clock until Finance confirms it (30 Nov 2026).
+  if (status === 'pending') return <span className="reg-mark is-pending" aria-hidden="true"><Clock size={14} strokeWidth={2.4} /></span>
   if (status === 'locked') return <span className="reg-mark is-locked" aria-hidden="true"><Lock size={13} strokeWidth={2.4} /></span>
   if (status === 'info') return <span className="reg-mark is-info" aria-hidden="true"><Info size={13} strokeWidth={2.4} /></span>
   return <span className={`reg-mark is-${status}`} aria-hidden="true">{number}</span>
@@ -371,6 +373,8 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     // People, and the steps built from it (Review and requests, Consent forms), open once the proof of payment is uploaded.
     if ((s.id === 'people' || s.id === 'welfare' || s.id === 'consent') && !peopleOpen) return 'locked'
     if (s.id === 'payment' && payment?.status === 'rejected') return 'attention'
+    // The representative's part is done once the proof is in, but the step is not finished until Finance confirms it.
+    if (s.id === 'payment' && payment?.status === 'awaiting_review') return 'pending'
     if (isDone(s.id)) return todo[s.id]?.length ? 'attention' : 'done'
     if (s.id === 'start') return 'info'
     if (s.id === 'submit') return ready ? 'todo' : 'waiting'
@@ -381,7 +385,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   const status = statusOf(section)
   const locked = status === 'locked'
   // Payment is done on the representative's side once the proof is in; the label says where Finance is with it.
-  const stepLabel = (s: Section, st = statusOf(s)) => (s.id === 'payment' && st === 'done' ? (payment?.status === 'approved' ? 'Confirmed' : 'With Finance')
+  const stepLabel = (s: Section, st = statusOf(s)) => (s.id === 'payment' && st === 'done' ? 'Confirmed'
     : s.id === 'payment' && st === 'attention' ? 'Proof returned'
     : s.id === 'submit' ? (submitted ? 'Submitted' : ready ? 'Ready to submit' : statusLabel.waiting)
     : st === 'attention' ? `${todo[s.id]!.length} ${todo[s.id]!.length === 1 ? 'thing' : 'things'} to finish`
@@ -900,6 +904,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
 
   // Registration steps keep the numbers the step rail gives them.
   const trackMark = (step: TrackStep) => step.state === 'done' ? <Check size={15} strokeWidth={3} />
+    : step.state === 'pending' ? <Clock size={14} strokeWidth={2.4} />
     : step.state === 'locked' ? <Lock size={14} strokeWidth={2.4} />
     : step.state === 'after' ? <Clock size={14} />
     : stepNumber(sectionList.find((s) => s.id === (step.to ?? step.key)) ?? sectionList[0])
@@ -1195,7 +1200,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
                 <li key={s.id} className={`is-${st}`}>
                   <button type="button" className={`reg-rail-item is-${st}${s.id === activeId ? ' is-current' : ''}`} aria-current={s.id === activeId ? 'step' : undefined} onClick={() => open(s.id)}>
                     <StatusMark status={st} number={stepNumber(s)} />
-                    <span className="reg-rail-text"><span>{s.title}</span><small>{stepLabel(s, st)}</small>{!submitted && st !== 'done' && deadlineOf(s.id) && <small className="reg-rail-deadline">{deadlineOf(s.id)}</small>}{!submitted && st !== 'done' && regularRateLine(s.id) && <small className="reg-rail-deadline">{regularRateLine(s.id)}</small>}</span>
+                    <span className="reg-rail-text"><span>{s.title}</span><small>{stepLabel(s, st)}</small>{!submitted && st !== 'done' && st !== 'pending' && deadlineOf(s.id) && <small className="reg-rail-deadline">{deadlineOf(s.id)}</small>}{!submitted && st !== 'done' && st !== 'pending' && regularRateLine(s.id) && <small className="reg-rail-deadline">{regularRateLine(s.id)}</small>}</span>
                   </button>
                 </li>
               )
