@@ -1148,3 +1148,7 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 }
 .reg-verify-from { margin: 12px 0 18px; }
 .reg-dialog .reg-code { white-space: nowrap; }
+/* Thai ID card instead of a passport (30 Nov 2026): the form shows the labels for the document chosen. */
+.reg-when-thai { display: none; }
+.reg-thai-id .reg-when-thai { display: inline; }
+.reg-thai-id .reg-when-passport, .reg-thai-id .reg-hide-thai { display: none; }

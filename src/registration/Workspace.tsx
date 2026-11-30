@@ -16,10 +16,10 @@ import { Alert, Card, Chip, EmailName, Facts, FieldControl, Handoff, PageHead, f
 // Finance returned.
 type StepStatus = 'done' | 'pending' | 'attention' | 'todo' | 'locked' | 'info' | 'waiting' | 'after'
 const statusLabel: Record<StepStatus, string> = {
-  done: 'Done', pending: 'With Finance', attention: 'Something to finish', todo: 'To do', locked: 'Opens after payment', info: 'Read first', waiting: 'After the steps above', after: 'After you submit',
+  done: 'Done', pending: 'Awaiting verification', attention: 'Something to finish', todo: 'To do', locked: 'Opens after payment', info: 'Read first', waiting: 'After the steps above', after: 'After you submit',
 }
 const paymentLabel: Record<string, string> = {
-  none: 'Payment: invoice details not saved yet', awaiting_proof: 'Payment: waiting for proof', awaiting_review: 'Payment: waiting for Finance',
+  none: 'Payment: invoice details not saved yet', awaiting_proof: 'Payment: waiting for proof', awaiting_review: 'Payment: awaiting verification',
   approved: 'Payment approved', rejected: 'Payment: proof returned', refunded: 'Payment refunded',
 }
 
@@ -295,6 +295,14 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     return { d, kind, country, flow, steps, payment, paymentDone, proofIn, peopleOpen, submitted, records, placesLeft, newRoles }
   }, [data, drafts, newPeople, newTrips, tripModes])
 
+  // A step can leave the flow while it is open: Payment, when a jury member or volunteer takes back the single room or
+  // the observer. The page then moves to the next step not yet done, rather than showing Payment under another step's
+  // title (the professor, 30 Nov 2026).
+  useEffect(() => {
+    if (!derived || derived.flow.all.some((s) => s.id === activeId)) return
+    setActiveId(derived.flow.main.find((s) => s.id !== 'start' && !derived.steps.has(s.id))?.id ?? 'submit')
+  }, [derived, activeId])
+
   const kindOfData = data?.delegation.kind ?? 'country'
   const eyebrow = staff ? `Back office · ${staff.roleLabel}` : kindOfData === 'jury' ? 'Jury registration' : kindOfData === 'volunteer' ? 'Volunteer registration' : 'National representative portal'
   if (loadError || !data || !derived) {
@@ -342,13 +350,23 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   for (const id of ['teams', 'people'] as const) {
     (records[id] ?? []).filter((r) => r.status === 'attention' && !isNew(r.id)).forEach((r) => needs(id, `${r.label}: ${r.issue?.toLowerCase()}`))
   }
-  const namedObservers = data.members.filter((m) => m.role === 'observer').length
+  // The steps by the names this registration shows: a jury member's are Name and room and Your details.
+  const setupTitle = sectionList.find((s) => s.id === 'setup')?.title ?? 'Team and observers'
+  const peopleTitle = sectionList.find((s) => s.id === 'people')?.title ?? 'People'
+  const observerRecords = data.members.filter((m) => m.role === 'observer')
+  const namedObservers = observerRecords.length
   if (namedObservers !== d.numberOfObservers) {
-    // Once Team and observers is locked, an extra observer is removed in People (or added by the organisers).
+    // More observers in People than chosen (one taken off in the first step after being added, recheck of 30 Nov 2026):
+    // remove the extra in People, or, before the proof of payment, choose the observer again. Once the proof is in, an
+    // extra observer is removed in People, or added by the organisers.
     const extra = namedObservers > d.numberOfObservers
-    needs(extra && !proofIn ? 'setup' : 'people', extra && proofIn
-      ? `Observers: ${d.numberOfObservers} paid for, ${namedObservers} in People. Remove the extra in People, or email the organisers to add one`
-      : `Observers: ${d.numberOfObservers} in Team and observers, ${namedObservers} in People`)
+    const names = observerRecords.map((m) => m.badgeName || m.displayName).join(', ')
+    const chosen = `${d.numberOfObservers} ${d.numberOfObservers === 1 ? 'observer' : 'observers'}`
+    needs('people', extra && proofIn
+      ? `Observers: ${chosen} paid for, ${namedObservers} in ${peopleTitle} (${names}). Remove the extra in ${peopleTitle}, or email the organisers to add one`
+      : extra
+        ? `Observers: ${d.numberOfObservers ? chosen : 'none'} chosen in ${setupTitle}, but ${names} ${namedObservers === 1 ? 'is' : 'are'} in ${peopleTitle}. Remove ${namedObservers - d.numberOfObservers === 1 ? 'the extra one' : 'the extra ones'} in ${peopleTitle}, or choose the observer again in ${setupTitle}`
+        : `Observers: ${chosen} chosen in ${setupTitle}, ${namedObservers} in ${peopleTitle} so far`)
   }
   // Everyone on an arrival and a departure, those who make their own way too (meeting of 24 Nov 2026).
   // With no trips at all too, as Submit on the server asks (release check, 29 Nov 2026); only a volunteer may have none.
@@ -369,7 +387,6 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   // (audit of 30 Nov 2026: with two of eleven people entered, all three showed Done and flipped back as people were added).
   const peopleComplete = peopleOpen && baseDone('people') && !todo.people?.length
   const builtOnPeople = (id: SectionId) => id === 'travel' || id === 'welfare' || id === 'consent'
-  const peopleTitle = sectionList.find((s) => s.id === 'people')?.title ?? 'People'
   const isDone = (id: SectionId) => baseDone(id) && (!builtOnPeople(id) || peopleComplete)
   const doneCount = required.filter((s) => isDone(s.id)).length
   const allRequiredDone = doneCount === required.length
@@ -430,6 +447,8 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     if (target instanceof HTMLInputElement && target.type === 'file') return
     const key = target.closest<HTMLElement>('[data-dirty-key]')?.dataset.dirtyKey
     if (key) markDirty(key)
+    // Ticking Thai national asks for the Thai ID card instead of the passport.
+    if (target instanceof HTMLInputElement && target.name === 'Thai national' && target.form) target.form.classList.toggle('reg-thai-id', target.checked)
     // Ticking "Other" or an allergy opens the food details box; unticking them all greys it out again.
     if (target instanceof HTMLInputElement && target.name === 'Food' && target.form) {
       const box = target.form.querySelector<HTMLTextAreaElement>('textarea[name="Food details"]')
@@ -551,7 +570,9 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
       const role = member?.role ?? (chosen ? (chosen === 'Observer' ? 'observer' : 'contestant') : newRoles[id] ?? 'observer')
       const payload = personPayload(form, role, data)
       if (!payload.displayName) throw new SaveProblem('Enter a name so we can save this person.', 'Display name')
-      if (isNew(id)) await api(`/api/registration/delegations/${d.id}/members`, { method: 'POST', body: payload })
+      // A jury member's observer has no Role field, so the role goes with the new person explicitly; without it the
+      // server took a contestant, and refused it (the professor, 30 Nov 2026).
+      if (isNew(id)) await api(`/api/registration/delegations/${d.id}/members`, { method: 'POST', body: { ...payload, role: payload.role ?? role } })
       else await api(`/api/registration/members/${id}`, { method: 'PATCH', body: payload })
     }
   }
@@ -703,7 +724,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     run(async () => {
       if ((!payment || dirty.invoice) && !proofIn && !(await saveInvoice())) return
       moveOn(payment?.status === 'rejected'
-        ? 'Payment stays on your list until you add the files Finance asked for.'
+        ? 'Payment stays on your list until you add the files that were requested.'
         : 'Payment stays on your list until you upload the bank’s proof of transfer. Come back to it after you transfer.')
     })
   }
@@ -804,20 +825,20 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     ? payment.invoiceSplits.map((s, i) => ({ href: `/api/registration/delegations/${d.id}/invoice?part=${i + 1}`, number: `${payment.invoiceNumber}-${i + 1}`, payer: s.recipientName, amount: Number(s.amount) }))
     : [{ href: `/api/registration/delegations/${d.id}/invoice`, number: payment.invoiceNumber ?? '', payer: payment.invoiceRecipientName ?? d.countryTerritory, amount: Number(payment.amountDue) }]
   const proofChip = payment?.status === 'approved' ? <Chip tone="ok">Approved</Chip>
-    : payment?.status === 'awaiting_review' ? <Chip tone="later">With Finance</Chip>
+    : payment?.status === 'awaiting_review' ? <Chip tone="later">Being verified</Chip>
     : payment?.status === 'rejected' ? <Chip tone="attention">Returned</Chip>
     : <Chip tone="later">Not uploaded yet</Chip>
   // Once the proof is in, Payment opens with where the payment is: what happened, what Finance is doing, what comes next.
   const payProgress: { title: string; intro: string; stages: PayStage[] } | null = !payment || !['awaiting_review', 'approved', 'rejected'].includes(payment.status) ? null : {
-    title: payment.status === 'approved' ? 'Payment confirmed' : payment.status === 'rejected' ? 'Finance returned your proof' : 'Finance is checking your payment',
+    title: payment.status === 'approved' ? 'Payment confirmed' : payment.status === 'rejected' ? 'Your proof of payment was returned' : 'Waiting for payment verification',
     intro: payment.status === 'approved' ? 'Thank you. There is nothing more to do in this step.'
       : payment.status === 'rejected' ? 'Add the missing or corrected files in part 4 below, and remove any that were wrong. Everything else you have entered is kept, and the other steps stay open.'
       : 'You do not need to wait for it: carry on with the other steps. We email you as soon as the payment is confirmed.',
     stages: [
       { key: 'uploaded', state: 'done', title: 'Proof uploaded', detail: <>{proofDay ? `On ${proofDay}` : 'Uploaded'}{proofFiles.length === 1 ? <>: {proofFiles[0].originalFilename}</> : proofFiles.length > 1 ? `: ${proofFiles.length} files` : ''}</> },
-      payment.status === 'approved' ? { key: 'check', state: 'done', title: 'Finance checked it against the bank statement', detail: `Matched${reviewDay ? ` on ${reviewDay}` : ''}.` }
-        : payment.status === 'rejected' ? { key: 'check', state: 'problem', title: 'Finance could not match it', detail: <>Returned{reviewDay ? ` on ${reviewDay}` : ''}{payment.reviewNote ? <>, with this note: “{payment.reviewNote}”</> : '.'}</> }
-        : { key: 'check', state: 'current', title: 'Finance checks it against the bank statement', detail: 'Usually within 5 business days. A transfer from abroad can take a few days to reach the account.' },
+      payment.status === 'approved' ? { key: 'check', state: 'done', title: 'Payment verified', detail: `Verified against the bank statement${reviewDay ? ` on ${reviewDay}` : ''}.` }
+        : payment.status === 'rejected' ? { key: 'check', state: 'problem', title: 'The payment could not be matched', detail: <>Returned{reviewDay ? ` on ${reviewDay}` : ''}{payment.reviewNote ? <>, with this note: “{payment.reviewNote}”</> : '.'}</> }
+        : { key: 'check', state: 'current', title: 'Payment verification', detail: 'Your payment is being verified against the bank statement, typically within 5 business days. Please note that international bank transfers may require additional processing time before the funds are received.' },
       payment.status === 'approved'
         ? { key: 'confirmed', state: 'done', title: 'Payment confirmed', detail: `Confirmed${reviewDay ? ` on ${reviewDay}` : ''}. We have emailed you, and your e-receipt is here.`,
           action: receipt && <button type="button" className="reg-btn reg-btn-secondary reg-btn-small" onClick={() => openReceipt({
@@ -853,9 +874,9 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
       : steps.has('setup')
       ? `${d.numberOfTeams} ${d.numberOfTeams === 1 ? 'team' : 'teams'}, ${d.numberOfObservers} ${d.numberOfObservers === 1 ? 'observer' : 'observers'}, ${singleRoomsChosen || 'no'} single ${singleRoomsChosen === 1 ? 'room' : 'rooms'}.`
       : 'How many teams and observers, who leads each team, and who would like a single room. This sets your fees.',
-    payment: paymentStatus === 'approved' ? `Confirmed by Finance${reviewDay ? ` on ${reviewDay}` : ''}. Your e-receipt is in this step.`
-      : paymentStatus === 'awaiting_review' ? `Proof uploaded${proofDay ? ` on ${proofDay}` : ''}. Finance is checking it against the bank statement, usually within 5 business days.`
-      : paymentStatus === 'rejected' ? 'Finance returned the proof. Upload a new one.'
+    payment: paymentStatus === 'approved' ? `Verified${reviewDay ? ` on ${reviewDay}` : ''}. Your e-receipt is in this step.`
+      : paymentStatus === 'awaiting_review' ? `Proof uploaded${proofDay ? ` on ${proofDay}` : ''}. Your payment is being verified against the bank statement, typically within 5 business days.`
+      : paymentStatus === 'rejected' ? 'Your proof of payment was returned. Upload a new one.'
       : payment ? 'Invoice details saved. Transfer, then upload the bank’s proof.' : 'Invoice details, the bank transfer, then the proof of transfer.',
     teams: steps.has('teams') ? data.teams.map((t) => `${t.name}: ${t.contestLanguage ?? 'no language yet'}`).join(' · ') : 'Choose each team’s contest language.',
     people: !peopleOpen ? 'Opens once the proof of payment is uploaded.'
@@ -908,13 +929,13 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   const nextUp = firstOpenStep ?? numbered[0]
   const nextStep: { tone: 'go' | 'warn' | 'done'; kicker: string; title: string; body: ReactNode; to?: SectionId; cta?: string; submit?: boolean } =
     submitted ? { tone: 'done', kicker: 'Registration submitted', title: 'Submitted. Thank you.', ...(flightsMissing ? { to: 'travel' as const, cta: 'Add flight details' } : {}),
-      body: <>A confirmation{owesFor(data) ? ' with your invoice' : ''} went to {d.teamLeaderEmail}. {owesFor(data) && paymentStatus !== 'approved' ? 'Finance confirms your payment next. ' : ''}{changeUntil}</> }
+      body: <>A confirmation{owesFor(data) ? ' with your invoice' : ''} went to {d.teamLeaderEmail}. {owesFor(data) && paymentStatus !== 'approved' ? 'Your payment is verified next. ' : ''}{changeUntil}</> }
     : paymentStatus === 'rejected' ? { tone: 'warn', kicker: 'Action needed', title: 'Upload a new proof of payment', to: 'payment', cta: 'Go to Payment',
-      body: <>Finance could not match your proof of transfer.{payment?.reviewNote ? <> Their note: “{payment.reviewNote}”</> : null}</> }
+      body: <>Your proof of transfer could not be matched to the payment.{payment?.reviewNote ? <> The note: “{payment.reviewNote}”</> : null}</> }
     : ready ? { tone: 'go', kicker: 'Ready to submit', title: 'Everything is in. Submit your registration.', submit: true,
       body: `Check anything you like first: each step above opens from its name. ${changeUntil}` }
     : { tone: 'go', kicker: 'Not ready to submit yet', title: `Next: ${nextUp.title}`, to: nextUp.id, cta: `Continue to ${nextUp.title}`,
-      body: <>{isDone(nextUp.id) && todo[nextUp.id]?.length ? `${todo[nextUp.id]!.join('; ')}.` : trackDetail[nextUp.id]}{paymentStatus === 'awaiting_review' && <> Finance is checking your proof of payment; carry on meanwhile.</>}</> }
+      body: <>{isDone(nextUp.id) && todo[nextUp.id]?.length ? `${todo[nextUp.id]!.join('; ')}.` : trackDetail[nextUp.id]}{paymentStatus === 'awaiting_review' && <> Your proof of payment is being verified; carry on meanwhile.</>}</> }
 
   // Registration steps keep the numbers the step rail gives them.
   const trackMark = (step: TrackStep) => step.state === 'done' ? <Check size={15} strokeWidth={3} />
@@ -970,10 +991,10 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   const withYou: { key: string; text: ReactNode; to: SectionId }[] = []
   const withUs: { key: string; text: ReactNode; to?: SectionId }[] = []
   if (owesFor(data) && (!payment || payment.status === 'awaiting_proof')) withYou.push({ key: 'transfer', to: 'payment', text: <>The bank transfer, then its proof uploaded in Payment{country && data.fees.tier === 'early_bird' ? <>: by {longDate(ev.earlyBirdEnds)} for the early bird rate</> : <>, by {longDate(country ? ev.registrationEnds : data.fees.dueDate)}</>}.</> })
-  if (payment?.status === 'rejected') withYou.push({ key: 'reproof', to: 'payment', text: 'A new proof of payment: Finance returned the last one.' })
+  if (payment?.status === 'rejected') withYou.push({ key: 'reproof', to: 'payment', text: 'A new proof of payment: the last one was returned.' })
   if (peopleOpen && consentFiles(data).length === 0 && data.members.length > 0) withYou.push({ key: 'consent', to: 'consent', text: country || data.members.length > 1 ? 'The signed consent forms (a parent or guardian signs for anyone under 18 on 21 July 2027).' : 'Your signed consent form.' })
   if (travelOutstanding && data.members.length > 0) withYou.push({ key: 'flights', to: 'travel', text: <>Flights, once booked: everyone on an arrival and a departure by {longDate(ev.travelDeadline)}.</> })
-  if (paymentStatus === 'awaiting_review') withUs.push({ key: 'finance', to: 'payment', text: <>Finance is checking your proof of payment{proofDay ? ` (uploaded ${proofDay})` : ''}, usually within 5 business days. Then <EmailName subject={mail.paymentConfirmed} />.</> })
+  if (paymentStatus === 'awaiting_review') withUs.push({ key: 'finance', to: 'payment', text: <>Your proof of payment is being verified{proofDay ? ` (uploaded ${proofDay})` : ''}, typically within 5 business days. Then <EmailName subject={mail.paymentConfirmed} />.</> })
   if (badgesDue && !badgesSent) withUs.push({ key: 'badges', to: 'badges', text: <>Your QR badges are on their way: <EmailName subject={mail.badges(country, d.countryTerritory)} />.</> })
   if (submitted && data.travelRecords.some((t) => t.transport !== 'own') && !mailData?.emails.some((e) => e.purpose === 'pickup_schedule')) withUs.push({ key: 'pickup', to: 'travel', text: <>Airport pickup times, once the organisers plan the buses: <EmailName subject={mail.pickup} />.</> })
   const waitingCard = (withYou.length > 0 || withUs.length > 0) && (
@@ -1078,7 +1099,10 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
           <h3>{activeId === 'travel' ? 'Flights' : (() => { const n = sectionRecords.filter((r) => !isNew(r.id)).length; return `${n} ${n === 1 ? section.records.noun : section.records.plural}` })()}</h3>
           {activeId === 'people' && canAdd && <button type="button" className="reg-btn-link" onClick={addPerson}><UserPlus size={16} aria-hidden="true" />{country ? 'Add person' : 'Add your observer'}</button>}
         </div>
-        {activeId === 'people' && !canAdd && kind !== 'volunteer' && <p className="reg-hint">Everyone is in: {country ? `four contestants for each team, the Team Leaders and ${d.numberOfObservers === 1 ? 'the observer' : d.numberOfObservers ? `the ${d.numberOfObservers} observers` : 'no observers'} chosen in Team and observers` : 'you, and your observer if you bring one'}. To add someone, change {country ? 'Team and observers' : 'Name and room'} (before the proof of payment), or email the organisers.</p>}
+        {activeId === 'people' && !canAdd && kind !== 'volunteer' && <p className="reg-hint">{placesLeft.observer < 0 || placesLeft.contestant < 0
+          // More people than chosen: an observer taken off in the first step after being added (recheck of 30 Nov 2026).
+          ? <>More people here than chosen in {setupTitle}. Remove the extra one, or change {setupTitle}{proofIn ? ' (email the organisers, now that the proof of payment is in)' : ''}.</>
+          : <>Everyone is in: {country ? `four contestants for each team, the Team Leaders and ${d.numberOfObservers === 1 ? 'the observer' : d.numberOfObservers ? `the ${d.numberOfObservers} observers` : 'no observers'} chosen in ${setupTitle}` : 'you, and your observer if you bring one'}. To add someone, change {setupTitle} (before the proof of payment), or email the organisers.</>}</p>}
         {activeId === 'people' && canAdd && country && <p className="reg-hint">Still to add: {[placesLeft.contestant > 0 && `${placesLeft.contestant} ${placesLeft.contestant === 1 ? 'contestant' : 'contestants'}`, placesLeft.observer > 0 && `${placesLeft.observer} ${placesLeft.observer === 1 ? 'observer' : 'observers'}`].filter(Boolean).join(' and ')}.</p>}
         {activeId === 'travel' && <p className="reg-hint">Add each flight once it is booked. People on different flights? Add an arrival or departure for each flight, and tick who is on it.</p>}
         <ul ref={listRef}>
@@ -1105,7 +1129,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
       </div>
 
       {currentRecord && (
-        <form ref={editorRef} className="reg-record-editor" onSubmit={saveRecords} noValidate key={currentRecord.id} data-dirty-key="record"
+        <form ref={editorRef} className={`reg-record-editor${currentRecord.fields.some((f) => f.label === 'Thai national' && f.value) ? ' reg-thai-id' : ''}`} onSubmit={saveRecords} noValidate key={currentRecord.id} data-dirty-key="record"
           onChange={(e) => {
             const target = e.target as unknown as HTMLInputElement
             if (target.type === 'file') return
@@ -1122,7 +1146,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
             {recordChip(currentRecord)}
           </div>
           {currentRecord.missing && currentRecord.missing.length > 0 && (
-            <p className="reg-aside reg-aside-warn reg-still"><CircleAlert size={18} aria-hidden="true" /><span><strong>Still needed:</strong> {currentRecord.missing.map((label) => label.toLowerCase()).join(', ')}.</span></p>
+            <p className="reg-aside reg-aside-warn reg-still"><CircleAlert size={18} aria-hidden="true" /><span><strong>Still needed:</strong> {currentRecord.missing.map((label) => (/^(Thai|T-shirt)/.test(label) ? label : label.toLowerCase())).join(', ')}.</span></p>
           )}
           {currentRecord.facts && <Facts compact items={currentRecord.facts} />}
           {activeId === 'travel' && data.members.length > 1 && (() => {
@@ -1243,6 +1267,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
             <h2 id="reg-panel-title" ref={titleRef} tabIndex={-1}>{section.title}</h2>
             <p>{section.id === 'submit' && submitted ? 'Your registration is submitted. Here is where everything stands, and what comes next.'
               : section.id === 'payment' && payment?.status === 'approved' ? 'Your payment is confirmed. Your invoice and e-receipt stay here.'
+              : section.id === 'payment' && payment?.status === 'awaiting_review' ? 'Your proof of payment is in. Here is where the payment stands; your invoice and the bank details stay below.'
               : section.intro}</p>
             {deadlineOf(section.id) && <p className="reg-step-deadline"><Clock size={15} aria-hidden="true" />{deadlineOf(section.id, true)}</p>}
           </header>
@@ -1323,7 +1348,9 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
 
           {activeId === 'setup' && (country
             ? <TeamSetup key={`${d.numberOfTeams}-${d.numberOfObservers}`} data={data} locked={proofIn} busy={busy} error={sectionError} dirty={Boolean(dirty.setup)} onTouched={() => markDirty('setup')} onSave={saveSetup} onContinue={() => go(nextOf('setup'))} />
-            : <SelfSetup key={`${d.numberOfObservers}-${d.needsAccommodation}`} data={data} locked={proofIn} busy={busy} error={sectionError} dirty={Boolean(dirty.setup)} onTouched={() => markDirty('setup')} onSave={saveSetup} onContinue={() => go(nextOf('setup'))} />)}
+            // After submitting, the room and the observer are locked too: a single room or an observer added then would owe a
+            // payment the submitted registration never asked for (recheck of 30 Nov 2026).
+            : <SelfSetup key={`${d.numberOfObservers}-${d.needsAccommodation}`} data={data} locked={proofIn || submitted} submitted={submitted} busy={busy} error={sectionError} dirty={Boolean(dirty.setup)} onTouched={() => markDirty('setup')} onSave={saveSetup} onContinue={() => go(nextOf('setup'))} />)}
 
           {activeId === 'consent' && !locked && (
             <ConsentStep data={data} busy={busy} country={country} error={sectionError}
@@ -1394,7 +1421,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
                   <Handoff id="pay-handoff" title="Next: transfer the fees with your bank"
                     who="You and your bank, or whoever pays the invoice. The invoice and the account details are below."
                     when="A transfer from abroad usually takes 1 to 5 business days to arrive. Upload the bank’s proof of transfer as soon as you have it."
-                    know={<>Upload the proof in part 4 below{country && data.fees.tier === 'early_bird' ? <> by {longDate(ev.earlyBirdEnds)} to keep the early bird rate</> : <> by {longDate(data.fees.dueDate)}</>}. Finance then checks it, and you get <EmailName subject={mail.proofReceived} /> straight away.</>}
+                    know={<>Upload the proof in part 4 below{country && data.fees.tier === 'early_bird' ? <> by {longDate(ev.earlyBirdEnds)} to keep the early bird rate</> : <> by {longDate(data.fees.dueDate)}</>}. You get <EmailName subject={mail.proofReceived} /> straight away, and the payment is then verified against the bank statement.</>}
                     meanwhile={<>Your invoice details are saved: you can sign out, and come back to upload the proof. {country ? 'Teams can be done now; People opens once the proof is uploaded.' : 'The other steps can be done now.'}</>}
                     action={<button type="button" className="reg-btn reg-btn-secondary" onClick={() => open(nextOf('payment'))}>Continue to {sectionList.find((s) => s.id === nextOf('payment'))?.title} <ArrowRight size={18} aria-hidden="true" /></button>} />
                 )}
@@ -1453,16 +1480,16 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
                       <div><dt>Account number</dt><dd><span className="reg-inline"><span className="reg-code">{data.bank.accountNumber}</span>{copyButton('account number', data.bank.accountNumber)}</span></dd></div>
                       <div><dt>SWIFT code</dt><dd><span className="reg-inline"><span className="reg-code">{data.bank.swiftCode}</span>{copyButton('SWIFT code', data.bank.swiftCode)}</span></dd></div>
                       <div><dt>Payment reference</dt><dd>{payment
-                        ? <><span className="reg-inline"><span className="reg-code">{payment.paymentReference}</span>{copyButton('payment reference ', payment.paymentReference)}</span><small>Put it in the transfer description, so Finance can match your payment.</small></>
+                        ? <><span className="reg-inline"><span className="reg-code">{payment.paymentReference}</span>{copyButton('payment reference ', payment.paymentReference)}</span><small>Put it in the transfer description, so your payment can be matched.</small></>
                         : <span className="reg-muted">Given when you save part 1</span>}</dd></div>
                     </dl>
-                    : <p className="reg-aside"><Info size={18} aria-hidden="true" />The account name, number and SWIFT code appear here, and on the invoice, once Finance confirms them.</p>}
+                    : <p className="reg-aside"><Info size={18} aria-hidden="true" />The account name, number and SWIFT code appear here, and on the invoice, once they are confirmed.</p>}
                   <h4 className="reg-card-subhead">Charges and exchange rates</h4>
                   <ul className="reg-rules">
                     <li><strong>Bank transfer only.</strong> There is no card or online payment.</li>
                     <li><strong>All bank charges are paid by you.</strong> Your bank’s transfer fee, any intermediary (correspondent) bank fees and the receiving bank’s fee for an incoming transfer. Choose <strong>OUR</strong> as the charge option, so none of them is taken from the amount.</li>
                     <li><strong>Currency conversion is paid by you.</strong> If your account is in another currency, the exchange rate and conversion fees are yours. Send enough for the full amount to arrive in US dollars.</li>
-                    <li><strong>The full amount must arrive.</strong> Partial payments are not accepted. If less arrives, Finance will ask you to send the difference before confirming your payment.</li>
+                    <li><strong>The full amount must arrive.</strong> Partial payments are not accepted. If less arrives, you will be asked to send the difference before the payment is confirmed.</li>
                   </ul>
                 </Card>
                 </Fold>
@@ -1474,7 +1501,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
                       {proofFiles.map((file) => (
                         <li key={file.id}>
                           <FileText size={20} aria-hidden="true" />
-                          <span><strong>{file.originalFilename}</strong>Uploaded {dayOf(file.createdAt)}{payment?.status === 'approved' ? ' · confirmed by Finance' : ''}</span>
+                          <span><strong>{file.originalFilename}</strong>Uploaded {dayOf(file.createdAt)}{payment?.status === 'approved' ? ' · verified' : ''}</span>
                           {canRemoveProof && (
                             <button type="button" className="reg-btn-link reg-btn-remove" disabled={busy} onClick={() => removeProofFile(file.id)}>
                               Remove<span className="reg-visually-hidden"> {file.originalFilename}</span>
@@ -1488,7 +1515,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
                     <div className={`reg-field reg-field-wide${fieldErrors.proof ? ' has-error' : ''}`}>
                       <span className="reg-label-text" id="proof-label">{proofFiles.length ? 'Add more files' : 'Proof of transfer'}</span>
                       <p className="reg-hint" id="proof-hint">{payment?.status === 'rejected'
-                        ? 'Finance returned your proof (the reason is at the top of this page). Add the missing or corrected files; adding a file sends the proof to Finance again. '
+                        ? 'Your proof was returned (the reason is at the top of this page). Add the missing or corrected files; adding a file sends the proof for verification again. '
                         : proofFiles.length ? 'A file missing, such as the confirmation of a second transfer? Add it here. ' : 'The bank’s confirmation or a screenshot of the completed transfer. '}
                         You can choose several files at once, one for each transfer for example: PDF, JPG, PNG, WEBP or HEIC, up to 10 MB each.</p>
                       {fieldErrors.proof && <p className="reg-error" id="proof-error"><CircleAlert size={16} aria-hidden="true" />{fieldErrors.proof}</p>}
@@ -1501,7 +1528,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
                     </div>
                   )}
                   {!payment && <p className="reg-muted reg-card-empty">Save the invoice details first, then upload the proof after you transfer.</p>}
-                  {!payProgress && <p className="reg-hint reg-card-foot">After you upload it, Finance checks it against the bank statement, usually within 5 business days. We email you once the payment is confirmed, and your e-receipt appears on this page.</p>}
+                  {!payProgress && <p className="reg-hint reg-card-foot">After you upload it, your payment is verified against the bank statement, typically within 5 business days. We email you once the payment is confirmed, and your e-receipt appears on this page.</p>}
                 </Card>
               </div>
 

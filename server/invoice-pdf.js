@@ -74,6 +74,8 @@ export function invoicePdf({ delegation, payment, fees, invoice, part = null, is
   })
   doc.registerFont('Regular', asset('fonts/NotoSans-Regular.ttf'))
   doc.registerFont('Bold', asset('fonts/NotoSans-Bold.ttf'))
+  doc.registerFont('ThaiRegular', asset('fonts/NotoSansThai-Medium.ttf'))
+  doc.registerFont('ThaiBold', asset('fonts/NotoSansThai-Bold.ttf'))
   const chunks = []
   doc.on('data', (chunk) => chunks.push(chunk))
   const done = new Promise((resolve, reject) => { doc.on('end', () => resolve(Buffer.concat(chunks))); doc.on('error', reject) })
@@ -85,19 +87,22 @@ export function invoicePdf({ delegation, payment, fees, invoice, part = null, is
   return done
 }
 
+/** Noto Sans Thai for text with Thai letters in it (it has Latin letters and digits too), else the font asked for. */
+const fontFor = (font, text) => (/[\u0E00-\u0E7F]/.test(String(text ?? '')) ? (font === 'Bold' ? 'ThaiBold' : 'ThaiRegular') : font)
+
 function drawInvoice(doc, { part, payment, fees, invoice, issuedOn }) {
   const left = doc.page.margins.left
   const width = doc.page.width - left - doc.page.margins.right
   doc.fillColor('#000000').strokeColor('#000000').lineWidth(0.6)
   const write = (text, font, size, x, y, options = {}) => {
-    doc.font(font).fontSize(size).text(text, x, y, options)
+    doc.font(fontFor(font, text)).fontSize(size).text(text, x, y, options)
     return doc.y
   }
   /** A bordered table like the template's; each cell is { text, bold?, align? }. Returns the y below it. */
   const grid = (y, widths, rows) => {
     const pad = 3
     for (const row of rows) {
-      const height = Math.max(...row.map((cell, i) => doc.font(cell.bold ? 'Bold' : 'Regular').fontSize(10).heightOfString(cell.text, { width: widths[i] - pad * 2 }))) + pad * 2
+      const height = Math.max(...row.map((cell, i) => doc.font(fontFor(cell.bold ? 'Bold' : 'Regular', cell.text)).fontSize(10).heightOfString(cell.text, { width: widths[i] - pad * 2 }))) + pad * 2
       let x = left
       row.forEach((cell, i) => {
         doc.rect(x, y, widths[i], height).stroke()
@@ -164,11 +169,11 @@ function drawInvoice(doc, { part, payment, fees, invoice, issuedOn }) {
     ]
     for (const [label, value] of rows.filter(([, value]) => value)) {
       doc.font('Bold').fontSize(10).text(`${label}: `, left, y, { width, continued: true })
-      doc.font('Regular').text(value)
+      doc.font(fontFor('Regular', value)).text(value)
       y = doc.y + 1
     }
   } else {
-    y = write('The bank account details will be added here once the organisers’ Finance team confirms them. They are also shown on the Payment step of the registration portal.', 'Regular', 10, left, y, { width })
+    y = write('The bank account details will be added here once they are confirmed. They are also shown on the Payment step of the registration portal.', 'Regular', 10, left, y, { width })
   }
   if (payment?.payment_reference) {
     const reference = part.note ? `${payment.payment_reference} and the invoice number ${part.number}` : payment.payment_reference

@@ -24,7 +24,7 @@ import {
 import { delegationFees, feeTier, loadSettings, maxObservers, needsGuardianConsent, pastEarlyBirdGrace } from './fees.js'
 import {
   asyncHandler, buildUpdate, camelizeRow, camelizeRows, hashToken, insertAudit, isEmail, missingMemberDetails,
-  exposeDevCodes, optionalNumber, optionalString, pool, query, requireDb, requiredString, portalUrl, withTransaction,
+  exposeDevCodes, optionalNumber, optionalString, pool, query, requireDb, requiredString, requirePrintable, portalUrl, withTransaction,
 } from './lib.js'
 import { issuePasswordCode, issueVerificationCode } from './codes.js'
 import { registerAdminRoutes } from './admin.js'
@@ -55,6 +55,9 @@ const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 10 * 1024 * 1024 },
   fileFilter: (_req, file, callback) => {
+    // Browsers send file names in UTF-8, but multer reads them as Latin-1, so a Mac screenshot's "10.26.39 AM" (with a
+    // narrow space) or any Thai name came out garbled (the professor, 30 Nov 2026).
+    file.originalname = Buffer.from(file.originalname, 'latin1').toString('utf8')
     const extension = path.extname(file.originalname).toLowerCase()
     if (!UPLOAD_TYPES.has(file.mimetype) && ['.heic', '.heif'].includes(extension)) file.mimetype = `image/${extension.slice(1)}`
     if (UPLOAD_TYPES.has(file.mimetype)) callback(null, true)
@@ -458,7 +461,7 @@ app.get('/api/registration/delegations/:delegationId', ...signedIn, delegationAc
 
 app.patch('/api/registration/delegations/:delegationId', ...signedIn, delegationAccess('write'), asyncHandler(async (req, res) => {
   const body = { ...req.body }
-  const current = (await query('SELECT number_of_teams, number_of_observers, fee_category, single_rooms, kind FROM delegations WHERE id = $1', [req.params.delegationId])).rows[0]
+  const current = (await query('SELECT number_of_teams, number_of_observers, fee_category, single_rooms, kind, needs_accommodation, registration_status FROM delegations WHERE id = $1', [req.params.delegationId])).rows[0]
   if (!current) throw new HttpError(404, 'Delegation not found.')
   const country = current.kind === 'country'
   // A jury member registers themselves and may bring one observer; a volunteer comes alone.
@@ -468,6 +471,13 @@ app.patch('/api/registration/delegations/:delegationId', ...signedIn, delegation
   // Team and observers sets the amount paid, so it is locked once the proof of payment is in (admins can still change it).
   if (['numberOfTeams', 'numberOfObservers', 'observerTeams', 'singleRooms'].some((key) => key in body) && !DELEGATION_ADMINS.includes(req.user.role) && await proofIsIn(requireDb(), req.params.delegationId)) {
     throw new HttpError(409, 'Your proof of payment is uploaded, so Team and observers is locked: it sets the amount you paid. Email the organisers to change it.')
+  }
+  // Once submitted, what sets the fees is locked too: a jury member or volunteer with nothing to pay submits without a
+  // proof, and a single room or an observer added afterwards would owe money nobody invoiced (recheck of 30 Nov 2026).
+  if (current.registration_status !== 'draft' && !DELEGATION_ADMINS.includes(req.user.role)
+    && (['numberOfTeams', 'numberOfObservers', 'observerTeams', 'singleRooms'].some((key) => key in body)
+      || ('needsAccommodation' in body && body.needsAccommodation !== current.needs_accommodation))) {
+    throw new HttpError(409, `Your registration is submitted, so ${country ? 'Team and observers' : 'your room and observer choices'} can no longer change here. Email the organisers to change ${country ? 'it' : 'them'}.`)
   }
   const { fees } = await loadSettings(requireDb())
   // Without a hotel room there is no single room to pay for.
@@ -606,7 +616,9 @@ function cleanInvoices(body, total) {
   const one = (item, where) => {
     const tin = optionalString(item.recipientTin)
     if (tin && tin.length > 40) throw new HttpError(400, `${where}Tax identification number must be at most 40 characters.`)
-    return { recipientName: requiredString(item.recipientName, `${where}Invoice recipient name`), recipientAddress: optionalString(item.recipientAddress), recipientTin: tin }
+    const invoice = { recipientName: requiredString(item.recipientName, `${where}Invoice recipient name`), recipientAddress: optionalString(item.recipientAddress), recipientTin: tin }
+    requirePrintable(invoice.recipientName, `${where}Invoice recipient name`); requirePrintable(invoice.recipientAddress, `${where}Invoice recipient address`)
+    return invoice
   }
   const list = Array.isArray(body.invoices) && body.invoices.length > 1 ? body.invoices : null
   if (!list) return [{ ...one(body, ''), amount: total }]
@@ -710,6 +722,7 @@ const memberFields = {
   passportName: 'passport_name',
   passportNumber: 'passport_number',
   passportNationality: 'passport_nationality',
+  idDocument: 'id_document',
   dateOfBirth: 'date_of_birth',
   diet: 'diet',
   photoConsent: 'photo_consent',
@@ -862,14 +875,41 @@ async function checkTeamBelongs(teamId, delegationId) {
   if (!ok.rowCount) throw new HttpError(400, 'That team belongs to another delegation.')
 }
 
+/** A Thai ID card number: 13 digits, the last a check digit over the first twelve. */
+const thaiIdValid = (digits) => /^\d{13}$/.test(digits)
+  && (11 - ([...digits.slice(0, 12)].reduce((sum, digit, i) => sum + Number(digit) * (13 - i), 0) % 11)) % 10 === Number(digits[12])
+/**
+ * Thai nationals may give their Thai ID card instead of a passport (the professor, 30 Nov 2026): the name and number on
+ * the card go in the passport name and number, the number checked by its check digit, and the nationality is Thai.
+ */
+/** The member names that are printed (badges, consent forms, certificates) must be printable. */
+function checkPrintedNames(body) {
+  for (const [key, label] of [['badgeName', 'Badge name'], ['officialName', 'Official name'], ['passportName', 'Passport or ID card name']]) requirePrintable(body[key], label)
+}
+
+function cleanIdDocument(body, current = 'passport') {
+  if ('idDocument' in body && !['passport', 'thai_id'].includes(body.idDocument)) throw new HttpError(400, 'Choose a passport or a Thai ID card.')
+  if ((body.idDocument ?? current) !== 'thai_id') return
+  body.passportNationality = 'Thai'
+  if (body.passportNumber) {
+    const digits = String(body.passportNumber).replace(/[\s-]/g, '')
+    if (!thaiIdValid(digits)) throw new HttpError(400, 'A Thai ID card number has 13 digits. Check it against the card.')
+    body.passportNumber = digits
+  }
+}
+
 app.post('/api/registration/delegations/:delegationId/members', ...signedIn, delegationAccess('write'), asyncHandler(async (req, res) => {
   await requirePeopleOpen(req, req.params.delegationId)
-  const body = { ...req.body, role: normalizeRole(req.body.role || 'contestant') }
+  // With no role given: a contestant for a country, and an observer for a jury member, the only person they can add.
+  const kind = req.body.role ? null : (await query('SELECT kind FROM delegations WHERE id = $1', [req.params.delegationId])).rows[0]?.kind
+  const body = { ...req.body, role: normalizeRole(req.body.role || (kind && kind !== 'country' ? 'observer' : 'contestant')) }
   delete body.roomTypePreference // set from Team and observers (syncSingleRooms)
   await checkTeamBelongs(body.teamId, req.params.delegationId)
   await checkPlace(req, req.params.delegationId, body.role, body.teamId)
   await checkLanguageOpen(req, Boolean(optionalString(body.examLanguage)))
   if ('diet' in body) body.diet = cleanDiet(body.diet)
+  cleanIdDocument(body)
+  checkPrintedNames(body)
   if ('photoConsent' in body && body.photoConsent !== null && typeof body.photoConsent !== 'boolean') throw new HttpError(400, 'Answer yes or no to photo and video consent.')
   requiredString(body.displayName, 'Display name')
   const entries = Object.entries(memberFields).filter(([key]) => key in body)
@@ -889,7 +929,7 @@ app.patch('/api/registration/members/:memberId', ...signedIn, childAccess('membe
   await requirePeopleOpen(req, req.delegationId)
   const body = { ...req.body }
   delete body.roomTypePreference // set from Team and observers (syncSingleRooms)
-  const before = (await query('SELECT role, team_id, exam_language FROM members WHERE id = $1', [req.params.memberId])).rows[0]
+  const before = (await query('SELECT role, team_id, exam_language, id_document FROM members WHERE id = $1', [req.params.memberId])).rows[0]
   // Team Leaders (and a jury member's or volunteer's own record) come from the first step: their role and team are set there.
   const fromSetup = ['team_leader', 'jury', 'volunteer'].includes(before.role)
   if (fromSetup && !isAdmin(req)) {
@@ -904,6 +944,8 @@ app.patch('/api/registration/members/:memberId', ...signedIn, childAccess('membe
   if (role !== before.role || (role === 'contestant' && teamId && teamId !== before.team_id)) await checkPlace(req, req.delegationId, role, teamId, req.params.memberId)
   if ('examLanguage' in body) await checkLanguageOpen(req, (optionalString(body.examLanguage) ?? null) !== (before.exam_language ?? null))
   if ('diet' in body) body.diet = cleanDiet(body.diet)
+  cleanIdDocument(body, before.id_document)
+  checkPrintedNames(body)
   if ('photoConsent' in body && body.photoConsent !== null && typeof body.photoConsent !== 'boolean') throw new HttpError(400, 'Answer yes or no to photo and video consent.')
   const { sets, values } = buildUpdate(body, memberFields)
   values.push(req.params.memberId)
@@ -1131,6 +1173,26 @@ app.delete('/api/registration/attachments/:attachmentId/consent', ...signedIn, a
   res.json({ ok: true })
 }))
 
+/**
+ * No one leaves before they arrive (recheck of 30 Nov 2026): a departure dated before the same person's arrival made
+ * their hotel nights and the pickup plans wrong. Run inside the trip's transaction, after its people are set.
+ */
+async function checkTripOrder(db, delegationId) {
+  const wrong = (await db.query(
+    `SELECT m.display_name, a.local_date AS arrives, d.local_date AS leaves
+       FROM members m
+       JOIN travel_record_people ap ON ap.member_id = m.id JOIN travel_records a ON a.id = ap.travel_record_id AND a.direction = 'arrival'
+       JOIN travel_record_people dp ON dp.member_id = m.id JOIN travel_records d ON d.id = dp.travel_record_id AND d.direction = 'departure'
+      WHERE m.delegation_id = $1 AND a.local_date IS NOT NULL AND d.local_date IS NOT NULL
+        AND (d.local_date < a.local_date OR (d.local_date = a.local_date AND d.local_time IS NOT NULL AND a.local_time IS NOT NULL AND d.local_time <= a.local_time))`,
+    [delegationId],
+  )).rows
+  if (wrong.length) {
+    const first = wrong[0]
+    throw new HttpError(400, `${wrong.map((w) => w.display_name).join(', ')} would leave before arriving: arrival on ${longDate(first.arrives)}, departure on ${longDate(first.leaves)}. Check the dates and times.`)
+  }
+}
+
 async function setTripPeople(db, travelRecordId, delegationId, peopleIds) {
   if (!Array.isArray(peopleIds)) return
   // Each person arrives once and leaves once: someone already on another trip that way is taken off it first.
@@ -1179,6 +1241,7 @@ app.post('/api/registration/delegations/:delegationId/travel', ...signedIn, dele
         optionalString(req.body.localDate), optionalString(req.body.localTime), optionalString(req.body.terminal), normalizeChangeStatus(req.body.changeStatus), transport],
     )).rows[0]
     await setTripPeople(client, row.id, req.params.delegationId, req.body.peopleIds)
+    await checkTripOrder(client, req.params.delegationId)
     await client.query(`UPDATE delegations SET travel_status = 'in_progress', updated_at = now() WHERE id = $1`, [req.params.delegationId])
     await insertAudit(client, { actorAccountId: req.user.id, delegationId: req.params.delegationId, eventType: 'travel_saved', entityType: 'travel_record', entityId: row.id })
     return row
@@ -1199,6 +1262,7 @@ app.patch('/api/registration/travel/:travelRecordId', ...signedIn, childAccess('
     values.push(req.params.travelRecordId)
     const result = await client.query(`UPDATE travel_records SET ${sets.join(', ')} WHERE id = $${values.length} RETURNING *`, values)
     await setTripPeople(client, req.params.travelRecordId, req.delegationId, req.body.peopleIds)
+    await checkTripOrder(client, req.delegationId)
     await insertAudit(client, { actorAccountId: req.user.id, delegationId: req.delegationId, eventType: 'travel_saved', entityType: 'travel_record', entityId: req.params.travelRecordId })
     return result.rows[0]
   })
