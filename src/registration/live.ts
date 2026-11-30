@@ -20,8 +20,8 @@ const memberFieldDefs: MemberFieldDef[] = [
   { key: 'teamId', label: 'Team assignment', value: '', kind: 'select', roles: ['contestant'], help: 'Each team has four contestants.' },
   { key: 'email', label: 'Email', value: '', kind: 'email', roles: ['observer'], help: 'Receives their own invitation letter and badge notices.' },
   { key: 'displayName', label: 'Display name', value: '', help: 'May appear on the IOL website and in the official programme.' },
-  { key: 'badgeName', label: 'Badge name', value: '', help: 'Printed large on the lanyard badge, in Latin letters (or Thai). Usually a first or preferred name.' },
-  { key: 'officialName', label: 'Official name', value: '', help: 'As it should appear on certificates, in Latin letters (or Thai).' },
+  { key: 'badgeName', label: 'Badge name', value: '', help: 'Printed large on the lanyard badge, in Latin letters (or Thai, Chinese, Japanese or Korean). Usually a first or preferred name.' },
+  { key: 'officialName', label: 'Official name', value: '', help: 'As it should appear on certificates, in Latin letters (or Thai, Chinese, Japanese or Korean).' },
   // Thai nationals may use their Thai ID card instead (the professor, 30 Nov 2026): the same columns, other labels.
   { key: 'idDocument', label: 'Thai national', value: '', kind: 'checkboxes', optional: true, options: [THAI_ID] },
   { key: 'passportName', label: 'Passport name', value: '', help: 'Exactly as printed in the passport.', thai: { label: 'Name on Thai ID card', help: 'In English, exactly as printed on the card.' } },
