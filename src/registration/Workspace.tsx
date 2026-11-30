@@ -350,13 +350,23 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   for (const id of ['teams', 'people'] as const) {
     (records[id] ?? []).filter((r) => r.status === 'attention' && !isNew(r.id)).forEach((r) => needs(id, `${r.label}: ${r.issue?.toLowerCase()}`))
   }
-  const namedObservers = data.members.filter((m) => m.role === 'observer').length
+  // The steps by the names this registration shows: a jury member's are Name and room and Your details.
+  const setupTitle = sectionList.find((s) => s.id === 'setup')?.title ?? 'Team and observers'
+  const peopleTitle = sectionList.find((s) => s.id === 'people')?.title ?? 'People'
+  const observerRecords = data.members.filter((m) => m.role === 'observer')
+  const namedObservers = observerRecords.length
   if (namedObservers !== d.numberOfObservers) {
-    // Once Team and observers is locked, an extra observer is removed in People (or added by the organisers).
+    // More observers in People than chosen (one taken off in the first step after being added, recheck of 30 Nov 2026):
+    // remove the extra in People, or, before the proof of payment, choose the observer again. Once the proof is in, an
+    // extra observer is removed in People, or added by the organisers.
     const extra = namedObservers > d.numberOfObservers
-    needs(extra && !proofIn ? 'setup' : 'people', extra && proofIn
-      ? `Observers: ${d.numberOfObservers} paid for, ${namedObservers} in People. Remove the extra in People, or email the organisers to add one`
-      : `Observers: ${d.numberOfObservers} in Team and observers, ${namedObservers} in People`)
+    const names = observerRecords.map((m) => m.badgeName || m.displayName).join(', ')
+    const chosen = `${d.numberOfObservers} ${d.numberOfObservers === 1 ? 'observer' : 'observers'}`
+    needs('people', extra && proofIn
+      ? `Observers: ${chosen} paid for, ${namedObservers} in ${peopleTitle} (${names}). Remove the extra in ${peopleTitle}, or email the organisers to add one`
+      : extra
+        ? `Observers: ${d.numberOfObservers ? chosen : 'none'} chosen in ${setupTitle}, but ${names} ${namedObservers === 1 ? 'is' : 'are'} in ${peopleTitle}. Remove ${namedObservers - d.numberOfObservers === 1 ? 'the extra one' : 'the extra ones'} in ${peopleTitle}, or choose the observer again in ${setupTitle}`
+        : `Observers: ${chosen} chosen in ${setupTitle}, ${namedObservers} in ${peopleTitle} so far`)
   }
   // Everyone on an arrival and a departure, those who make their own way too (meeting of 24 Nov 2026).
   // With no trips at all too, as Submit on the server asks (release check, 29 Nov 2026); only a volunteer may have none.
@@ -377,7 +387,6 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   // (audit of 30 Nov 2026: with two of eleven people entered, all three showed Done and flipped back as people were added).
   const peopleComplete = peopleOpen && baseDone('people') && !todo.people?.length
   const builtOnPeople = (id: SectionId) => id === 'travel' || id === 'welfare' || id === 'consent'
-  const peopleTitle = sectionList.find((s) => s.id === 'people')?.title ?? 'People'
   const isDone = (id: SectionId) => baseDone(id) && (!builtOnPeople(id) || peopleComplete)
   const doneCount = required.filter((s) => isDone(s.id)).length
   const allRequiredDone = doneCount === required.length
@@ -1090,7 +1099,10 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
           <h3>{activeId === 'travel' ? 'Flights' : (() => { const n = sectionRecords.filter((r) => !isNew(r.id)).length; return `${n} ${n === 1 ? section.records.noun : section.records.plural}` })()}</h3>
           {activeId === 'people' && canAdd && <button type="button" className="reg-btn-link" onClick={addPerson}><UserPlus size={16} aria-hidden="true" />{country ? 'Add person' : 'Add your observer'}</button>}
         </div>
-        {activeId === 'people' && !canAdd && kind !== 'volunteer' && <p className="reg-hint">Everyone is in: {country ? `four contestants for each team, the Team Leaders and ${d.numberOfObservers === 1 ? 'the observer' : d.numberOfObservers ? `the ${d.numberOfObservers} observers` : 'no observers'} chosen in Team and observers` : 'you, and your observer if you bring one'}. To add someone, change {country ? 'Team and observers' : 'Name and room'} (before the proof of payment), or email the organisers.</p>}
+        {activeId === 'people' && !canAdd && kind !== 'volunteer' && <p className="reg-hint">{placesLeft.observer < 0 || placesLeft.contestant < 0
+          // More people than chosen: an observer taken off in the first step after being added (recheck of 30 Nov 2026).
+          ? <>More people here than chosen in {setupTitle}. Remove the extra one, or change {setupTitle}{proofIn ? ' (email the organisers, now that the proof of payment is in)' : ''}.</>
+          : <>Everyone is in: {country ? `four contestants for each team, the Team Leaders and ${d.numberOfObservers === 1 ? 'the observer' : d.numberOfObservers ? `the ${d.numberOfObservers} observers` : 'no observers'} chosen in ${setupTitle}` : 'you, and your observer if you bring one'}. To add someone, change {setupTitle} (before the proof of payment), or email the organisers.</>}</p>}
         {activeId === 'people' && canAdd && country && <p className="reg-hint">Still to add: {[placesLeft.contestant > 0 && `${placesLeft.contestant} ${placesLeft.contestant === 1 ? 'contestant' : 'contestants'}`, placesLeft.observer > 0 && `${placesLeft.observer} ${placesLeft.observer === 1 ? 'observer' : 'observers'}`].filter(Boolean).join(' and ')}.</p>}
         {activeId === 'travel' && <p className="reg-hint">Add each flight once it is booked. People on different flights? Add an arrival or departure for each flight, and tick who is on it.</p>}
         <ul ref={listRef}>
@@ -1255,6 +1267,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
             <h2 id="reg-panel-title" ref={titleRef} tabIndex={-1}>{section.title}</h2>
             <p>{section.id === 'submit' && submitted ? 'Your registration is submitted. Here is where everything stands, and what comes next.'
               : section.id === 'payment' && payment?.status === 'approved' ? 'Your payment is confirmed. Your invoice and e-receipt stay here.'
+              : section.id === 'payment' && payment?.status === 'awaiting_review' ? 'Your proof of payment is in. Here is where the payment stands; your invoice and the bank details stay below.'
               : section.intro}</p>
             {deadlineOf(section.id) && <p className="reg-step-deadline"><Clock size={15} aria-hidden="true" />{deadlineOf(section.id, true)}</p>}
           </header>
@@ -1335,7 +1348,9 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
 
           {activeId === 'setup' && (country
             ? <TeamSetup key={`${d.numberOfTeams}-${d.numberOfObservers}`} data={data} locked={proofIn} busy={busy} error={sectionError} dirty={Boolean(dirty.setup)} onTouched={() => markDirty('setup')} onSave={saveSetup} onContinue={() => go(nextOf('setup'))} />
-            : <SelfSetup key={`${d.numberOfObservers}-${d.needsAccommodation}`} data={data} locked={proofIn} busy={busy} error={sectionError} dirty={Boolean(dirty.setup)} onTouched={() => markDirty('setup')} onSave={saveSetup} onContinue={() => go(nextOf('setup'))} />)}
+            // After submitting, the room and the observer are locked too: a single room or an observer added then would owe a
+            // payment the submitted registration never asked for (recheck of 30 Nov 2026).
+            : <SelfSetup key={`${d.numberOfObservers}-${d.needsAccommodation}`} data={data} locked={proofIn || submitted} submitted={submitted} busy={busy} error={sectionError} dirty={Boolean(dirty.setup)} onTouched={() => markDirty('setup')} onSave={saveSetup} onContinue={() => go(nextOf('setup'))} />)}
 
           {activeId === 'consent' && !locked && (
             <ConsentStep data={data} busy={busy} country={country} error={sectionError}

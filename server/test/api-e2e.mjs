@@ -333,6 +333,14 @@ check('an uploaded file keeps its Thai name and narrow space', volFiles.includes
 await volunteer.c.req('PUT', `/api/registration/delegations/${volunteer.id}/consents`, { answers: [{ memberId: vSelf.id, consents: true }] })
 const volSubmit = await volunteer.c.post(`/api/registration/delegations/${volunteer.id}/submit`, { acknowledgeDressCode: true, acknowledgeInsurance: true })
 check('a volunteer submits without any payment', volSubmit.status === 200, JSON.stringify(volSubmit.json))
+// Recheck of 30 Nov 2026: after submitting, a single room (or a hotel room) can no longer be added, which would owe money.
+check('after submitting, a volunteer cannot add a single room (409)', (await volunteer.c.patch(`/api/registration/delegations/${volunteer.id}`, { needsAccommodation: true, singleRooms: { teamLeaders: [true], observers: [] } })).status === 409)
+// Recheck of 30 Nov 2026: no one leaves before they arrive (here, the same day, an hour before landing).
+const volDeparture = (await volunteer.c.get(`/api/registration/delegations/${volunteer.id}`)).json.travelRecords.find((t) => t.direction === 'departure')
+const earlyMove = await volunteer.c.patch(`/api/registration/travel/${volDeparture.id}`, { localDate: '2027-07-20', localTime: '09:00' })
+const kept = (await volunteer.c.get(`/api/registration/delegations/${volunteer.id}`)).json.travelRecords.find((t) => t.id === volDeparture.id)
+check('a departure before the same person’s arrival is refused (400), and nothing changes', earlyMove.status === 400 && /leave before arriving/.test(earlyMove.json?.error ?? '') && kept.localDate === volDeparture.localDate, JSON.stringify([earlyMove.status, earlyMove.json, kept.localDate]))
+check('after submitting, the volunteer’s name can still change', (await volunteer.c.patch(`/api/registration/delegations/${volunteer.id}`, { nationalRepresentativeName: 'Vera Volunteer' })).status === 200)
 check('the incomplete list shows the jury member, not the submitted volunteer', await (async () => {
   const list = (await S.admin.get('/api/admin/incomplete')).json?.registrations ?? []
   return list.some((r) => r.id === juror.id && r.kind === 'jury') && !list.some((r) => r.id === volunteer.id)

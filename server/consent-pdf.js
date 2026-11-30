@@ -14,6 +14,12 @@ const asset = (name) => fileURLToPath(new URL(`./assets/${name}`, import.meta.ur
 const layout = JSON.parse(readFileSync(asset('consent/layout.json'), 'utf8'))
 const templates = { adult: readFileSync(asset('consent/consent-adult.pdf')), under18: readFileSync(asset('consent/consent-under18.pdf')) }
 const fontBytes = readFileSync(asset('fonts/NotoSans-Regular.ttf'))
+// Thai names (recheck of 30 Nov 2026): Noto Sans has no Thai letters; Noto Sans Thai has Thai, Latin and digits.
+const thaiFontBytes = readFileSync(asset('fonts/NotoSansThai-Medium.ttf'))
+const hasThai = (text) => /[\u0E00-\u0E7F]/.test(String(text ?? ''))
+// pdf-lib sets text without shaping, so Thai vowel and tone marks landed beside their letter instead of above or below
+// it. Thai text is laid out with fontkit (which applies the font's mark positioning) and drawn glyph by glyph.
+const thaiShaper = fontkit.create(thaiFontBytes)
 
 /** Ages are counted on the first day of the Olympiad. */
 export const CONSENT_AGE_DAY = '2027-07-21'
@@ -37,13 +43,28 @@ export const consentName = (member) => (member.official_name || member.passport_
 
 /** The file's name, as agreed: the person's name and surname, then the country, e.g. IOL2027-Consent_Somchai-Boonmee_Thailand.pdf. */
 export function consentFileName(member, country) {
-  const part = (text) => String(text ?? '').normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'person'
-  return `IOL2027-Consent_${part(consentName(member))}_${part(country)}.pdf`
+  const part = (text) => String(text ?? '').normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+  // A name written in Thai has no Latin letters for the file name: the passport (or ID card) name, in English, is used.
+  const name = [consentName(member), member.passport_name, member.display_name].map(part).find(Boolean) ?? 'person'
+  return `IOL2027-Consent_${name}_${part(country) || 'IOL2027'}.pdf`
 }
 
 /** Writes text into a field's line, made smaller if it would not fit. */
 function writeIn(page, font, box, text) {
   let size = 10.5
+  if (hasThai(text)) {
+    const run = thaiShaper.layout(text)
+    while (size > 6.5 && (run.advanceWidth * size) / thaiShaper.unitsPerEm > box.w - 6) size -= 0.5
+    const scale = size / thaiShaper.unitsPerEm
+    let x = box.x + 3
+    run.glyphs.forEach((glyph, i) => {
+      const { xAdvance, xOffset, yOffset } = run.positions[i]
+      const chars = String.fromCodePoint(...glyph.codePoints)
+      if (chars.trim()) page.drawText(chars, { x: x + xOffset * scale, y: box.y + 4 + yOffset * scale, size, font, color: rgb(0.1, 0.1, 0.1) })
+      x += xAdvance * scale
+    })
+    return
+  }
   while (size > 6.5 && font.widthOfTextAtSize(text, size) > box.w - 6) size -= 0.5
   page.drawText(text, { x: box.x + 3, y: box.y + 4, size, font, color: rgb(0.1, 0.1, 0.1) })
 }
@@ -57,7 +78,11 @@ export async function consentPdf(member, country) {
   if (!kind) throw new Error('No date of birth, so the form cannot be chosen.')
   const doc = await PDFDocument.load(templates[kind])
   doc.registerFontkit(fontkit)
-  const font = await doc.embedFont(fontBytes, { subset: true })
+  const latinFont = await doc.embedFont(fontBytes, { subset: true })
+  // Embedded whole (48 KB), not as a subset: the fillable lines (the parent's name, the date) then take whatever is
+  // typed in them, Thai or accented Latin, and not only the letters already printed.
+  const thaiFont = await doc.embedFont(thaiFontBytes, { subset: false })
+  const font = thaiFont
   const page = doc.getPage(0)
   const form = doc.getForm()
   const { lines, boxes } = layout[kind]
@@ -66,7 +91,7 @@ export async function consentPdf(member, country) {
   // date (05) are left to fill, as the organisers do not know the parent's name.
   const filled = kind === 'adult' ? { 0: consentName(member), 1: country } : { 1: consentName(member), 2: country }
   lines.forEach((box, i) => {
-    if (filled[i] !== undefined) { writeIn(page, font, box, filled[i]); return }
+    if (filled[i] !== undefined) { writeIn(page, hasThai(filled[i]) ? thaiFont : latinFont, box, filled[i]); return }
     // Named after the line it fills, which PDF viewers show as the field's tooltip (review of 27 Nov 2026).
     const base = String(box.label ?? `Field ${i + 1}`).replace(/\./g, '')
     const name = form.getFields().some((f) => f.getName() === base) ? `${base} (${i + 1})` : base
