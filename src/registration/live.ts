@@ -11,17 +11,22 @@ const labelToRole: Record<string, MemberRole> = { Contestant: 'contestant', Obse
 
 type MemberFieldDef = Field & { key: keyof Member; roles?: MemberRole[] }
 
+/** The one tick of the Thai national field. */
+export const THAI_ID = 'I am a Thai national and will use my Thai ID card instead of a passport'
+
 /** Every person field, which member column it maps to, and which roles see it. */
 const memberFieldDefs: MemberFieldDef[] = [
   { key: 'role', label: 'Role', value: '', kind: 'select', roles: ['contestant', 'observer'] },
   { key: 'teamId', label: 'Team assignment', value: '', kind: 'select', roles: ['contestant'], help: 'Each team has four contestants.' },
   { key: 'email', label: 'Email', value: '', kind: 'email', roles: ['observer'], help: 'Receives their own invitation letter and badge notices.' },
   { key: 'displayName', label: 'Display name', value: '', help: 'May appear on the IOL website and in the official programme.' },
-  { key: 'badgeName', label: 'Badge name', value: '', help: 'Printed large on the lanyard badge. Usually a first or preferred name.' },
-  { key: 'officialName', label: 'Official name', value: '', help: 'As it should appear on certificates.' },
-  { key: 'passportName', label: 'Passport name', value: '', help: 'Exactly as printed in the passport.' },
-  { key: 'passportNumber', label: 'Passport number', value: '' },
-  { key: 'passportNationality', label: 'Passport nationality', value: '' },
+  { key: 'badgeName', label: 'Badge name', value: '', help: 'Printed large on the lanyard badge, in Latin letters (or Thai). Usually a first or preferred name.' },
+  { key: 'officialName', label: 'Official name', value: '', help: 'As it should appear on certificates, in Latin letters (or Thai).' },
+  // Thai nationals may use their Thai ID card instead (the professor, 30 Nov 2026): the same columns, other labels.
+  { key: 'idDocument', label: 'Thai national', value: '', kind: 'checkboxes', optional: true, options: [THAI_ID] },
+  { key: 'passportName', label: 'Passport name', value: '', help: 'Exactly as printed in the passport.', thai: { label: 'Name on Thai ID card', help: 'In English, exactly as printed on the card.' } },
+  { key: 'passportNumber', label: 'Passport number', value: '', thai: { label: 'Thai ID card number', help: 'The 13 digits on the card.' } },
+  { key: 'passportNationality', label: 'Passport nationality', value: '', hideWhenThai: true },
   { key: 'dateOfBirth', label: 'Date of birth', value: '', kind: 'date', help: 'Confirms contestant eligibility, and decides which consent form they need: under 18 on 21 July 2027, a parent or guardian signs.' },
   { key: 'examLanguage', label: 'Individual contest language', value: '', kind: 'select', other: true, roles: ['contestant'] },
   { key: 'genderForRoomAllocation', label: 'Gender for room allocation', value: '', kind: 'select', help: 'Used only for rooming and safeguarding.' },
@@ -59,6 +64,7 @@ export function personFields(member: Partial<Member> & { role: MemberRole }, dat
     if (def.key === 'role') value = roleToLabel[member.role]
     if (def.key === 'teamId') value = data.teams.find((t) => t.id === member.teamId)?.name ?? ''
     if (def.key === 'diet') value = (member.diet ?? []).join(', ')
+    if (def.key === 'idDocument') value = member.idDocument === 'thai_id' ? THAI_ID : ''
     const options = def.key === 'teamId' ? data.teams.map((t) => t.name) : def.key === 'role' ? ['Contestant', 'Observer'] : def.options
     const { key: _key, roles: _roles, ...field } = def
     // The food details box stays greyed out until "Other" or an allergy is ticked (meeting of 24 Nov 2026), so nothing
@@ -71,8 +77,8 @@ export function personFields(member: Partial<Member> & { role: MemberRole }, dat
 /** Required details that are still empty, as the server checks them (server/lib.js missingMemberDetails). */
 export function missingPersonFields(member: Partial<Member> & { role: MemberRole }, data: DelegationData) {
   const gaps = memberDefs(member.role, data)
-    .filter((def) => !def.optional && def.key !== 'diet' && !String(member[def.key] ?? '').trim())
-    .map((def) => def.label)
+    .filter((def) => !def.optional && def.key !== 'diet' && !(def.hideWhenThai && member.idDocument === 'thai_id') && !String(member[def.key] ?? '').trim())
+    .map((def) => (member.idDocument === 'thai_id' && def.thai ? def.thai.label : def.label))
   const diet = member.diet ?? []
   if (!diet.length) gaps.push('Food')
   else if (needsFoodDetails(diet) && !String(member.foodAllergyNotes ?? '').trim()) gaps.push('Food details')
@@ -124,6 +130,7 @@ export function personPayload(form: FormData, role: MemberRole, data: Delegation
   for (const def of memberDefs(role, data)) {
     if (def.disabled) continue
     if (def.key === 'diet') { payload.diet = form.getAll(def.label).map(String); continue }
+    if (def.key === 'idDocument') { payload.idDocument = form.getAll(def.label).length ? 'thai_id' : 'passport'; continue }
     // Food details only go with "Other" or an allergy; with neither, anything left there is cleared.
     if (def.key === 'foodAllergyNotes' && !needsFoodDetails(form.getAll('Food').map(String))) { payload.foodAllergyNotes = null; continue }
     const raw = String(form.get(def.label) ?? '').trim()

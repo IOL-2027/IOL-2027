@@ -290,6 +290,20 @@ check('Name and room makes the jury member’s own record', jury.members.some((m
 check('a jury member’s details open without a payment', (await juror.c.post(`/api/registration/delegations/${juror.id}/members`, { role: 'observer', displayName: 'Jury Guest' })).status === 201)
 check('a jury member brings at most the observer chosen (400)', (await juror.c.post(`/api/registration/delegations/${juror.id}/members`, { role: 'observer', displayName: 'Second Guest' })).status === 400)
 check('a jury member has no contestants (400)', (await juror.c.post(`/api/registration/delegations/${juror.id}/members`, { role: 'contestant', displayName: 'Kid' })).status === 400)
+// The professor (30 Nov 2026): a jury member's observer added with no role given is an observer, not a contestant.
+const juror3 = await selfSignUp('IOL2027-JUR-TEST', 'juror.three@iol2027.test')
+await juror3.c.patch(`/api/registration/delegations/${juror3.id}`, { nationalRepresentativeName: 'Cara Juror', needsAccommodation: true, numberOfObservers: 1, observerTeams: [0], singleRooms: { teamLeaders: [false], observers: [false] }, completedSteps: ['start', 'setup'] })
+const noRole = await juror3.c.post(`/api/registration/delegations/${juror3.id}/members`, { displayName: 'Guest Without Role' })
+check('a jury member’s person with no role given is saved as their observer', noRole.status === 201 && noRole.json?.member?.role === 'observer', JSON.stringify([noRole.status, noRole.json]))
+// Thai nationals may give a Thai ID card instead of a passport (the professor, 30 Nov 2026).
+const juryOwn = (await juror3.c.get(`/api/registration/delegations/${juror3.id}`)).json.members.find((m) => m.role === 'jury')
+const makeThaiId = (first12) => first12 + ((11 - ([...first12].reduce((s, c, i) => s + Number(c) * (13 - i), 0) % 11)) % 10)
+check('a Thai ID card number with a wrong check digit is refused (400)', (await juror3.c.patch(`/api/registration/members/${juryOwn.id}`, { idDocument: 'thai_id', passportNumber: '1234567890123' })).status === 400)
+const goodId = makeThaiId('110170023070')
+const withId = await juror3.c.patch(`/api/registration/members/${juryOwn.id}`, { idDocument: 'thai_id', passportName: 'CARA JUROR', passportNumber: `${goodId.slice(0, 1)} ${goodId.slice(1, 5)} ${goodId.slice(5)}`, passportNationality: 'Laos' })
+const cara = (await juror3.c.get(`/api/registration/delegations/${juror3.id}`)).json.members.find((m) => m.role === 'jury')
+check('a Thai ID card is saved: digits only, nationality Thai', withId.status === 200 && cara.idDocument === 'thai_id' && cara.passportNumber === goodId && cara.passportNationality === 'Thai', JSON.stringify([withId.status, withId.json, cara.idDocument, cara.passportNumber, cara.passportNationality]))
+check('an unknown identity document is refused (400)', (await juror3.c.patch(`/api/registration/members/${juryOwn.id}`, { idDocument: 'driving_licence' })).status === 400)
 // A jury member who saves an invoice for an observer, then drops the observer: the open invoice follows to 0 and nothing
 // is owed any more (release check, 29 Nov 2026).
 await juror2.c.patch(`/api/registration/delegations/${juror2.id}`, { nationalRepresentativeName: 'Ben Juror', needsAccommodation: true, numberOfObservers: 1, observerTeams: [0], singleRooms: { teamLeaders: [false], observers: [false] }, completedSteps: ['start', 'setup'] })
@@ -311,11 +325,22 @@ check('a photo must be a JPG or PNG (400)', (await volunteer.c.post(`/api/regist
 await volunteer.c.patch(`/api/registration/members/${vSelf.id}`, { ...details })
 await volunteer.c.patch(`/api/registration/delegations/${volunteer.id}`, { completedSteps: ['start', 'setup', 'people', 'welfare', 'travel'] })
 for (const direction of ['arrival', 'departure']) await volunteer.c.post(`/api/registration/delegations/${volunteer.id}/travel`, { direction, transport: 'own', localDate: direction === 'arrival' ? '2027-07-20' : '2027-07-29', localTime: '10:00', peopleIds: [vSelf.id] })
-const volForm = new FormData(); volForm.append('files', new Blob(['%PDF-1.4 signed'], { type: 'application/pdf' }), 'my-form.pdf')
-await volunteer.c.post(`/api/registration/delegations/${volunteer.id}/consent-files`, undefined, { form: volForm })
+// A Thai file name, and a Mac screenshot's narrow space, are kept as they are (the professor, 30 Nov 2026).
+const volForm = new FormData(); volForm.append('files', new Blob(['%PDF-1.4 signed'], { type: 'application/pdf' }), 'แบบฟอร์ม 10.26.39 AM.pdf')
+const volUp = await volunteer.c.post(`/api/registration/delegations/${volunteer.id}/consent-files`, undefined, { form: volForm })
+const volFiles = (await volunteer.c.get(`/api/registration/delegations/${volunteer.id}`)).json.attachments.filter((a) => a.kind === 'consent_form').map((a) => a.originalFilename)
+check('an uploaded file keeps its Thai name and narrow space', volFiles.includes('แบบฟอร์ม 10.26.39 AM.pdf'), JSON.stringify([volUp.status, volUp.json, volFiles]))
 await volunteer.c.req('PUT', `/api/registration/delegations/${volunteer.id}/consents`, { answers: [{ memberId: vSelf.id, consents: true }] })
 const volSubmit = await volunteer.c.post(`/api/registration/delegations/${volunteer.id}/submit`, { acknowledgeDressCode: true, acknowledgeInsurance: true })
 check('a volunteer submits without any payment', volSubmit.status === 200, JSON.stringify(volSubmit.json))
+// Recheck of 30 Nov 2026: after submitting, a single room (or a hotel room) can no longer be added, which would owe money.
+check('after submitting, a volunteer cannot add a single room (409)', (await volunteer.c.patch(`/api/registration/delegations/${volunteer.id}`, { needsAccommodation: true, singleRooms: { teamLeaders: [true], observers: [] } })).status === 409)
+// Recheck of 30 Nov 2026: no one leaves before they arrive (here, the same day, an hour before landing).
+const volDeparture = (await volunteer.c.get(`/api/registration/delegations/${volunteer.id}`)).json.travelRecords.find((t) => t.direction === 'departure')
+const earlyMove = await volunteer.c.patch(`/api/registration/travel/${volDeparture.id}`, { localDate: '2027-07-20', localTime: '09:00' })
+const kept = (await volunteer.c.get(`/api/registration/delegations/${volunteer.id}`)).json.travelRecords.find((t) => t.id === volDeparture.id)
+check('a departure before the same person’s arrival is refused (400), and nothing changes', earlyMove.status === 400 && /leave before arriving/.test(earlyMove.json?.error ?? '') && kept.localDate === volDeparture.localDate, JSON.stringify([earlyMove.status, earlyMove.json, kept.localDate]))
+check('after submitting, the volunteer’s name can still change', (await volunteer.c.patch(`/api/registration/delegations/${volunteer.id}`, { nationalRepresentativeName: 'Vera Volunteer' })).status === 200)
 check('the incomplete list shows the jury member, not the submitted volunteer', await (async () => {
   const list = (await S.admin.get('/api/admin/incomplete')).json?.registrations ?? []
   return list.some((r) => r.id === juror.id && r.kind === 'jury') && !list.some((r) => r.id === volunteer.id)
@@ -339,7 +364,7 @@ check('dashboard has people stages', ((await S.finance.get('/api/admin/dashboard
 
 // --- exports
 const peopleCsv = await S.admin.get('/api/admin/exports/people')
-check('people CSV: header and download name', peopleCsv.status === 200 && peopleCsv.text.includes('Passport number') && /attachment; filename="iol2027-people-/.test(peopleCsv.headers.get('content-disposition') ?? ''))
+check('people CSV: header and download name', peopleCsv.status === 200 && peopleCsv.text.includes('Passport or ID card number') && peopleCsv.text.includes('ID document') && /attachment; filename="iol2027-people-/.test(peopleCsv.headers.get('content-disposition') ?? ''))
 const csvBytes = new Uint8Array(await (await fetch(BASE + '/api/admin/exports/people', { headers: { Cookie: S.admin.cookie } })).arrayBuffer())
 check('CSV starts with a UTF-8 byte-order mark so Excel keeps Thai text', csvBytes[0] === 0xef && csvBytes[1] === 0xbb && csvBytes[2] === 0xbf)
 check('every staff role can export (Finance: people)', (await S.finance.get('/api/admin/exports/people')).status === 200)

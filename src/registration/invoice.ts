@@ -55,6 +55,6 @@ export function openReceipt({ organisation, country, recipientAddress, reference
       <tbody><tr><td>IOL 2027 registration fees for ${escape(country)}: team registration and accommodation</td><td class="num">${amount(amountPaid)}</td></tr></tbody>
       <tfoot><tr><td>Total received</td><td class="num">${escape(currency)} ${amount(amountPaid)}</td></tr></tfoot>
     </table>
-    <div class="box"><p>Received by bank transfer to สอวน. (POSN) and checked by the IOL 2027 Finance team against the bank statement.</p></div>
+    <div class="box"><p>Received by bank transfer to สอวน. (POSN) and verified against the bank statement.</p></div>
     <div class="foot">IOL 2027 Local Organising Committee · iol2027.th@gmail.com<br>This receipt confirms payment of the registration fees. It is not a tax invoice. The final receipt format is awaiting Finance approval.</div>`)
 }
