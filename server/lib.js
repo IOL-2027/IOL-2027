@@ -1,7 +1,21 @@
 // Database and request helpers shared by the API modules (index.js, admin.js).
 import crypto from 'node:crypto'
+import { fileURLToPath } from 'node:url'
+import * as fontkit from 'fontkit'
 import pg from 'pg'
 import { HttpError } from './auth.js'
+
+// What the badges, invoices and consent forms can print: Noto Sans (Latin with every accent, Greek, Cyrillic,
+// Vietnamese) and Noto Sans Thai. A name in another script (Chinese, Japanese, Korean, Arabic...) would print as empty
+// boxes, so the names that are printed are asked for in these letters (recheck of 30 Nov 2026).
+const printFonts = ['NotoSans-Regular.ttf', 'NotoSansThai-Medium.ttf'].map((file) => fontkit.openSync(fileURLToPath(new URL(`./assets/fonts/${file}`, import.meta.url))))
+const printable = (char) => /\s/.test(char) || printFonts.some((font) => font.hasGlyphForCodePoint(char.codePointAt(0)))
+/** Throws if a printed name has letters the badges and forms cannot print. */
+export function requirePrintable(value, label) {
+  if (value === null || value === undefined) return
+  const missing = [...new Set([...String(value)].filter((char) => !printable(char)))]
+  if (missing.length) throw new HttpError(400, `${label}: please write it in Latin letters (or Thai). It is printed on badges and forms, which cannot show “${missing.slice(0, 3).join('')}”.`)
+}
 
 const { Pool } = pg
 // Return DATE columns as YYYY-MM-DD text. The default parser builds a local-midnight Date, which shifts

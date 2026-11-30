@@ -339,8 +339,8 @@ export function TeamSetup({ data, locked, busy, error, dirty, onTouched, onSave,
  * the observer fee. Nothing to pay unless they bring an observer or ask for a single room. Locked once a proof of
  * payment is uploaded, as Team and observers is, apart from the name.
  */
-export function SelfSetup({ data, locked, busy, error, dirty, onTouched, onSave, onContinue }: {
-  data: DelegationData; locked: boolean; busy: boolean; error: ReactNode; dirty: boolean; onTouched: () => void; onSave: (body: SetupBody) => void; onContinue: () => void
+export function SelfSetup({ data, locked, submitted = false, busy, error, dirty, onTouched, onSave, onContinue }: {
+  data: DelegationData; locked: boolean; submitted?: boolean; busy: boolean; error: ReactNode; dirty: boolean; onTouched: () => void; onSave: (body: SetupBody) => void; onContinue: () => void
 }) {
   const d = data.delegation
   const rules = data.feeRules
@@ -392,7 +392,7 @@ export function SelfSetup({ data, locked, busy, error, dirty, onTouched, onSave,
       <div className="reg-cards">
         {locked && (
           <p className="reg-aside reg-aside-lock"><Lock size={18} aria-hidden="true" />
-            <span>Your room and observer choices are locked, because your proof of payment is uploaded. To change them, email the organisers at <a href="mailto:iol2027.th@gmail.com">iol2027.th@gmail.com</a>. Your name can still change.</span>
+            <span>Your room and observer choices are locked, because {submitted && !data.payments.some((p) => ['awaiting_review', 'approved', 'rejected'].includes(p.status)) ? 'your registration is submitted' : 'your proof of payment is uploaded'}. To change them, email the organisers at <a href="mailto:iol2027.th@gmail.com">iol2027.th@gmail.com</a>. Your name can still change.</span>
           </p>
         )}
         <Card id="self-about" title="About you" intro={jury ? 'You are registering as a member of the IOL 2027 jury.' : 'You are registering as an IOL 2027 volunteer.'}>
