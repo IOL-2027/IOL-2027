@@ -76,6 +76,10 @@ export function invoicePdf({ delegation, payment, fees, invoice, part = null, is
   doc.registerFont('Bold', asset('fonts/NotoSans-Bold.ttf'))
   doc.registerFont('ThaiRegular', asset('fonts/NotoSansThai-Medium.ttf'))
   doc.registerFont('ThaiBold', asset('fonts/NotoSansThai-Bold.ttf'))
+  doc.registerFont('ChineseRegular', asset('fonts/NotoSansSC-Regular.ttf'))
+  doc.registerFont('ChineseBold', asset('fonts/NotoSansSC-Bold.ttf'))
+  doc.registerFont('KoreanRegular', asset('fonts/NotoSansKR-Regular.ttf'))
+  doc.registerFont('KoreanBold', asset('fonts/NotoSansKR-Bold.ttf'))
   const chunks = []
   doc.on('data', (chunk) => chunks.push(chunk))
   const done = new Promise((resolve, reject) => { doc.on('end', () => resolve(Buffer.concat(chunks))); doc.on('error', reject) })
@@ -87,8 +91,17 @@ export function invoicePdf({ delegation, payment, fees, invoice, part = null, is
   return done
 }
 
-/** Noto Sans Thai for text with Thai letters in it (it has Latin letters and digits too), else the font asked for. */
-const fontFor = (font, text) => (/[\u0E00-\u0E7F]/.test(String(text ?? '')) ? (font === 'Bold' ? 'ThaiBold' : 'ThaiRegular') : font)
+/**
+ * Noto Sans Thai for text with Thai letters in it, Noto Sans KR for Korean, Noto Sans SC for Chinese or Japanese (each
+ * has Latin letters and digits too), else the font asked for.
+ */
+function fontFor(font, text) {
+  const value = String(text ?? '')
+  const script = /[\u0E00-\u0E7F]/.test(value) ? 'Thai'
+    : /\p{scx=Hangul}/u.test(value) ? 'Korean'
+      : /[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\u3000-\u303F\uFF00-\uFFEF]/u.test(value) ? 'Chinese' : null
+  return script ? `${script}${font === 'Bold' ? 'Bold' : 'Regular'}` : font
+}
 
 function drawInvoice(doc, { part, payment, fees, invoice, issuedOn }) {
   const left = doc.page.margins.left

@@ -44,22 +44,25 @@ const GAP_AFTER_NAME = mm(2.2)
 const GAP_BEFORE_PLACE = mm(4.2)
 
 // Each style tries Manrope (the website's typeface) first, then Noto Sans for scripts Manrope lacks (and for
-// Vietnamese it has), then Noto Sans Thai.
+// Vietnamese it has), then Noto Sans Thai, then Noto Sans SC (Chinese, and Japanese kanji and kana) and Noto Sans KR
+// (Korean).
 const fontFiles = {
   'Manrope-ExtraBold': 'Manrope-ExtraBold.ttf', 'Manrope-Bold': 'Manrope-Bold.ttf', 'Manrope-Medium': 'Manrope-Medium.ttf',
   'NotoSans-Bold': 'NotoSans-Bold.ttf', 'NotoSans-Regular': 'NotoSans-Regular.ttf',
   'NotoSansThai-Bold': 'NotoSansThai-Bold.ttf', 'NotoSansThai-Medium': 'NotoSansThai-Medium.ttf',
+  'NotoSansSC-Bold': 'NotoSansSC-Bold.ttf', 'NotoSansSC-Regular': 'NotoSansSC-Regular.ttf',
+  'NotoSansKR-Bold': 'NotoSansKR-Bold.ttf', 'NotoSansKR-Regular': 'NotoSansKR-Regular.ttf',
 }
 const styles = {
-  display: ['Manrope-ExtraBold', 'NotoSans-Bold', 'NotoSansThai-Bold'],
-  bold: ['Manrope-Bold', 'NotoSans-Bold', 'NotoSansThai-Bold'],
-  medium: ['Manrope-Medium', 'NotoSans-Regular', 'NotoSansThai-Medium'],
+  display: ['Manrope-ExtraBold', 'NotoSans-Bold', 'NotoSansThai-Bold', 'NotoSansSC-Bold', 'NotoSansKR-Bold'],
+  bold: ['Manrope-Bold', 'NotoSans-Bold', 'NotoSansThai-Bold', 'NotoSansSC-Bold', 'NotoSansKR-Bold'],
+  medium: ['Manrope-Medium', 'NotoSans-Regular', 'NotoSansThai-Medium', 'NotoSansSC-Regular', 'NotoSansKR-Regular'],
 }
 const glyphs = Object.fromEntries(Object.entries(fontFiles).map(([name, file]) => [name, fontkit.openSync(asset(`fonts/${file}`))]))
 const printableIn = (font, char) => /\s/.test(char) || glyphs[font].hasGlyphForCodePoint(char.codePointAt(0))
 const fontFor = (style, text) => styles[style].find((font) => [...text].every((char) => printableIn(font, char))) ?? styles[style][0]
 
-/** Characters no badge font has (Chinese or Japanese, for example), so the back office can warn before printing. */
+/** Characters no badge font has (Arabic or Hebrew, for example), so the back office can warn before printing. */
 export function unprintable(text) {
   return [...new Set([...String(text ?? '')].filter((char) => !styles.medium.some((font) => printableIn(font, char))))].join('')
 }
@@ -84,7 +87,9 @@ function breakAnywhere(doc, text, width, spacing) {
   for (const char of text) {
     const line = lines[lines.length - 1]
     if (line && !fits(`${line + char}-`)) {
-      const midWord = /\p{L}/u.test(char) && /\p{L}$/u.test(line)
+      // Chinese, Japanese and Korean break between any two characters, without a hyphen.
+      const cjk = /[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul}]/u
+      const midWord = /\p{L}/u.test(char) && /\p{L}$/u.test(line) && !cjk.test(char) && !cjk.test(line.slice(-1))
       lines[lines.length - 1] = midWord ? `${line}-` : line.trimEnd()
       lines.push(char.trim())
     } else lines[lines.length - 1] = line + char

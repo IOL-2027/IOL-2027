@@ -304,6 +304,12 @@ const withId = await juror3.c.patch(`/api/registration/members/${juryOwn.id}`, {
 const cara = (await juror3.c.get(`/api/registration/delegations/${juror3.id}`)).json.members.find((m) => m.role === 'jury')
 check('a Thai ID card is saved: digits only, nationality Thai', withId.status === 200 && cara.idDocument === 'thai_id' && cara.passportNumber === goodId && cara.passportNationality === 'Thai', JSON.stringify([withId.status, withId.json, cara.idDocument, cara.passportNumber, cara.passportNationality]))
 check('an unknown identity document is refused (400)', (await juror3.c.patch(`/api/registration/members/${juryOwn.id}`, { idDocument: 'driving_licence' })).status === 400)
+// Chinese, Japanese and Korean names can be printed (1 Dec 2026); a script no badge font has is still refused.
+const cjkNames = await juror3.c.patch(`/api/registration/members/${noRole.json.member.id}`, { badgeName: '张伟', officialName: '渡辺さくら' })
+const koreanName = await juror3.c.patch(`/api/registration/members/${noRole.json.member.id}`, { badgeName: '김민준' })
+check('Chinese, Japanese and Korean names are saved', cjkNames.status === 200 && koreanName.status === 200, JSON.stringify([cjkNames.status, cjkNames.json, koreanName.status, koreanName.json]))
+const arabicName = await juror3.c.patch(`/api/registration/members/${noRole.json.member.id}`, { badgeName: 'محمد' })
+check('a name in a script the badges cannot print is refused (400)', arabicName.status === 400 && /cannot print/.test(arabicName.json?.error ?? ''), JSON.stringify([arabicName.status, arabicName.json]))
 // A jury member who saves an invoice for an observer, then drops the observer: the open invoice follows to 0 and nothing
 // is owed any more (release check, 29 Nov 2026).
 await juror2.c.patch(`/api/registration/delegations/${juror2.id}`, { nationalRepresentativeName: 'Ben Juror', needsAccommodation: true, numberOfObservers: 1, observerTeams: [0], singleRooms: { teamLeaders: [false], observers: [false] }, completedSteps: ['start', 'setup'] })

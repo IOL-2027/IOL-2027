@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import fontkit from '@pdf-lib/fontkit'
 import { PDFDocument, rgb } from 'pdf-lib'
+import PDFKit from 'pdfkit'
 
 const asset = (name) => fileURLToPath(new URL(`./assets/${name}`, import.meta.url))
 const layout = JSON.parse(readFileSync(asset('consent/layout.json'), 'utf8'))
@@ -20,6 +21,15 @@ const hasThai = (text) => /[\u0E00-\u0E7F]/.test(String(text ?? ''))
 // pdf-lib sets text without shaping, so Thai vowel and tone marks landed beside their letter instead of above or below
 // it. Thai text is laid out with fontkit (which applies the font's mark positioning) and drawn glyph by glyph.
 const thaiShaper = fontkit.create(thaiFontBytes)
+// Chinese, Japanese and Korean names (1 Dec 2026): Noto Sans SC (Chinese, Japanese kanji and kana) and Noto Sans KR
+// (Korean). pdf-lib loses some of these fonts' letters when it embeds only the ones used, and the whole font is 6-10 MB,
+// so the name is set by PDFKit (as on the badges and the invoice), which embeds them correctly, and placed on the form.
+const cjkFontFiles = { chinese: asset('fonts/NotoSansSC-Regular.ttf'), korean: asset('fonts/NotoSansKR-Regular.ttf') }
+const cjkScript = (text) => {
+  const value = String(text ?? '')
+  if (/\p{scx=Hangul}/u.test(value)) return 'korean'
+  return /[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\u3000-\u303F\uFF00-\uFFEF]/u.test(value) ? 'chinese' : null
+}
 
 /** Ages are counted on the first day of the Olympiad. */
 export const CONSENT_AGE_DAY = '2027-07-21'
@@ -47,6 +57,23 @@ export function consentFileName(member, country) {
   // A name written in Thai has no Latin letters for the file name: the passport (or ID card) name, in English, is used.
   const name = [consentName(member), member.passport_name, member.display_name].map(part).find(Boolean) ?? 'person'
   return `IOL2027-Consent_${name}_${part(country) || 'IOL2027'}.pdf`
+}
+
+/** A field's line with `text` set in a Chinese or Korean font, as a one-page PDF the size of the line (and 10 pt above). */
+function cjkLine(text, script, box) {
+  const height = box.h + 10
+  const doc = new PDFKit({ size: [box.w, height], margin: 0 })
+  doc.registerFont('cjk', cjkFontFiles[script])
+  doc.font('cjk')
+  let size = 10.5
+  while (size > 6.5 && doc.fontSize(size).widthOfString(text) > box.w - 6) size -= 0.5
+  // pdf-lib draws the other names with their baseline 4 pt above the bottom of the line; so does this.
+  doc.fontSize(size).fillColor('#1a1a1a').text(text, 3, height - 4, { lineBreak: false, baseline: 'alphabetic' })
+  const chunks = []
+  doc.on('data', (chunk) => chunks.push(chunk))
+  const done = new Promise((resolve, reject) => { doc.on('end', () => resolve(Buffer.concat(chunks))); doc.on('error', reject) })
+  doc.end()
+  return done
 }
 
 /** Writes text into a field's line, made smaller if it would not fit. */
@@ -90,8 +117,15 @@ export async function consentPdf(member, country) {
   // fill. Form B: 02 the participant's name and 03 the country are written in; the parent's name (01 and 04) and the
   // date (05) are left to fill, as the organisers do not know the parent's name.
   const filled = kind === 'adult' ? { 0: consentName(member), 1: country } : { 1: consentName(member), 2: country }
+  for (const [i, box] of lines.entries()) {
+    if (filled[i] === undefined) continue
+    const cjk = cjkScript(filled[i])
+    if (!cjk) { writeIn(page, hasThai(filled[i]) ? thaiFont : latinFont, box, filled[i]); continue }
+    const [set] = await doc.embedPdf(await cjkLine(filled[i], cjk, box))
+    page.drawPage(set, { x: box.x, y: box.y })
+  }
   lines.forEach((box, i) => {
-    if (filled[i] !== undefined) { writeIn(page, hasThai(filled[i]) ? thaiFont : latinFont, box, filled[i]); return }
+    if (filled[i] !== undefined) return
     // Named after the line it fills, which PDF viewers show as the field's tooltip (review of 27 Nov 2026).
     const base = String(box.label ?? `Field ${i + 1}`).replace(/\./g, '')
     const name = form.getFields().some((f) => f.getName() === base) ? `${base} (${i + 1})` : base
