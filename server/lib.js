@@ -106,6 +106,8 @@ export function missingMemberDetails(member) {
   const gaps = [...requiredMemberColumns.all, ...(requiredMemberColumns[member.role] ?? [])]
     .filter(([column]) => member[column] === null || member[column] === undefined || String(member[column]).trim() === '')
     .map(([, label]) => label)
+    // With a Thai ID card instead of a passport (30 Nov 2026), the card's name and number are asked for.
+    .map((label) => (member.id_document === 'thai_id' ? ({ 'passport name': 'name on Thai ID card', 'passport number': 'Thai ID card number' })[label] ?? label : label))
   // Food is ticked from a list; "Other" (or an allergy) needs the details written in the food notes.
   const diet = member.diet ?? []
   if (!diet.length) gaps.push('food')

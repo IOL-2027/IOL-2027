@@ -41,7 +41,7 @@ function SelectWithOther({ field, id, options, common }: { field: Field; id: str
 
 export function FieldControl({ field, idPrefix, error, wide, disabled }: FieldProps) {
   const id = `${idPrefix}-${slug(field.label)}`
-  const hintId = field.help ? `${id}-hint` : undefined
+  const hintId = field.help || field.thai?.help ? `${id}-hint` : undefined
   const errorId = error ? `${id}-error` : undefined
   const describedBy = [hintId, errorId].filter(Boolean).join(' ') || undefined
   const kind = field.kind ?? 'text'
@@ -81,9 +81,10 @@ export function FieldControl({ field, idPrefix, error, wide, disabled }: FieldPr
     className: 'reg-control',
   }
   return (
-    <div className={`reg-field${isWide ? ' reg-field-wide' : ''}${error ? ' has-error' : ''}`}>
-      <label htmlFor={id}>{field.label}{field.optional && <span className="reg-optional"> (optional)</span>}</label>
-      {field.help && <p className="reg-hint" id={hintId}>{field.help}</p>}
+    <div className={`reg-field${isWide ? ' reg-field-wide' : ''}${error ? ' has-error' : ''}${field.hideWhenThai ? ' reg-hide-thai' : ''}`}>
+      {/* A passport field reads differently for someone using a Thai ID card; the form's class decides which shows. */}
+      <label htmlFor={id}>{field.thai ? <><span className="reg-when-passport">{field.label}</span><span className="reg-when-thai">{field.thai.label}</span></> : field.label}{field.optional && <span className="reg-optional"> (optional)</span>}</label>
+      {(field.help || field.thai?.help) && <p className="reg-hint" id={hintId ?? `${id}-hint`}>{field.thai ? <><span className="reg-when-passport">{field.help}</span><span className="reg-when-thai">{field.thai.help}</span></> : field.help}</p>}
       {error && <p className="reg-error" id={errorId}><CircleAlert size={16} aria-hidden="true" />{error}</p>}
       {kind === 'select' && field.other ? (
         <SelectWithOther field={field} id={id} options={options} common={common} />

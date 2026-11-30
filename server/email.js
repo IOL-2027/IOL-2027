@@ -159,15 +159,15 @@ export function buildProofReceivedEmail({ countryTerritory, fullName, paymentRef
     ${h1('Payment proof received')}
     ${p(`Hi ${esc(fullName || 'there')},`)}
     ${p(`We have received your proof of payment for the IOL 2027 registration of <strong style="color:${C.ink}">${esc(countryTerritory)}</strong>.
-         Finance will check it against the bank statement, usually within 5 business days, and email you once the payment is confirmed.`)}
+         Your payment is being verified against the bank statement, typically within 5 business days. Please note that international bank transfers may require additional processing time before the funds are received. You will be emailed once the payment is confirmed.`)}
     ${infoTable([
       ['Delegation', countryTerritory],
       ['Payment reference', paymentReference],
       ['Amount declared', amountDue ? `${Number(amountDue).toLocaleString()} ${currency || 'USD'}` : 'Not specified'],
       ['Invoices requested', String(invoiceCount || 1)],
-      ['Review status', 'Awaiting Finance review'],
+      ['Status', 'Awaiting payment verification'],
     ])}
-    ${notice(country ? '<strong>You do not need to wait.</strong> People is open now, so you can add everyone’s details while Finance checks the payment.' : '<strong>You do not need to wait.</strong> Carry on with the other steps while Finance checks the payment.')}
+    ${notice(country ? '<strong>You do not need to wait.</strong> People is open now, so you can add everyone’s details while the payment is being verified.' : '<strong>You do not need to wait.</strong> Carry on with the other steps while the payment is being verified.')}
     ${peopleUrl ? button('Continue your registration', peopleUrl) : ''}
     ${p(`${country ? 'Team and observers' : 'Name and room'} and the invoice details are now locked, because they set the amount you paid. To change them, reply to this email.`, SMALL)}
     ${p(`If you have questions about your payment, reply to this email with your payment reference.`, SMALL)}
@@ -177,12 +177,12 @@ export function buildProofReceivedEmail({ countryTerritory, fullName, paymentRef
 
 export function buildProofReturnedEmail({ countryTerritory, fullName, paymentReference, note, paymentUrl, kind = 'country' }) {
   const subject = 'Please upload a new proof of payment — IOL 2027'
-  const preview = `Finance could not match the proof of payment for ${countryTerritory}. Please upload a new one.`
+  const preview = `The proof of payment for ${countryTerritory} could not be matched. Please upload a new one.`
   const body = `
     ${h1('Please upload a new proof of payment')}
     ${p(`Hi ${esc(fullName || 'there')},`)}
-    ${p(`Finance could not match your proof of payment for <strong style="color:${C.ink}">${esc(countryTerritory)}</strong> against the bank statement, so they have returned it.`)}
-    ${notice(`<strong>Finance’s note:</strong> ${esc(note)}`, C.orange)}
+    ${p(`Your proof of payment for <strong style="color:${C.ink}">${esc(countryTerritory)}</strong> could not be matched against the bank statement, so it has been returned.`)}
+    ${notice(`<strong>Note:</strong> ${esc(note)}`, C.orange)}
     ${infoTable([
       ['Delegation', countryTerritory],
       ['Payment reference', paymentReference],
@@ -218,7 +218,7 @@ export function buildPaymentConfirmedEmail({ countryTerritory, fullName, payment
   const body = `
     ${h1('Payment confirmed')}
     ${p(`Hi ${esc(fullName || 'there')},`)}
-    ${p(`Finance has confirmed your payment for <strong style="color:${C.ink}">${esc(countryTerritory)}</strong>. Thank you.`)}
+    ${p(`Your payment for <strong style="color:${C.ink}">${esc(countryTerritory)}</strong> has been verified and confirmed. Thank you.`)}
     ${infoTable([
       ['Delegation', countryTerritory],
       ['Payment reference', paymentReference],
@@ -239,7 +239,7 @@ export function buildRegistrationSubmittedEmail({ countryTerritory, fullName, nu
   const paid = paymentConfirmed || !owes
   const settled = paid && travelComplete
   const next = [
-    !paid && 'Finance is checking your transfer. We will email you when the payment is confirmed.',
+    !paid && 'Your transfer is being verified. You will be emailed once the payment is confirmed.',
     !travelComplete && (country ? 'Add each person’s arrival and departure in the Travel step.' : 'Add your arrival and departure in the Travel step.'),
     settled
       ? (country ? 'Everything is in. Everyone’s badges follow in a separate email.' : 'Everything is in. Your badge follows in a separate email.')
@@ -255,7 +255,7 @@ export function buildRegistrationSubmittedEmail({ countryTerritory, fullName, nu
       ...(country ? [['Delegation', countryTerritory], ['Teams', String(numberOfTeams || 1)]] : [['Registering as', kind === 'jury' ? 'Jury member' : 'Volunteer']]),
       ...(country || numberOfObservers ? [['Observers', String(numberOfObservers || 0)]] : []),
       ['Registration', 'Submitted'],
-      ...(owes ? [['Payment', paymentConfirmed ? 'Confirmed' : 'Being checked by Finance']] : []),
+      ...(owes ? [['Payment', paymentConfirmed ? 'Confirmed' : 'Being verified']] : []),
     ])}
     ${notice(`<strong>What happens next</strong><ul style="margin:8px 0 0;padding-left:20px">${next.map((item) => `<li style="margin:4px 0">${item}</li>`).join('')}</ul>`, settled ? C.jade : C.orange)}
     ${travelComplete ? button('See where everything stands', travelUrl.replace('step=travel', 'step=submit')) : button('Add flight details', travelUrl)}

@@ -168,7 +168,7 @@ function drawInvoice(doc, { part, payment, fees, invoice, issuedOn }) {
       y = doc.y + 1
     }
   } else {
-    y = write('The bank account details will be added here once the organisers’ Finance team confirms them. They are also shown on the Payment step of the registration portal.', 'Regular', 10, left, y, { width })
+    y = write('The bank account details will be added here once they are confirmed. They are also shown on the Payment step of the registration portal.', 'Regular', 10, left, y, { width })
   }
   if (payment?.payment_reference) {
     const reference = part.note ? `${payment.payment_reference} and the invoice number ${part.number}` : payment.payment_reference
