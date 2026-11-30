@@ -19,6 +19,10 @@ export type Field = {
   max?: string
   /** Checkbox options that cannot be ticked here, with why (someone already on another flight). */
   unavailable?: Record<string, string>
+  /** The label and hint when the person uses a Thai ID card instead of a passport (30 Nov 2026). */
+  thai?: { label: string; help?: string }
+  /** Not asked with a Thai ID card: the nationality, which is then Thai. */
+  hideWhenThai?: boolean
 }
 
 /** Something the system already knows. Shown as text, never as an input. */
@@ -88,7 +92,7 @@ export const selectOptions: Record<string, string[]> = {
 /** People fields are shown in these groups, in this order. Unlisted fields go last. */
 export const personFieldGroups: { legend: string; note?: string; labels: string[] }[] = [
   { legend: 'Role and names', note: 'Most people use the same name in the display, official and passport name fields. The badge name is usually a first name.', labels: ['Role', 'Team assignment', 'Display name', 'Badge name', 'Official name', 'Email'] },
-  { legend: 'Passport', note: 'Only used to match travel and hotel records.', labels: ['Passport name', 'Passport number', 'Passport nationality', 'Date of birth'] },
+  { legend: 'Passport or Thai ID card', note: 'Only used to match travel and hotel records. Thai nationals without a passport can give their Thai ID card instead.', labels: ['Thai national', 'Passport name', 'Passport number', 'Passport nationality', 'Date of birth'] },
   { legend: 'Contest and stay', labels: ['Individual contest language', 'Gender for room allocation', 'T-shirt size', 'Polo shirt size', 'T-shirt style'] },
   { legend: 'Food', note: 'Seen only by the organising team and the caterers.', labels: ['Food', 'Food details'] },
   { legend: 'Welfare and safety', note: 'Seen only by the organising team, to keep everyone safe.', labels: ['Medical or accessibility notes', 'Emergency contact'] },

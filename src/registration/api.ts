@@ -44,7 +44,7 @@ export type Member = {
   /** Consent to appear in event photos and videos, confirmed by the national representative; null until answered. */
   photoConsent?: boolean | null
   observerCategory: string | null; displayName: string; badgeName: string | null; officialName: string | null
-  passportName?: string | null; passportNumber?: string | null; passportNationality: string | null; dateOfBirth?: string | null
+  passportName?: string | null; passportNumber?: string | null; passportNationality: string | null; idDocument?: 'passport' | 'thai_id'; dateOfBirth?: string | null
   genderForRoomAllocation: string | null; examLanguage: string | null; tshirtSize: string | null; poloSize: string | null
   foodAllergyNotes?: string | null; medicalAccessibilityNotes?: string | null; emergencyContact?: string | null
   roomTypePreference: string | null; email: string | null

@@ -55,6 +55,9 @@ const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 10 * 1024 * 1024 },
   fileFilter: (_req, file, callback) => {
+    // Browsers send file names in UTF-8, but multer reads them as Latin-1, so a Mac screenshot's "10.26.39 AM" (with a
+    // narrow space) or any Thai name came out garbled (the professor, 30 Nov 2026).
+    file.originalname = Buffer.from(file.originalname, 'latin1').toString('utf8')
     const extension = path.extname(file.originalname).toLowerCase()
     if (!UPLOAD_TYPES.has(file.mimetype) && ['.heic', '.heif'].includes(extension)) file.mimetype = `image/${extension.slice(1)}`
     if (UPLOAD_TYPES.has(file.mimetype)) callback(null, true)
@@ -710,6 +713,7 @@ const memberFields = {
   passportName: 'passport_name',
   passportNumber: 'passport_number',
   passportNationality: 'passport_nationality',
+  idDocument: 'id_document',
   dateOfBirth: 'date_of_birth',
   diet: 'diet',
   photoConsent: 'photo_consent',
@@ -862,14 +866,35 @@ async function checkTeamBelongs(teamId, delegationId) {
   if (!ok.rowCount) throw new HttpError(400, 'That team belongs to another delegation.')
 }
 
+/** A Thai ID card number: 13 digits, the last a check digit over the first twelve. */
+const thaiIdValid = (digits) => /^\d{13}$/.test(digits)
+  && (11 - ([...digits.slice(0, 12)].reduce((sum, digit, i) => sum + Number(digit) * (13 - i), 0) % 11)) % 10 === Number(digits[12])
+/**
+ * Thai nationals may give their Thai ID card instead of a passport (the professor, 30 Nov 2026): the name and number on
+ * the card go in the passport name and number, the number checked by its check digit, and the nationality is Thai.
+ */
+function cleanIdDocument(body, current = 'passport') {
+  if ('idDocument' in body && !['passport', 'thai_id'].includes(body.idDocument)) throw new HttpError(400, 'Choose a passport or a Thai ID card.')
+  if ((body.idDocument ?? current) !== 'thai_id') return
+  body.passportNationality = 'Thai'
+  if (body.passportNumber) {
+    const digits = String(body.passportNumber).replace(/[\s-]/g, '')
+    if (!thaiIdValid(digits)) throw new HttpError(400, 'A Thai ID card number has 13 digits. Check it against the card.')
+    body.passportNumber = digits
+  }
+}
+
 app.post('/api/registration/delegations/:delegationId/members', ...signedIn, delegationAccess('write'), asyncHandler(async (req, res) => {
   await requirePeopleOpen(req, req.params.delegationId)
-  const body = { ...req.body, role: normalizeRole(req.body.role || 'contestant') }
+  // With no role given: a contestant for a country, and an observer for a jury member, the only person they can add.
+  const kind = req.body.role ? null : (await query('SELECT kind FROM delegations WHERE id = $1', [req.params.delegationId])).rows[0]?.kind
+  const body = { ...req.body, role: normalizeRole(req.body.role || (kind && kind !== 'country' ? 'observer' : 'contestant')) }
   delete body.roomTypePreference // set from Team and observers (syncSingleRooms)
   await checkTeamBelongs(body.teamId, req.params.delegationId)
   await checkPlace(req, req.params.delegationId, body.role, body.teamId)
   await checkLanguageOpen(req, Boolean(optionalString(body.examLanguage)))
   if ('diet' in body) body.diet = cleanDiet(body.diet)
+  cleanIdDocument(body)
   if ('photoConsent' in body && body.photoConsent !== null && typeof body.photoConsent !== 'boolean') throw new HttpError(400, 'Answer yes or no to photo and video consent.')
   requiredString(body.displayName, 'Display name')
   const entries = Object.entries(memberFields).filter(([key]) => key in body)
@@ -889,7 +914,7 @@ app.patch('/api/registration/members/:memberId', ...signedIn, childAccess('membe
   await requirePeopleOpen(req, req.delegationId)
   const body = { ...req.body }
   delete body.roomTypePreference // set from Team and observers (syncSingleRooms)
-  const before = (await query('SELECT role, team_id, exam_language FROM members WHERE id = $1', [req.params.memberId])).rows[0]
+  const before = (await query('SELECT role, team_id, exam_language, id_document FROM members WHERE id = $1', [req.params.memberId])).rows[0]
   // Team Leaders (and a jury member's or volunteer's own record) come from the first step: their role and team are set there.
   const fromSetup = ['team_leader', 'jury', 'volunteer'].includes(before.role)
   if (fromSetup && !isAdmin(req)) {
@@ -904,6 +929,7 @@ app.patch('/api/registration/members/:memberId', ...signedIn, childAccess('membe
   if (role !== before.role || (role === 'contestant' && teamId && teamId !== before.team_id)) await checkPlace(req, req.delegationId, role, teamId, req.params.memberId)
   if ('examLanguage' in body) await checkLanguageOpen(req, (optionalString(body.examLanguage) ?? null) !== (before.exam_language ?? null))
   if ('diet' in body) body.diet = cleanDiet(body.diet)
+  cleanIdDocument(body, before.id_document)
   if ('photoConsent' in body && body.photoConsent !== null && typeof body.photoConsent !== 'boolean') throw new HttpError(400, 'Answer yes or no to photo and video consent.')
   const { sets, values } = buildUpdate(body, memberFields)
   values.push(req.params.memberId)
