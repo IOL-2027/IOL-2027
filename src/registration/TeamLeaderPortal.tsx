@@ -103,7 +103,7 @@ function personalGuide(kind: 'jury' | 'volunteer'): GuideItem[] {
   return [
     {
       icon: ClipboardList, title: 'Have these ready',
-      list: ['The invitation code from your email', 'Your own email address', 'Your passport details, and a photo of yourself'],
+      list: ['The invitation code from your email', 'Your own email address', 'Your passport (or Thai ID card) details, and a photo of yourself'],
       body: jury ? 'Flights can follow once they are booked.' : 'Flights only if you fly in.',
     },
     {

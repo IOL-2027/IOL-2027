@@ -957,6 +957,8 @@ app.patch('/api/registration/members/:memberId', ...signedIn, childAccess('membe
 }))
 
 app.delete('/api/registration/members/:memberId', ...signedIn, childAccess('members', 'memberId'), asyncHandler(async (req, res) => {
+  // As adding and editing are (recheck of 1 Dec 2026): no one is removed while People is still closed.
+  await requirePeopleOpen(req, req.delegationId)
   const gone = (await query('SELECT role FROM members WHERE id = $1', [req.params.memberId])).rows[0]
   if (!isAdmin(req) && gone?.role === 'team_leader') throw new HttpError(400, 'Team Leaders are named in Team and observers. Change them there instead.')
   if (!isAdmin(req) && ['jury', 'volunteer'].includes(gone?.role)) throw new HttpError(400, 'Your own record cannot be removed.')

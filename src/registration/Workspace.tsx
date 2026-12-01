@@ -86,7 +86,7 @@ function stepsFor(kind: DelegationKind, owes: boolean) {
     .filter((s) => country || (s.id !== 'teams' && (s.id !== 'payment' || owes)))
     .map((s) => (country ? s
       : s.id === 'setup' ? { ...s, title: 'Name and room', intro: kind === 'jury' ? 'Your name, your hotel room, and whether you bring an observer. This sets anything you pay.' : 'Your name, and whether you need a hotel room.' }
-      : s.id === 'people' ? { ...s, title: 'Your details', intro: kind === 'jury' ? 'Your passport and personal details, your photo, and your observer’s details if you bring one. Save changes saves everything on this page.' : 'Your passport and personal details, and your photo.' }
+      : s.id === 'people' ? { ...s, title: 'Your details', intro: kind === 'jury' ? 'Your passport (or Thai ID card) and personal details, your photo, and your observer’s details if you bring one. Save changes saves everything on this page.' : 'Your passport (or Thai ID card) and personal details, and your photo.' }
       : s.id === 'start' ? { ...s, intro: 'Registration happens in a few short steps. You can stop at any point and come back later.' }
       // Volunteers mostly live in or near Bangkok and come on their own (review of 27 Nov 2026): flights are optional.
       : s.id === 'travel' ? (kind === 'volunteer'
@@ -448,7 +448,18 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     const key = target.closest<HTMLElement>('[data-dirty-key]')?.dataset.dirtyKey
     if (key) markDirty(key)
     // Ticking Thai national asks for the Thai ID card instead of the passport.
-    if (target instanceof HTMLInputElement && target.name === 'Thai national' && target.form) target.form.classList.toggle('reg-thai-id', target.checked)
+    if (target instanceof HTMLInputElement && target.name === 'Thai national' && target.form) {
+      target.form.classList.toggle('reg-thai-id', target.checked)
+      // A passport number and a Thai ID card number are different numbers (recheck of 1 Dec 2026): unticking used to
+      // save the ID card number as the passport number. Each is kept aside while the other shows, so ticking back
+      // brings it back.
+      const number = target.form.elements.namedItem('Passport number')
+      if (number instanceof HTMLInputElement) {
+        const [from, to] = target.checked ? ['passport', 'thai'] : ['thai', 'passport']
+        number.dataset[from] = number.value
+        number.value = number.dataset[to] ?? ''
+      }
+    }
     // Ticking "Other" or an allergy opens the food details box; unticking them all greys it out again.
     if (target instanceof HTMLInputElement && target.name === 'Food' && target.form) {
       const box = target.form.querySelector<HTMLTextAreaElement>('textarea[name="Food details"]')
@@ -1328,7 +1339,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
                 <ol className="reg-journey">
                   <li><strong>Name and room.</strong> Your name, whether you need a hotel room{kind === 'jury' ? ', and whether you bring an observer' : ''}.</li>
                   {owesFor(data) && <li><strong>Payment.</strong> Only for {kind === 'jury' ? 'an observer or ' : ''}a single room: the invoice, the bank transfer, then the proof.</li>}
-                  <li><strong>Your details.</strong> Passport and personal details, and your photo, by {longDate(ev.peopleDeadline)}.</li>
+                  <li><strong>Your details.</strong> Passport (or Thai ID card) and personal details, and your photo, by {longDate(ev.peopleDeadline)}.</li>
                   <li><strong>Travel.</strong> Your flights once they are booked, by {longDate(ev.travelDeadline)}.</li>
                   <li><strong>Review and requests.</strong> Check the summary, and add any requests.</li>
                   <li><strong>Consent forms.</strong> Sign the form about photos, videos and personal data{kind === 'jury' ? ' (and have your observer sign theirs)' : ''}, upload it and tick your answer.</li>
