@@ -950,6 +950,17 @@ function cleanMemberFields(body) {
   }
 }
 
+/**
+ * After the People deadline only the organisers change people's details (the user, 1 Dec 2026): countries may pay by
+ * 30 April and choose their contestants later, until the deadline; a late country emails and the organisers make the
+ * change from the back office. Consent forms stay open, as signatures can come late.
+ */
+async function requireBeforePeopleDeadline(req) {
+  if (isAdmin(req)) return
+  const { event } = await loadSettings(requireDb())
+  if (pastDay(event.peopleDeadline)) throw new HttpError(409, `People’s details could be changed until ${longDate(event.peopleDeadline)}. To change them now, email the organisers at iol2027.th@gmail.com.`)
+}
+
 function cleanIdDocument(body, current = 'passport') {
   if ('idDocument' in body && !['passport', 'thai_id'].includes(body.idDocument)) throw new HttpError(400, 'Choose a passport or a Thai ID card.')
   if ((body.idDocument ?? current) !== 'thai_id') return
@@ -963,6 +974,7 @@ function cleanIdDocument(body, current = 'passport') {
 
 app.post('/api/registration/delegations/:delegationId/members', ...signedIn, delegationAccess('write'), asyncHandler(async (req, res) => {
   await requirePeopleOpen(req, req.params.delegationId)
+  await requireBeforePeopleDeadline(req)
   // With no role given: a contestant for a country, and an observer for a jury member, the only person they can add.
   const kind = req.body.role ? null : (await query('SELECT kind FROM delegations WHERE id = $1', [req.params.delegationId])).rows[0]?.kind
   const body = { ...req.body, role: normalizeRole(req.body.role || (kind && kind !== 'country' ? 'observer' : 'contestant')) }
@@ -991,6 +1003,7 @@ app.post('/api/registration/delegations/:delegationId/members', ...signedIn, del
 
 app.patch('/api/registration/members/:memberId', ...signedIn, childAccess('members', 'memberId'), asyncHandler(async (req, res) => {
   await requirePeopleOpen(req, req.delegationId)
+  await requireBeforePeopleDeadline(req)
   const body = { ...req.body }
   delete body.roomTypePreference // set from Team and observers (syncSingleRooms)
   const before = (await query('SELECT role, team_id, exam_language, id_document FROM members WHERE id = $1', [req.params.memberId])).rows[0]
@@ -1024,6 +1037,7 @@ app.patch('/api/registration/members/:memberId', ...signedIn, childAccess('membe
 app.delete('/api/registration/members/:memberId', ...signedIn, childAccess('members', 'memberId'), asyncHandler(async (req, res) => {
   // As adding and editing are (recheck of 1 Dec 2026): no one is removed while People is still closed.
   await requirePeopleOpen(req, req.delegationId)
+  await requireBeforePeopleDeadline(req)
   const gone = (await query('SELECT role FROM members WHERE id = $1', [req.params.memberId])).rows[0]
   if (!isAdmin(req) && gone?.role === 'team_leader') throw new HttpError(400, 'Team Leaders are named in Team and observers. Change them there instead.')
   if (!isAdmin(req) && ['jury', 'volunteer'].includes(gone?.role)) throw new HttpError(400, 'Your own record cannot be removed.')
@@ -1041,6 +1055,7 @@ const photoUpload = multer({
 })
 app.post('/api/registration/members/:memberId/photo', ...signedIn, childAccess('members', 'memberId'), photoUpload.single('photo'), asyncHandler(async (req, res) => {
   if (!req.file) throw new HttpError(400, 'Choose a photo to upload.')
+  await requireBeforePeopleDeadline(req)
   checkFiles([req.file], 'JPG or PNG photo')
   const storedPath = await saveUpload(`${req.delegationId}/photo-${req.params.memberId}-${crypto.randomUUID()}${req.file.mimetype === 'image/png' ? '.png' : '.jpg'}`, req.file)
   const attachment = await withTransaction(async (client) => {

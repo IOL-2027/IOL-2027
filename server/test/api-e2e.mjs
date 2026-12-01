@@ -521,6 +521,17 @@ const typoNow = (await typo.get(`/api/registration/delegations/${typoMe.delegati
 check('the registration uses the new address too', typoNow?.delegation?.teamLeaderEmail === 'typo.leader3@iol2027.test', JSON.stringify(typoNow?.delegation))
 check('a confirmed address cannot be changed here (409)', (await tl.post('/api/auth/verify-email/change-address', { email: 'other@iol2027.test' })).status === 409)
 
+// After the People deadline only the organisers change people's details (1 Dec 2026).
+const eventNow = (await S.admin.get('/api/admin/settings')).json.event
+await S.admin.put('/api/admin/settings/event', { ...eventNow, peopleDeadline: '2026-11-01' })
+const lateMember = (await tl.get(`/api/registration/delegations/${thaiId}`)).json.members.find((m) => m.role === 'contestant')
+const lateEdit = await tl.patch(`/api/registration/members/${lateMember.id}`, { badgeName: 'Late' })
+check('after the People deadline a representative cannot change a person (409)', lateEdit.status === 409 && /email the organisers/.test(lateEdit.json?.error ?? ''), JSON.stringify([lateEdit.status, lateEdit.json]))
+check('after the People deadline a representative cannot add a person (409)', (await tl.post(`/api/registration/delegations/${thaiId}/members`, { displayName: 'Too Late', role: 'observer' })).status === 409)
+check('after the People deadline an organiser still can (200)', (await S.admin.patch(`/api/registration/members/${lateMember.id}`, { badgeName: lateMember.badgeName || 'Late' })).status === 200)
+check('People deadline restored', (await S.admin.put('/api/admin/settings/event', eventNow)).status === 200)
+check('before the deadline the representative can change a person again', (await tl.patch(`/api/registration/members/${lateMember.id}`, { emergencyContact: 'Parent +66 80 000 0001' })).status === 200)
+
 check('logout ends the session',(await tl.post('/api/auth/logout')).status === 204 && (await tl.get('/api/auth/me')).json.user === null)
 const lock = new Client()
 for (let i = 0; i < 5; i++) await lock.post('/api/auth/login', { email: 'nobody@iol2027.test', password: 'wrong-password-' + i })
