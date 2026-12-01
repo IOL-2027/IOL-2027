@@ -446,7 +446,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
       : data.fees.tier === 'early_bird' ? `Early bird rate until ${longDate(ev.earlyBirdEnds)}${full ? `; regular rate until ${longDate(ev.registrationEnds)}, the last day to transfer` : ''}`
       : `Last day to transfer: ${longDate(ev.registrationEnds)}`)
     : id === 'teams' ? (ev.languagesLocked ? `Languages closed on ${longDate(ev.languageLock)}` : `Languages can change until ${longDate(ev.languageLock)}`)
-    : id === 'people' ? `By ${longDate(ev.peopleDeadline)}`
+    : id === 'people' ? (ev.peopleLocked ? `Closed on ${longDate(ev.peopleDeadline)}` : `By ${longDate(ev.peopleDeadline)}`)
     : id === 'travel' ? (ev.travelLocked ? `Closed on ${longDate(ev.travelDeadline)}` : `Flights until ${longDate(ev.travelDeadline)}`)
     : null)
   // Under "Early bird rate until" in the step list, the last day of the regular rate too (25 Nov 2026).
@@ -1128,7 +1128,9 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   }
   // Team Leaders are named in Team and observers, and a jury member's or volunteer's own record comes from About you.
   const fixedRecord = (id: string) => ['team_leader', 'jury', 'volunteer'].includes(data.members.find((m) => m.id === id)?.role ?? '')
-  const canAdd = newPeople.length < placesLeft.contestant + placesLeft.observer
+  // After the People deadline only the organisers change people (1 Dec 2026), from the back office.
+  const peopleClosed = Boolean(ev.peopleLocked && !staff)
+  const canAdd = !peopleClosed && newPeople.length < placesLeft.contestant + placesLeft.observer
 
   const recordsCard = section.records && !locked && (
     <div className={`reg-card reg-records${recordOpen ? ' is-open' : ''}`}>
@@ -1137,7 +1139,8 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
           <h3>{activeId === 'travel' ? 'Flights' : (() => { const n = sectionRecords.filter((r) => !isNew(r.id)).length; return `${n} ${n === 1 ? section.records.noun : section.records.plural}` })()}</h3>
           {activeId === 'people' && canAdd && <button type="button" className="reg-btn-link" onClick={addPerson}><UserPlus size={16} aria-hidden="true" />{country ? 'Add person' : 'Add your observer'}</button>}
         </div>
-        {activeId === 'people' && !canAdd && kind !== 'volunteer' && <p className="reg-hint">{placesLeft.observer < 0 || placesLeft.contestant < 0
+        {activeId === 'people' && peopleClosed && <p className="reg-hint">Details closed on {longDate(ev.peopleDeadline)}. To change someone’s details now, email the organisers at <a href="mailto:iol2027.th@gmail.com">iol2027.th@gmail.com</a>.</p>}
+        {activeId === 'people' && !canAdd && !peopleClosed && kind !== 'volunteer' && <p className="reg-hint">{placesLeft.observer < 0 || placesLeft.contestant < 0
           // More people than chosen: an observer taken off in the first step after being added (recheck of 30 Nov 2026).
           ? <>More people here than chosen in {setupTitle}. Remove the extra one, or change {setupTitle}{proofIn ? ' (email the organisers, now that the proof of payment is in)' : ''}.</>
           : <>Everyone is in: {country ? `four contestants for each team, the Team Leaders and ${d.numberOfObservers === 1 ? 'the observer' : d.numberOfObservers ? `the ${d.numberOfObservers} observers` : 'no observers'} chosen in ${setupTitle}` : 'you, and your observer if you bring one'}. To add someone, change {setupTitle} (before the proof of payment), or email the organisers.</>}</p>}
