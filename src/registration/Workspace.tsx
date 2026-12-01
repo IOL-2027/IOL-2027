@@ -86,7 +86,7 @@ function stepsFor(kind: DelegationKind, owes: boolean) {
     .filter((s) => country || (s.id !== 'teams' && (s.id !== 'payment' || owes)))
     .map((s) => (country ? s
       : s.id === 'setup' ? { ...s, title: 'Name and room', intro: kind === 'jury' ? 'Your name, your hotel room, and whether you bring an observer. This sets anything you pay.' : 'Your name, and whether you need a hotel room.' }
-      : s.id === 'people' ? { ...s, title: 'Your details', intro: kind === 'jury' ? 'Your passport and personal details, your photo, and your observer’s details if you bring one. Save changes saves everything on this page.' : 'Your passport and personal details, and your photo.' }
+      : s.id === 'people' ? { ...s, title: 'Your details', intro: kind === 'jury' ? 'Your passport (or Thai ID card) and personal details, your photo, and your observer’s details if you bring one. Save changes saves everything on this page.' : 'Your passport (or Thai ID card) and personal details, and your photo.' }
       : s.id === 'start' ? { ...s, intro: 'Registration happens in a few short steps. You can stop at any point and come back later.' }
       // Volunteers mostly live in or near Bangkok and come on their own (review of 27 Nov 2026): flights are optional.
       : s.id === 'travel' ? (kind === 'volunteer'
@@ -203,12 +203,29 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     return next
   }, [delegationId, refreshMail])
 
+  // Changes typed in People, Teams or Travel and not saved because the sign-in had ended (after 2 hours without
+  // activity) are kept in this tab and put back once the person signs in again (recheck of 1 Dec 2026): they used to
+  // be lost.
+  const unsavedKey = `iol2027-unsaved-${delegationId}`
+  const restoreUnsaved = (): boolean => {
+    let kept: { step: SectionId; drafts: Record<string, Draft>; edited: string[]; newPeople: string[]; newTrips: { id: string; direction: 'arrival' | 'departure' }[]; selected?: string } | null = null
+    try { kept = JSON.parse(sessionStorage.getItem(unsavedKey) ?? 'null'); sessionStorage.removeItem(unsavedKey) } catch { kept = null }
+    if (!kept?.step || !kept.edited?.length) return false
+    setActiveId(kept.step); setDrafts(kept.drafts ?? {}); setEdited(kept.edited); setNewPeople(kept.newPeople ?? []); setNewTrips(kept.newTrips ?? [])
+    newCount.current = Math.max(0, ...[...(kept.newPeople ?? []), ...(kept.newTrips ?? []).map((t) => t.id)].map((id) => Number(id.split('-').pop()) || 0))
+    if (kept.selected) { setSelected({ [kept.step]: kept.selected }); setRecordOpen(true) }
+    setDirty((now) => ({ ...now, record: true }))
+    setInfoNote({ tone: 'warn', text: 'You were signed out before your changes were saved. They are kept here: check them, then press Save changes.' })
+    return true
+  }
+
   // Opens the first unfinished step once the data arrives, unless the person has already picked a step.
   const navigated = useRef(false)
   useEffect(() => {
     let current = true
     load().then((d) => {
       if (!current) return
+      if (!navigated.current && restoreUnsaved()) { navigated.current = true; return }
       const { all: sections, required } = stepsFor(d.delegation.kind ?? 'country', owesFor(d))
       const steps = new Set(d.delegation.completedSteps)
       const paid = d.payments[0] && ['awaiting_review', 'approved'].includes(d.payments[0].status)
@@ -220,7 +237,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
       // there is none; so does a submitted registration, and a link to the old Review step.
       if (d.delegation.registrationStatus !== 'draft' || requested === 'review') setActiveId('submit')
       else if (steps.has('start')) setActiveId(required.find((s) => (s.id === 'payment' ? !paid : !steps.has(s.id)))?.id ?? 'submit')
-    }).catch((e) => { if (!current) return; if (e instanceof ApiError && e.status === 401) onSessionEnd(); else setLoadError(messageOf(e)) })
+    }).catch((e) => { if (!current) return; if (e instanceof ApiError && e.status === 401) onSessionEnd(); else { console.error(e); setLoadError(messageOf(e)) } })
     return () => { current = false }
   }, [load, onSessionEnd])
 
@@ -448,7 +465,18 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     const key = target.closest<HTMLElement>('[data-dirty-key]')?.dataset.dirtyKey
     if (key) markDirty(key)
     // Ticking Thai national asks for the Thai ID card instead of the passport.
-    if (target instanceof HTMLInputElement && target.name === 'Thai national' && target.form) target.form.classList.toggle('reg-thai-id', target.checked)
+    if (target instanceof HTMLInputElement && target.name === 'Thai national' && target.form) {
+      target.form.classList.toggle('reg-thai-id', target.checked)
+      // A passport number and a Thai ID card number are different numbers (recheck of 1 Dec 2026): unticking used to
+      // save the ID card number as the passport number. Each is kept aside while the other shows, so ticking back
+      // brings it back.
+      const number = target.form.elements.namedItem('Passport number')
+      if (number instanceof HTMLInputElement) {
+        const [from, to] = target.checked ? ['passport', 'thai'] : ['thai', 'passport']
+        number.dataset[from] = number.value
+        number.value = number.dataset[to] ?? ''
+      }
+    }
     // Ticking "Other" or an allergy opens the food details box; unticking them all greys it out again.
     if (target instanceof HTMLInputElement && target.name === 'Food' && target.form) {
       const box = target.form.querySelector<HTMLTextAreaElement>('textarea[name="Food details"]')
@@ -573,7 +601,14 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
       // A jury member's observer has no Role field, so the role goes with the new person explicitly; without it the
       // server took a contestant, and refused it (the professor, 30 Nov 2026).
       if (isNew(id)) await api(`/api/registration/delegations/${d.id}/members`, { method: 'POST', body: { ...payload, role: payload.role ?? role } })
-      else await api(`/api/registration/members/${id}`, { method: 'PATCH', body: payload })
+      else {
+        // Only what was changed here is sent (recheck of 1 Dec 2026): a page left open in another tab sent every field
+        // and undid what had been saved since it was loaded.
+        const norm = (v: unknown) => (Array.isArray(v) ? [...v].map(String).sort() : v === '' || v === undefined ? null : v)
+        const before = member as unknown as Record<string, unknown> | undefined
+        const changed = Object.fromEntries(Object.entries(payload).filter(([key, value]) => JSON.stringify(norm(value)) !== JSON.stringify(norm(before?.[key]))))
+        if (Object.keys(changed).length) await api(`/api/registration/members/${id}`, { method: 'PATCH', body: changed })
+      }
     }
   }
   /**
@@ -601,7 +636,10 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
         if (isNew(id)) savedNew.push(id)
         done++
       } catch (e) {
-        if (e instanceof ApiError && e.status === 401) { onSessionEnd(); return null }
+        if (e instanceof ApiError && e.status === 401) {
+          try { sessionStorage.setItem(unsavedKey, JSON.stringify({ step, drafts: all, edited: stillEdited, newPeople, newTrips, selected: selected[step] })) } catch { /* private mode: nothing kept */ }
+          onSessionEnd(); return null
+        }
         problem = { id, message: e instanceof Error && !(e instanceof ApiError) ? e.message : messageOf(e), field: e instanceof SaveProblem ? e.field : undefined }
         break
       }
@@ -1115,13 +1153,16 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
             </li>
           ))}
         </ul>
-        {activeId === 'travel' && (
-          <div className="reg-record-adds">
-            {(['arrival', 'departure'] as const).map((dir) => (
-              <button key={dir} type="button" className="reg-btn-link reg-add-link" onClick={() => addTrip(dir)}><Plus size={16} aria-hidden="true" />Add another {dir}</button>
-            ))}
-          </div>
-        )}
+        {/* After the travel deadline only the organisers change flights: no form to fill in only to be refused. */}
+        {activeId === 'travel' && (data.event.travelLocked && !staff
+          ? <p className="reg-hint">Travel closed on {longDate(data.event.travelDeadline)}. To change a flight now, email the organisers at <a href="mailto:iol2027.th@gmail.com">iol2027.th@gmail.com</a>.</p>
+          : (
+            <div className="reg-record-adds">
+              {(['arrival', 'departure'] as const).map((dir) => (
+                <button key={dir} type="button" className="reg-btn-link reg-add-link" onClick={() => addTrip(dir)}><Plus size={16} aria-hidden="true" />Add another {dir}</button>
+              ))}
+            </div>
+          ))}
         {activeId === 'travel' && data.travelRecords.length > 0 && data.members.length > 0 && (['arrival', 'departure'] as const).map((dir) => {
           const left = offTrips(dir)
           return left.length ? <p key={dir} className="reg-hint reg-off-trip">Not on {dir === 'arrival' ? 'an arrival' : 'a departure'} yet: {left.join(', ')}.</p> : null
@@ -1328,7 +1369,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
                 <ol className="reg-journey">
                   <li><strong>Name and room.</strong> Your name, whether you need a hotel room{kind === 'jury' ? ', and whether you bring an observer' : ''}.</li>
                   {owesFor(data) && <li><strong>Payment.</strong> Only for {kind === 'jury' ? 'an observer or ' : ''}a single room: the invoice, the bank transfer, then the proof.</li>}
-                  <li><strong>Your details.</strong> Passport and personal details, and your photo, by {longDate(ev.peopleDeadline)}.</li>
+                  <li><strong>Your details.</strong> Passport (or Thai ID card) and personal details, and your photo, by {longDate(ev.peopleDeadline)}.</li>
                   <li><strong>Travel.</strong> Your flights once they are booked, by {longDate(ev.travelDeadline)}.</li>
                   <li><strong>Review and requests.</strong> Check the summary, and add any requests.</li>
                   <li><strong>Consent forms.</strong> Sign the form about photos, videos and personal data{kind === 'jury' ? ' (and have your observer sign theirs)' : ''}, upload it and tick your answer.</li>
