@@ -129,7 +129,7 @@ check('People stays open after a returned proof', (await tl.patch(`/api/registra
 // Several files at once, of different types, added to the proof.
 const again = new FormData()
 again.append('proof', new Blob(['%PDF-1.4 new proof'], { type: 'application/pdf' }), 'transfer-2.pdf')
-again.append('proof', new Blob(['\x89PNG test'], { type: 'image/png' }), 'transfer-2-screenshot.png')
+again.append('proof', new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], { type: 'image/png' }), 'transfer-2-screenshot.png')
 const reproof = await tl.post(`/api/registration/delegations/${thaiId}/payment-proof`, undefined, { form: again })
 check('files added after a returned proof -> awaiting_review', reproof.status === 201 && reproof.json.payment.status === 'awaiting_review' && reproof.json.attachments.length === 2, JSON.stringify(reproof.json))
 const proofFiles = (await tl.get(`/api/registration/delegations/${thaiId}`)).json.attachments.filter((a) => a.kind === 'payment_proof' && a.paymentId === reproof.json.payment.id)
@@ -310,6 +310,23 @@ const koreanName = await juror3.c.patch(`/api/registration/members/${noRole.json
 check('Chinese, Japanese and Korean names are saved', cjkNames.status === 200 && koreanName.status === 200, JSON.stringify([cjkNames.status, cjkNames.json, koreanName.status, koreanName.json]))
 const arabicName = await juror3.c.patch(`/api/registration/members/${noRole.json.member.id}`, { badgeName: 'محمد' })
 check('a name in a script the badges cannot print is refused (400)', arabicName.status === 400 && /cannot print/.test(arabicName.json?.error ?? ''), JSON.stringify([arabicName.status, arabicName.json]))
+// Recheck of 1 Dec 2026: odd input gets a clear 400 (or 404), never a server error, and is not saved.
+const guest = noRole.json.member.id
+const oddInput = [
+  ['a date of birth written 31/12/2000', { dateOfBirth: '31/12/2000' }], ['a date of birth that does not exist (30 Feb)', { dateOfBirth: '2001-02-30' }],
+  ['a date of birth in the future', { dateOfBirth: '2031-01-01' }], ['a T-shirt size not on the list', { tshirtSize: 'XXXXXXL' }],
+  ['an email without @', { email: 'not-an-email' }], ['a badge name of 500 characters', { badgeName: 'x'.repeat(500) }], ['a badge name given as a list', { badgeName: ['a'] }],
+]
+for (const [label, body] of oddInput) {
+  const r = await juror3.c.patch(`/api/registration/members/${guest}`, body)
+  check(`${label} is refused (400)`, r.status === 400, JSON.stringify([r.status, r.json]))
+}
+check('a malformed record id is not found (404), not a server error', (await juror3.c.patch('/api/registration/members/not-an-id', { badgeName: 'x' })).status === 404)
+const fakePdf = new FormData(); fakePdf.append('files', new Blob(['<html>not a pdf</html>'], { type: 'application/pdf' }), 'page.pdf')
+const fakeUpload = await juror3.c.req('POST', `/api/registration/delegations/${juror3.id}/consent-files`, undefined, { form: fakePdf })
+check('a web page renamed to .pdf is refused as a consent form (400)', fakeUpload.status === 400 && /not a readable/.test(fakeUpload.json?.error ?? ''), JSON.stringify([fakeUpload.status, fakeUpload.json]))
+const ownTrip = await juror3.c.post(`/api/registration/delegations/${juror3.id}/travel`, { direction: 'arrival', transport: 'own', localDate: '2027-07-20', localTime: '25:99', peopleIds: [guest] })
+check('a trip time of 25:99 is refused (400)', ownTrip.status === 400 && /hours and minutes/.test(ownTrip.json?.error ?? ''), JSON.stringify([ownTrip.status, ownTrip.json]))
 // A jury member who saves an invoice for an observer, then drops the observer: the open invoice follows to 0 and nothing
 // is owed any more (release check, 29 Nov 2026).
 await juror2.c.patch(`/api/registration/delegations/${juror2.id}`, { nationalRepresentativeName: 'Ben Juror', needsAccommodation: true, numberOfObservers: 1, observerTeams: [0], singleRooms: { teamLeaders: [false], observers: [false] }, completedSteps: ['start', 'setup'] })
