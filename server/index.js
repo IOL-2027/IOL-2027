@@ -67,6 +67,34 @@ const upload = multer({
 // The files that make up one proof of payment, at most.
 const MAX_PROOF_FILES = 10
 
+/**
+ * Whether a file's first bytes match its type (recheck of 1 Dec 2026): an empty file, or a web page renamed to .pdf,
+ * was stored as a proof or a consent form and then showed as a broken file to the organisers.
+ */
+function looksLike(file) {
+  const b = file.buffer
+  if (!b?.length) return false
+  if (file.mimetype === 'application/pdf') return b.subarray(0, 1024).includes('%PDF')
+  if (file.mimetype === 'image/jpeg') return b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff
+  if (file.mimetype === 'image/png') return b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+  if (file.mimetype === 'image/webp') return b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP'
+  if (['image/heic', 'image/heif'].includes(file.mimetype)) return b.subarray(4, 8).toString('latin1') === 'ftyp'
+  return false
+}
+function checkFiles(files, kinds = 'PDF, JPG, PNG, WEBP or HEIC file') {
+  for (const file of files) {
+    if (!file.buffer?.length) throw new HttpError(400, `“${file.originalname}” is empty. Choose the file again.`)
+    if (!looksLike(file)) throw new HttpError(400, `“${file.originalname}” is not a readable ${kinds}. Save or export it again, then upload it.`)
+  }
+}
+
+// Record ids in the address are UUIDs: anything else is a page that does not exist, not a server error.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+app.param(['delegationId', 'memberId', 'travelRecordId', 'teamId', 'attachmentId'], (_req, _res, next, value) => next(UUID.test(value) ? undefined : new HttpError(404, 'Not found.')))
+
+/** A real calendar date written YYYY-MM-DD (2027-02-30 is not one). */
+const isDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value
+
 function normalizeRole(role) {
   const value = requiredString(role, 'role').toLowerCase().replaceAll(' ', '_')
   if (!['contestant', 'team_leader', 'observer', 'jury', 'volunteer'].includes(value)) throw new HttpError(400, 'Invalid member role.')
@@ -617,6 +645,8 @@ function cleanInvoices(body, total) {
     const tin = optionalString(item.recipientTin)
     if (tin && tin.length > 40) throw new HttpError(400, `${where}Tax identification number must be at most 40 characters.`)
     const invoice = { recipientName: requiredString(item.recipientName, `${where}Invoice recipient name`), recipientAddress: optionalString(item.recipientAddress), recipientTin: tin }
+    if (invoice.recipientName.length > 200) throw new HttpError(400, `${where}Invoice recipient name: at most 200 characters.`)
+    if ((invoice.recipientAddress ?? '').length > 500) throw new HttpError(400, `${where}Invoice recipient address: at most 500 characters.`)
     requirePrintable(invoice.recipientName, `${where}Invoice recipient name`); requirePrintable(invoice.recipientAddress, `${where}Invoice recipient address`)
     return invoice
   }
@@ -887,6 +917,39 @@ function checkPrintedNames(body) {
   for (const [key, label] of [['badgeName', 'Badge name'], ['officialName', 'Official name'], ['passportName', 'Passport or ID card name']]) requirePrintable(body[key], label)
 }
 
+// Each person's text fields (recheck of 1 Dec 2026): text only, trimmed, of a sensible length; the choices from their
+// lists; a date of birth that can be real; an email that looks like one. Odd values were saved as they came, and a date
+// like 31/12/2000 gave a server error.
+const MEMBER_TEXT = {
+  displayName: ['Display name', 200], badgeName: ['Badge name', 60], officialName: ['Official name', 200], passportName: ['Passport or ID card name', 200],
+  passportNumber: ['Passport or ID card number', 40], passportNationality: ['Passport nationality', 100], observerCategory: ['Observer category', 100],
+  genderForRoomAllocation: ['Gender for room allocation', 100], examLanguage: ['Contest language', 100], tshirtSize: ['T-shirt size', 10], poloSize: ['Polo shirt size', 10],
+  foodAllergyNotes: ['Food details', 2000], medicalAccessibilityNotes: ['Medical or accessibility notes', 4000], emergencyContact: ['Emergency contact', 500],
+  email: ['Email', 254], mobileWhatsapp: ['Mobile or WhatsApp', 60],
+}
+const MEMBER_CHOICES = {
+  genderForRoomAllocation: ['Female', 'Male', 'Non-binary', 'Prefer to discuss with the organisers'],
+  tshirtSize: ['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL'], poloSize: ['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL'],
+}
+function cleanMemberFields(body) {
+  for (const [key, [label, max]] of Object.entries(MEMBER_TEXT)) {
+    if (!(key in body) || body[key] === null) continue
+    if (typeof body[key] === 'number') body[key] = String(body[key])
+    if (typeof body[key] !== 'string') throw new HttpError(400, `${label}: write it as text.`)
+    body[key] = body[key].trim()
+    if (body[key].length > max) throw new HttpError(400, `${label}: at most ${max} characters.`)
+    if (body[key] && MEMBER_CHOICES[key] && !MEMBER_CHOICES[key].includes(body[key])) throw new HttpError(400, `${label}: choose one from the list.`)
+  }
+  if (body.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email)) throw new HttpError(400, 'Email: enter an address like name@example.org.')
+  if ('dateOfBirth' in body && body.dateOfBirth !== null && body.dateOfBirth !== '') {
+    const day = body.dateOfBirth
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' })
+    if (typeof day !== 'string' || !isDate(day)) throw new HttpError(400, 'Date of birth: choose the date in the calendar (day, month and year).')
+    if (day > today) throw new HttpError(400, 'Date of birth: the date cannot be in the future.')
+    if (day < '1920-01-01') throw new HttpError(400, 'Date of birth: check the year.')
+  }
+}
+
 function cleanIdDocument(body, current = 'passport') {
   if ('idDocument' in body && !['passport', 'thai_id'].includes(body.idDocument)) throw new HttpError(400, 'Choose a passport or a Thai ID card.')
   if ((body.idDocument ?? current) !== 'thai_id') return
@@ -908,6 +971,7 @@ app.post('/api/registration/delegations/:delegationId/members', ...signedIn, del
   await checkPlace(req, req.params.delegationId, body.role, body.teamId)
   await checkLanguageOpen(req, Boolean(optionalString(body.examLanguage)))
   if ('diet' in body) body.diet = cleanDiet(body.diet)
+  cleanMemberFields(body)
   cleanIdDocument(body)
   checkPrintedNames(body)
   if ('photoConsent' in body && body.photoConsent !== null && typeof body.photoConsent !== 'boolean') throw new HttpError(400, 'Answer yes or no to photo and video consent.')
@@ -944,6 +1008,7 @@ app.patch('/api/registration/members/:memberId', ...signedIn, childAccess('membe
   if (role !== before.role || (role === 'contestant' && teamId && teamId !== before.team_id)) await checkPlace(req, req.delegationId, role, teamId, req.params.memberId)
   if ('examLanguage' in body) await checkLanguageOpen(req, (optionalString(body.examLanguage) ?? null) !== (before.exam_language ?? null))
   if ('diet' in body) body.diet = cleanDiet(body.diet)
+  cleanMemberFields(body)
   cleanIdDocument(body, before.id_document)
   checkPrintedNames(body)
   if ('photoConsent' in body && body.photoConsent !== null && typeof body.photoConsent !== 'boolean') throw new HttpError(400, 'Answer yes or no to photo and video consent.')
@@ -976,6 +1041,7 @@ const photoUpload = multer({
 })
 app.post('/api/registration/members/:memberId/photo', ...signedIn, childAccess('members', 'memberId'), photoUpload.single('photo'), asyncHandler(async (req, res) => {
   if (!req.file) throw new HttpError(400, 'Choose a photo to upload.')
+  checkFiles([req.file], 'JPG or PNG photo')
   const storedPath = await saveUpload(`${req.delegationId}/photo-${req.params.memberId}-${crypto.randomUUID()}${req.file.mimetype === 'image/png' ? '.png' : '.jpg'}`, req.file)
   const attachment = await withTransaction(async (client) => {
     await client.query(`DELETE FROM attachments WHERE member_id = $1 AND kind = 'photo'`, [req.params.memberId])
@@ -993,6 +1059,7 @@ app.post('/api/registration/members/:memberId/photo', ...signedIn, childAccess('
 
 app.post('/api/registration/members/:memberId/guardian-consent', ...signedIn, childAccess('members', 'memberId'), upload.single('consent'), asyncHandler(async (req, res) => {
   if (!req.file) throw new HttpError(400, 'Choose the signed consent form to upload.')
+  checkFiles([req.file])
   const extension = path.extname(req.file.originalname).toLowerCase() || '.bin'
   const storedPath = await saveUpload(`${req.delegationId}/guardian-${req.params.memberId}-${crypto.randomUUID()}${extension}`, req.file)
   const attachment = await withTransaction(async (client) => {
@@ -1137,6 +1204,7 @@ app.post('/api/registration/delegations/:delegationId/consent-files', ...signedI
   await requirePeopleOpen(req, req.params.delegationId)
   const files = req.files ?? []
   if (!files.length) throw new HttpError(400, 'Choose the signed consent forms to upload.')
+  checkFiles(files)
   const already = (await query(`SELECT count(*)::int AS n FROM attachments WHERE delegation_id = $1 AND kind = 'consent_form'`, [req.params.delegationId])).rows[0].n
   if (already + files.length > MAX_CONSENT_FILES) throw new HttpError(400, `Up to ${MAX_CONSENT_FILES} files. Put several forms in one PDF, or remove files you no longer need.`)
   const stored = []
@@ -1229,6 +1297,13 @@ async function checkTrip(req, body, existing = null) {
   const point = 'travelPoint' in body ? optionalString(body.travelPoint) : existing?.travel_point
   if (transport === 'organisers' && point && !AIRPORTS.includes(point)) throw new HttpError(400, 'Airport pickup and drop-off are from Suvarnabhumi (BKK) or Don Mueang (DMK) only. Choose one of them, or say you will make your own way.')
   const date = optionalString(body.localDate)
+  if (date && !isDate(date)) throw new HttpError(400, 'Choose the date in the calendar (day, month and year).')
+  const time = optionalString(body.localTime)
+  if (time && !/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(time)) throw new HttpError(400, 'Enter the time as hours and minutes, such as 09:30 or 21:05.')
+  for (const [key, label, max] of [['flightServiceNumber', 'Flight or service number', 40], ['terminal', 'Terminal', 40]]) {
+    if (key in body && body[key] !== null && (typeof body[key] !== 'string' || body[key].length > max)) throw new HttpError(400, `${label}: at most ${max} characters.`)
+  }
+  if ('peopleIds' in body && (!Array.isArray(body.peopleIds) || body.peopleIds.some((id) => typeof id !== 'string' || !UUID.test(id)))) throw new HttpError(400, 'Tick the people on this trip.')
   if (date && (date < TRAVEL_WINDOW.first || date > TRAVEL_WINDOW.last)) throw new HttpError(400, `Enter a date between ${longDate(TRAVEL_WINDOW.first)} and ${longDate(TRAVEL_WINDOW.last)}. The Olympiad runs from 21 to 28 July 2027.`)
   return transport
 }
@@ -1286,6 +1361,7 @@ app.delete('/api/registration/travel/:travelRecordId', ...signedIn, childAccess(
 app.post('/api/registration/delegations/:delegationId/payment-proof', ...signedIn, delegationAccess('write'), upload.array('proof', MAX_PROOF_FILES), asyncHandler(async (req, res) => {
   const files = req.files ?? []
   if (!files.length) throw new HttpError(400, 'Choose the proof of transfer to upload.')
+  checkFiles(files)
   const stored = []
   for (const file of files) {
     const extension = path.extname(file.originalname).toLowerCase() || '.bin'
@@ -1580,9 +1656,12 @@ app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Not found.')))
 app.use((error, _req, res, _next) => {
   // multer: a file over the size limit, or more files in one upload than the route takes.
   const tooMany = error.code === 'LIMIT_UNEXPECTED_FILE' || error.code === 'LIMIT_FILE_COUNT'
-  const status = error.status || (error.code === 'LIMIT_FILE_SIZE' || tooMany ? 400 : 500)
-  if (status >= 500) console.error(error)
-  const message = error.code === 'LIMIT_FILE_SIZE' ? 'The file is larger than 10 MB.'
+  // PostgreSQL: a value it cannot read as a number, date or id, or one too long for its column (recheck of 1 Dec 2026).
+  const badValue = ['22P02', '22007', '22008', '22001', '22003'].includes(error.code)
+  const status = error.status || (error.code === 'LIMIT_FILE_SIZE' || tooMany || badValue ? 400 : 500)
+  if (status >= 500 || badValue) console.error(error)
+  const message = error.code === 'LIMIT_FILE_SIZE' ? (error.field === 'photo' ? 'The photo is larger than 5 MB.' : 'The file is larger than 10 MB.')
+    : badValue ? 'One of the values is not in a form the system can read. Check what you entered and try again.'
     : tooMany ? 'Too many files in one upload. Upload them a few at a time.'
     : status >= 500 ? 'Something went wrong on our side. Please try again.' : error.message
   res.status(status).json({ error: message })
