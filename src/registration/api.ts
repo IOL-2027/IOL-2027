@@ -3,7 +3,7 @@
 
 export type Role =
   | 'team_leader' | 'participant' | 'registration_admin' | 'finance_admin' | 'checkin_staff'
-  | 'welfare_staff' | 'content_editor' | 'results_staff' | 'viewer' | 'super_admin'
+  | 'welfare_staff' | 'content_editor' | 'viewer' | 'super_admin'
 
 export type User = {
   id: string
@@ -147,5 +147,5 @@ export async function api<T>(path: string, { method = 'GET', body, form }: Optio
 export const roleLabel: Record<Role, string> = {
   team_leader: 'National representative', participant: 'Participant', registration_admin: 'Registration admin',
   finance_admin: 'Finance admin', checkin_staff: 'Check-in staff', welfare_staff: 'Welfare staff',
-  content_editor: 'Content editor', results_staff: 'Results staff', viewer: 'Viewer', super_admin: 'Super admin',
+  content_editor: 'Content editor', viewer: 'Viewer', super_admin: 'Super admin',
 }

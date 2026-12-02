@@ -1,13 +1,14 @@
 // The staff back office: a section list on the left, one section at a time on the right, opening on a home page
 // with what is waiting and quick actions. Each role sees only its sections; the API enforces the same rules (docs/ROLES.md).
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
-import { BarChart3, Banknote, Bus, CalendarClock, CreditCard, Download, Globe2, HeartPulse, History, House, IdCardLanyard, Inbox, ListTodo, Mail, QrCode, ShieldCheck, UserCog, Users } from 'lucide-react'
+import { BarChart3, Banknote, Bus, CalendarClock, CreditCard, Download, GalleryHorizontal, Globe2, HeartPulse, History, House, IdCardLanyard, Images, Inbox, ListTodo, Mail, QrCode, ShieldCheck, UserCog, Users } from 'lucide-react'
 import { portalPath } from '../launch'
 import { roleLabel, type Role, type User } from './api'
 import Workspace from './Workspace'
 import { PageHead, daysBetween } from './ui'
 import Accounts from './staff/Accounts'
 import Badges from './staff/Badges'
+import { GalleryPanel, SlidesPanel } from './staff/Content'
 import Home from './staff/Home'
 import Invites from './staff/Invites'
 import Overview from './staff/Overview'
@@ -31,15 +32,6 @@ function ParticipantPanel() {
           <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
         ))}
       </dl>}
-    </Panel>
-  )
-}
-
-function ComingPanel({ role }: { role: Role }) {
-  const tools = role === 'content_editor' ? 'News and the gallery' : 'Score entry and results publishing'
-  return (
-    <Panel id="coming" title="Your tools are on the way" intro={`${tools} will be added here before the event. Your account and role already work.`}>
-      <p className="reg-aside">Meanwhile you can download the registration files below, as every organiser can.</p>
     </Panel>
   )
 }
@@ -68,7 +60,9 @@ const sectionDefs: SectionDef[] = [
   { id: 'checkin', label: 'Check-in', group: 'Registration', icon: QrCode, roles: ['checkin_staff'] },
   { id: 'payments', label: 'Payments', group: 'Finance', icon: CreditCard, roles: ['finance_admin', 'registration_admin'] },
   { id: 'fees', label: 'Fees and invoice', group: 'Finance', icon: Banknote, roles: ['finance_admin', 'registration_admin'] },
-  { id: 'exports', label: 'Exports', group: 'Records', icon: Download, roles: ['registration_admin', 'finance_admin', 'checkin_staff', 'welfare_staff', 'viewer', 'content_editor', 'results_staff'] },
+  { id: 'slides', label: 'Homepage slides', group: 'Website', icon: GalleryHorizontal, roles: ['content_editor'] },
+  { id: 'gallery', label: 'Gallery', group: 'Website', icon: Images, roles: ['content_editor'] },
+  { id: 'exports', label: 'Exports', group: 'Records', icon: Download, roles: ['registration_admin', 'finance_admin', 'checkin_staff', 'welfare_staff', 'viewer', 'content_editor'] },
   { id: 'activity', label: 'Activity log', group: 'Records', icon: History, roles: ['registration_admin'] },
   { id: 'email', label: 'Email log', group: 'Records', icon: Inbox, roles: ['registration_admin'] },
   { id: 'event', label: 'Dates and notices', group: 'Settings', icon: CalendarClock, roles: ['registration_admin'] },
@@ -132,8 +126,6 @@ export default function StaffHome({ user, onSessionEnd, session }: { user: User;
   const page = (body: ReactNode) => <>{head}<div className="reg-shell wrap">{body}</div></>
 
   if (role === 'participant') return page(<div className="reg-staff"><ParticipantPanel /></div>)
-  // Exports were opened to every staff role on 30 Oct 2026; these two roles have no other page yet (test run of 29 Nov 2026).
-  if (role === 'content_editor' || role === 'results_staff') return page(<div className="reg-staff"><ComingPanel role={role} /><Exports /></div>)
 
   const canOpen = role === 'registration_admin' || isSuper
   const openCountry = canOpen ? (id: string) => { setOpenDelegation(id); window.scrollTo({ top: 0 }) } : undefined
@@ -157,6 +149,8 @@ export default function StaffHome({ user, onSessionEnd, session }: { user: User;
     payments: () => <Payments canReview={role === 'finance_admin' || isSuper} />,
     fees: () => <><FeeSettingsPanel canEdit={role === 'finance_admin' || isSuper} /><InvoiceSettingsPanel canEdit={role === 'finance_admin' || isSuper} /></>,
     exports: () => <Exports />,
+    slides: () => <SlidesPanel />,
+    gallery: () => <GalleryPanel />,
     activity: () => <Activity />,
     email: () => <EmailLog />,
     accounts: () => <Accounts me={user} />,
