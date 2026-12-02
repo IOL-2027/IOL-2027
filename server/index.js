@@ -29,6 +29,7 @@ import {
 import { issuePasswordCode, issueVerificationCode } from './codes.js'
 import { registerAdminRoutes } from './admin.js'
 import { registerBadgeRoutes } from './badge-admin.js'
+import { registerContentRoutes, registerPublicContentRoutes } from './content.js'
 import { registerJobRoutes } from './jobs.js'
 
 const port = Number(process.env.PORT || process.env.API_PORT || 4000)
@@ -45,6 +46,8 @@ app.use(express.json({ limit: '1mb' }))
 app.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next() })
 // Scheduled work signs in with a Google token, not a session (jobs.js).
 registerJobRoutes(app, { missingForSubmission })
+// The website's slides and gallery: public, cached, and never with a session cookie (content.js).
+registerPublicContentRoutes(app)
 app.use(sessionMiddleware(requireDb))
 app.use(requireRequestHeader)
 
@@ -1665,17 +1668,18 @@ app.post('/api/registration/check-in/scan', ...signedIn, requireRole('checkin_st
 
 registerAdminRoutes(app, { signedIn })
 registerBadgeRoutes(app, { signedIn })
+registerContentRoutes(app, { signedIn })
 
 app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Not found.')))
 
-app.use((error, _req, res, _next) => {
+app.use((error, req, res, _next) => {
   // multer: a file over the size limit, or more files in one upload than the route takes.
   const tooMany = error.code === 'LIMIT_UNEXPECTED_FILE' || error.code === 'LIMIT_FILE_COUNT'
   // PostgreSQL: a value it cannot read as a number, date or id, or one too long for its column (recheck of 1 Dec 2026).
   const badValue = ['22P02', '22007', '22008', '22001', '22003'].includes(error.code)
   const status = error.status || (error.code === 'LIMIT_FILE_SIZE' || tooMany || badValue ? 400 : 500)
   if (status >= 500 || badValue) console.error(error)
-  const message = error.code === 'LIMIT_FILE_SIZE' ? (error.field === 'photo' ? 'The photo is larger than 5 MB.' : 'The file is larger than 10 MB.')
+  const message = error.code === 'LIMIT_FILE_SIZE' ? (error.field === 'photo' && !req.path.startsWith('/api/content') ? 'The photo is larger than 5 MB.' : 'The file is larger than 10 MB.')
     : badValue ? 'One of the values is not in a form the system can read. Check what you entered and try again.'
     : tooMany ? 'Too many files in one upload. Upload them a few at a time.'
     : status >= 500 ? 'Something went wrong on our side. Please try again.' : error.message

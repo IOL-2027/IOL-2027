@@ -45,7 +45,7 @@ check('unknown route -> 404 JSON', (await anon.get('/api/nope')).status === 404)
 const roles = {
   'tl.thailand@iol2027.test': 'team_leader', 'tl.japan@iol2027.test': 'team_leader', 'participant.thailand@iol2027.test': 'participant',
   'admin@iol2027.test': 'registration_admin', 'finance@iol2027.test': 'finance_admin', 'checkin@iol2027.test': 'checkin_staff',
-  'welfare@iol2027.test': 'welfare_staff', 'content@iol2027.test': 'content_editor', 'results@iol2027.test': 'results_staff',
+  'welfare@iol2027.test': 'welfare_staff', 'content@iol2027.test': 'content_editor',
   'viewer@iol2027.test': 'viewer', 'superadmin@iol2027.test': 'super_admin',
 }
 const S = {}
@@ -89,7 +89,6 @@ const can = async (c, path) => (await c.get(path)).status
 check('Viewer: dashboard 200', await can(S.viewer, '/api/admin/dashboard') === 200)
 check('Viewer: delegations list 403', await can(S.viewer, '/api/admin/delegations') === 403)
 check('Content editor: dashboard 403', await can(S.content, '/api/admin/dashboard') === 403)
-check('Results staff: dashboard 403', await can(S.results, '/api/admin/dashboard') === 403)
 check('Check-in: dashboard 403', await can(S.checkin, '/api/admin/dashboard') === 403)
 check('Welfare: welfare list 200', await can(S.welfare, '/api/admin/welfare') === 200)
 check('Welfare: payments 403', await can(S.welfare, '/api/admin/payments') === 403)
@@ -485,9 +484,9 @@ check('existing sessions end after a reset', (await jp.get('/api/auth/me')).json
 check('the old password stops working', (await new Client().post('/api/auth/login', { email: 'tl.japan@iol2027.test', password: PW })).status === 401)
 check('the new password works', (await new Client().post('/api/auth/login', { email: 'tl.japan@iol2027.test', password: 'japan-new-password-2027' })).status === 200)
 check('a used code cannot be reused', (await new Client().post('/api/auth/password-reset/confirm', { email: 'tl.japan@iol2027.test', code: resetAsk.json.developmentCode, password: 'another-new-password-1' })).status === 400)
-const guessed = await new Client().post('/api/auth/password-reset/request', { email: 'results@iol2027.test' })
-for (let i = 0; i < 5; i++) await new Client().post('/api/auth/password-reset/confirm', { email: 'results@iol2027.test', code: String(100000 + i), password: 'guessing-password-123' })
-check('five wrong guesses retire the code', (await new Client().post('/api/auth/password-reset/confirm', { email: 'results@iol2027.test', code: guessed.json.developmentCode, password: 'guessing-password-123' })).status === 400)
+const guessed = await new Client().post('/api/auth/password-reset/request', { email: 'viewer@iol2027.test' })
+for (let i = 0; i < 5; i++) await new Client().post('/api/auth/password-reset/confirm', { email: 'viewer@iol2027.test', code: String(100000 + i), password: 'guessing-password-123' })
+check('five wrong guesses retire the code', (await new Client().post('/api/auth/password-reset/confirm', { email: 'viewer@iol2027.test', code: guessed.json.developmentCode, password: 'guessing-password-123' })).status === 400)
 
 // --- logout, lockout
 // --- "Emails we sent you" and "Since your last visit" (29 Nov 2026)
@@ -531,6 +530,62 @@ check('after the People deadline a representative cannot add a person (409)', (a
 check('after the People deadline an organiser still can (200)', (await S.admin.patch(`/api/registration/members/${lateMember.id}`, { badgeName: lateMember.badgeName || 'Late' })).status === 200)
 check('People deadline restored', (await S.admin.put('/api/admin/settings/event', eventNow)).status === 200)
 check('before the deadline the representative can change a person again', (await tl.patch(`/api/registration/members/${lateMember.id}`, { emergencyContact: 'Parent +66 80 000 0001' })).status === 200)
+
+// Website content (3 Dec 2026): content editors keep the homepage slides and the gallery; the public site reads them.
+const jpeg = (width, height) => new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x00, 0x00, 0xff, 0xc0, 0x00, 0x11, 0x08, height >> 8, height & 255, width >> 8, width & 255, 0x03, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1, 0xff, 0xd9])
+const slideForm = (fields, image) => { const f = new FormData(); for (const [k, v] of Object.entries(fields)) f.append(k, v); if (image) f.append('image', new Blob([image], { type: 'image/jpeg' }), 'slide.jpg'); return f }
+const ed = S.content
+const pubSlides = await anon.get('/api/site/slides')
+check('anyone reads the homepage slides, cached briefly, with no cookie', pubSlides.status === 200 && Array.isArray(pubSlides.json?.slides) && /public/.test(pubSlides.headers.get('cache-control') ?? '') && !pubSlides.headers.get('set-cookie'), JSON.stringify([pubSlides.status, pubSlides.headers.get('cache-control')]))
+check('the content editor lists the slides', (await ed.get('/api/content/slides')).status === 200)
+check('check-in staff cannot edit the slides (403)', (await S.checkin.get('/api/content/slides')).status === 403)
+check('a registration admin cannot edit the slides (403)', (await S.admin.get('/api/content/slides')).status === 403)
+check('signed out, no slide editing (401)', (await anon.get('/api/content/slides')).status === 401)
+check('a slide needs a heading (400)', (await ed.post('/api/content/slides', undefined, { form: slideForm({ tag: 'News' }) })).status === 400)
+check('a slide link cannot be javascript: (400)', (await ed.post('/api/content/slides', undefined, { form: slideForm({ title: 'X', linkUrl: 'javascript:alert(1)' }) })).status === 400)
+check('a slide picture that is too small is refused (400)', /too small/.test((await ed.post('/api/content/slides', undefined, { form: slideForm({ title: 'X' }, jpeg(600, 400)) })).json?.error ?? ''))
+check('a slide picture larger than 2560 pixels is refused (400)', (await ed.post('/api/content/slides', undefined, { form: slideForm({ title: 'X' }, jpeg(4000, 3000)) })).status === 400)
+check('a slide picture that is not a JPG is refused (400)', (await ed.post('/api/content/slides', undefined, { form: (() => { const f = slideForm({ title: 'X' }); f.append('image', new Blob(['<html>'], { type: 'image/jpeg' }), 'x.jpg'); return f })() })).status === 400)
+const newSlide = await ed.post('/api/content/slides', undefined, { form: slideForm({ title: 'Test slide', tag: 'News', shownDate: '2027-01-18', body: 'Body', linkUrl: '/registration', linkLabel: 'How to register' }, jpeg(2000, 1200)) })
+check('the content editor adds a slide with a picture (201)', newSlide.status === 201 && Boolean(newSlide.json?.slide?.imageUrl) && newSlide.json.slide.shownDate === '2027-01-18', JSON.stringify(newSlide.json))
+const slideId = newSlide.json?.slide?.id
+const media = await anon.req('GET', newSlide.json?.slide?.imageUrl ?? '/api/site/media/slide/x', undefined, { header: false })
+check('anyone loads the slide picture, cached for good', media.status === 200 && media.headers.get('content-type') === 'image/jpeg' && /immutable/.test(media.headers.get('cache-control') ?? ''), JSON.stringify([media.status, media.headers.get('content-type')]))
+check('the new slide shows on the website, last', (await anon.get('/api/site/slides')).json.slides.at(-1)?.id === slideId)
+const allIds = (await ed.get('/api/content/slides')).json.slides.map((x) => x.id)
+const reordered = await ed.put('/api/content/slides/order', { ids: [...allIds].reverse() })
+check('the slides can be put in a new order', reordered.status === 200 && reordered.json.slides[0].id === slideId)
+check('an order that leaves a slide out is refused (409)', (await ed.put('/api/content/slides/order', { ids: allIds.slice(1) })).status === 409)
+await ed.put('/api/content/slides/order', { ids: allIds })
+const hidden = await ed.req('PATCH', `/api/content/slides/${slideId}`, undefined, { form: slideForm({ published: 'false', removeImage: 'true' }) })
+check('a slide can be hidden and its picture taken off', hidden.status === 200 && hidden.json.slide.published === false && hidden.json.slide.imageUrl === null && hidden.json.slide.title === 'Test slide', JSON.stringify(hidden.json))
+check('a hidden slide is not on the website', !(await anon.get('/api/site/slides')).json.slides.some((x) => x.id === slideId))
+check('the content editor removes the slide (204)', (await ed.req('DELETE', `/api/content/slides/${slideId}`)).status === 204)
+check('a removed slide is gone (404)', (await ed.req('PATCH', `/api/content/slides/${slideId}`, undefined, { form: slideForm({ title: 'Y' }) })).status === 404)
+check('a malformed slide id is a 404', (await ed.req('DELETE', '/api/content/slides/not-an-id')).status === 404)
+
+const photoForm = (fields, full = jpeg(2400, 1600), small = jpeg(900, 600)) => { const f = new FormData(); for (const [k, v] of Object.entries(fields)) f.append(k, v); if (full) f.append('photo', new Blob([full], { type: 'image/jpeg' }), 'p.jpg'); if (small) f.append('thumb', new Blob([small], { type: 'image/jpeg' }), 't.jpg'); return f }
+const addPhoto = (fields, ...files) => ed.post('/api/content/gallery/photos', undefined, { form: photoForm(fields, ...files) })
+check('a gallery photo needs the day it was taken (400)', (await addPhoto({ caption: 'No date' })).status === 400)
+check('a gallery photo cannot be dated in the future (400)', (await addPhoto({ caption: 'Future', takenOn: '2099-01-01' })).status === 400)
+check('a gallery photo needs a caption (400)', (await addPhoto({ takenOn: '2026-11-30' })).status === 400)
+check('only the three tags are allowed (400)', (await addPhoto({ caption: 'T', takenOn: '2026-11-30', tags: 'activities,party' })).status === 400)
+check('a gallery photo without its small copy is refused (400)', (await addPhoto({ caption: 'T', takenOn: '2026-11-30' }, jpeg(2400, 1600), null)).status === 400)
+const galleryPhoto = await addPhoto({ caption: 'Selection camp', takenOn: '2026-11-30', tags: 'activities,students', credit: 'POSN' })
+check('the content editor uploads a photo (201)', galleryPhoto.status === 201 && galleryPhoto.json?.item?.width === 2400 && galleryPhoto.json.item.tags.join() === 'activities,students', JSON.stringify(galleryPhoto.json))
+check('a video needs a YouTube address (400)', (await ed.post('/api/content/gallery/videos', { url: 'https://vimeo.com/123', caption: 'V', takenOn: '2026-11-30' })).status === 400)
+const galleryVideo = await ed.post('/api/content/gallery/videos', { url: 'https://youtu.be/dQw4w9WgXcQ?t=3', caption: 'Opening video', takenOn: '2026-12-01', tags: ['competition'] })
+check('the content editor adds a YouTube video (201)', galleryVideo.status === 201 && galleryVideo.json?.item?.videoId === 'dQw4w9WgXcQ', JSON.stringify(galleryVideo.json))
+const publicGallery = await anon.get('/api/site/gallery')
+check('anyone reads the gallery, newest first', publicGallery.status === 200 && publicGallery.json.items[0]?.id === galleryVideo.json?.item?.id && publicGallery.json.items.some((i) => i.id === galleryPhoto.json?.item?.id))
+check('anyone loads the photo and its small copy', (await anon.req('GET', galleryPhoto.json.item.imageUrl, undefined, { header: false })).status === 200 && (await anon.req('GET', galleryPhoto.json.item.thumbUrl, undefined, { header: false })).status === 200)
+const retag = await ed.patch(`/api/content/gallery/${galleryPhoto.json.item.id}`, { tags: ['competition'], caption: 'Selection camp, day 2', published: false })
+check('a gallery item can be retagged, recaptioned and hidden', retag.status === 200 && retag.json.item.tags.join() === 'competition' && retag.json.item.published === false)
+check('a hidden item is not on the website', !(await anon.get('/api/site/gallery')).json.items.some((i) => i.id === galleryPhoto.json.item.id))
+check('check-in staff cannot change the gallery (403)', (await S.checkin.patch(`/api/content/gallery/${galleryPhoto.json.item.id}`, { published: true })).status === 403)
+for (const item of [galleryPhoto, galleryVideo]) check(`the content editor removes a ${item.json.item.kind} (204)`, (await ed.req('DELETE', `/api/content/gallery/${item.json.item.id}`)).status === 204)
+check('a removed photo can no longer be loaded (404)', (await anon.req('GET', galleryPhoto.json.item.imageUrl, undefined, { header: false })).status === 404)
+check('results staff is no longer a role (400)', (await S.superadmin.post('/api/admin/accounts', { email: 'scorer@iol2027.test', fullName: 'Scorer', role: 'results_staff' })).status === 400)
 
 check('logout ends the session',(await tl.post('/api/auth/logout')).status === 204 && (await tl.get('/api/auth/me')).json.user === null)
 const lock = new Client()

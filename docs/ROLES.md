@@ -15,8 +15,7 @@ The source requirements list Guest, Team Leader and Admin, and later Super Admin
 | **Finance admin** (`finance_admin`) | Finance team | Payment review queue, approve or reject proofs, see amounts and contacts | Passport numbers, health and food notes, emergency contacts |
 | **Check-in staff** (`checkin_staff`) | Event-week desk volunteers | Scan badges and search people by name | Passport numbers, health notes, payment data |
 | **Welfare staff** (`welfare_staff`) | Welfare, food and medical team | Read food, medical, accessibility and emergency-contact data for everyone | Payment data; cannot edit registrations |
-| **Content editor** (`content_editor`) | PR and web content | News and gallery (once built) | All participant data |
-| **Results staff** (`results_staff`) | Scoring team | Enter and publish scores (once built) | All participant personal data |
+| **Content editor** (`content_editor`) | PR and web content | The website's homepage slides and its gallery (photos, YouTube videos); the registration exports | All participant data |
 | **Viewer** (`viewer`) | Committee members who need numbers | Read-only dashboard totals | All personal data |
 | **Super admin** (`super_admin`) | Web/Dev leads | Everything, including assigning roles | Nothing hidden; use only for administration |
 
@@ -36,7 +35,7 @@ The source requirements list Guest, Team Leader and Admin, and later Super Admin
 | Invitation codes: create, send, revoke | | | ✅ | | | | | ✅ |
 | People status list (all countries) | | | ✅ with missing details | ✅ names and stage | ✅ names and stage | | | ✅ |
 | Open any country's registration and edit it | | | ✅ | | | | | ✅ |
-| Exports (CSV): every file, content editor and results staff too | | | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Exports (CSV): every file, content editor too | | | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Activity log | | | ✅ | | | | | ✅ |
 | Fees (settings) | | | read | ✅ edit | | | | ✅ |
 | Scan badges at check-in | | | ✅ | | ✅ | | | ✅ |
@@ -75,7 +74,6 @@ These exist **only on the development environment**. Team Leaders sign in at htt
 | Check-in staff | `checkin@iol2027.test` | |
 | Welfare staff | `welfare@iol2027.test` | |
 | Content editor | `content@iol2027.test` | |
-| Results staff | `results@iol2027.test` | |
 | Viewer | `viewer@iol2027.test` | |
 | Super admin | `superadmin@iol2027.test` | |
 
