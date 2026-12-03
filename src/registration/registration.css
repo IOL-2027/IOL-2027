@@ -1173,6 +1173,10 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-content-show { margin-top: 20px; }
 .reg-content-tags { margin-top: 22px; border: 0; padding: 0; }
 .reg-content-filter { margin: 16px 0 4px; }
+.reg-content-albums .reg-hint { margin-bottom: 4px; }
+.reg-content-album-group { min-width: 0; margin: 12px 0 0; padding: 0; border: 0; }
+.reg-content-album-group > legend { margin: 0 0 6px; padding: 0; font-size: 13px; font-weight: 700; color: var(--reg-muted); }
+.reg-content-album-filter { max-width: 420px; margin: 12px 0 4px; }
 .reg-content-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 22px; }
 .reg-content-items > li { display: flex; flex-direction: column; gap: 6px; }
 .reg-content-items .reg-content-actions { grid-column: auto; }

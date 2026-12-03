@@ -7,6 +7,9 @@ import { asyncHandler, insertAudit, query, requireDb } from './lib.js'
 import { readUpload, removeUpload, saveUpload } from './storage.js'
 
 export const GALLERY_TAGS = ['activities', 'competition', 'students']
+// The Gallery page's albums: the eight days of the Olympiad, then the three venues. The website names them
+// (src/galleryAlbums.ts); keep the two lists the same.
+export const GALLERY_ALBUMS = ['day-01', 'day-02', 'day-03', 'day-04', 'day-05', 'day-06', 'day-07', 'day-08', 'hotel', 'kasetsart', 'chulalongkorn']
 
 // Pictures arrive as JPEG: the editor's browser turns any photo (JPG, PNG, WEBP or HEIC) into one, at most 2560 pixels
 // on its long side, and makes the small copy for the grid. Nothing is cropped.
@@ -96,6 +99,14 @@ function cleanTags(value) {
   return tags
 }
 
+function cleanAlbums(value) {
+  const list = value === undefined || value === null || value === '' ? [] : Array.isArray(value) ? value : String(value).split(',')
+  const albums = [...new Set(list.map((album) => String(album).trim()).filter(Boolean))]
+  if (albums.some((album) => !GALLERY_ALBUMS.includes(album))) throw new HttpError(400, 'Albums: choose from the days of the Olympiad and the three venues.')
+  // Kept in the Gallery page's order, whatever order they were ticked in.
+  return GALLERY_ALBUMS.filter((album) => albums.includes(album))
+}
+
 function cleanTakenOn(value) {
   if (!isDate(value)) throw new HttpError(400, 'Date: choose the day the photo or video was taken.')
   if (value < '2024-01-01' || value > bangkokToday()) throw new HttpError(400, 'Date: the day cannot be in the future.')
@@ -115,7 +126,7 @@ const slideOut = (row) => ({
 })
 
 const itemOut = (row) => ({
-  id: row.id, kind: row.kind, takenOn: row.taken_on, caption: row.caption, tags: row.tags, credit: row.credit,
+  id: row.id, kind: row.kind, takenOn: row.taken_on, caption: row.caption, tags: row.tags, albums: row.albums, credit: row.credit,
   width: row.width, height: row.height, published: row.published, createdAt: row.created_at,
   imageUrl: row.kind === 'photo' ? `/api/site/media/photo/${row.id}` : null,
   thumbUrl: row.kind === 'photo' ? `/api/site/media/thumb/${row.id}` : `https://i.ytimg.com/vi/${row.video_id}/hqdefault.jpg`,
@@ -125,7 +136,7 @@ const itemOut = (row) => ({
 // Dates as YYYY-MM-DD, not timestamps, whatever the server's time zone.
 const DATE_COLUMNS = `to_char(shown_date, 'YYYY-MM-DD') AS shown_date`
 const SLIDES = `SELECT id, position, tag, ${DATE_COLUMNS}, title, body, link_url, link_label, image_path, published, updated_at FROM site_slides`
-const ITEMS = `SELECT id, kind, to_char(taken_on, 'YYYY-MM-DD') AS taken_on, caption, tags, credit, image_path, thumb_path, width, height, video_id, published, created_at, updated_at FROM gallery_items`
+const ITEMS = `SELECT id, kind, to_char(taken_on, 'YYYY-MM-DD') AS taken_on, caption, tags, albums, credit, image_path, thumb_path, width, height, video_id, published, created_at, updated_at FROM gallery_items`
 
 /** Routes anyone may read. Registered before sessions, so these answers never carry a cookie and the CDN can keep them. */
 export function registerPublicContentRoutes(app) {
@@ -138,7 +149,7 @@ export function registerPublicContentRoutes(app) {
   app.get('/api/site/gallery', asyncHandler(async (_req, res) => {
     const rows = (await query(`${ITEMS} WHERE published ORDER BY taken_on DESC, created_at DESC`)).rows
     res.set('Cache-Control', 'public, max-age=60')
-    res.json({ items: rows.map(itemOut), tags: GALLERY_TAGS })
+    res.json({ items: rows.map(itemOut), tags: GALLERY_TAGS, albums: GALLERY_ALBUMS })
   }))
 
   app.get('/api/site/media/:variant/:mediaId', asyncHandler(async (req, res) => {
@@ -247,7 +258,7 @@ export function registerContentRoutes(app, { signedIn }) {
 
   app.get('/api/content/gallery', ...editor, asyncHandler(async (_req, res) => {
     const rows = (await query(`${ITEMS} ORDER BY taken_on DESC, created_at DESC`)).rows
-    res.json({ items: rows.map(itemOut), tags: GALLERY_TAGS })
+    res.json({ items: rows.map(itemOut), tags: GALLERY_TAGS, albums: GALLERY_ALBUMS })
   }))
 
   app.post('/api/content/gallery/photos', ...editor, pictureUpload.fields([{ name: 'photo', maxCount: 1 }, { name: 'thumb', maxCount: 1 }]), asyncHandler(async (req, res) => {
@@ -259,16 +270,17 @@ export function registerContentRoutes(app, { signedIn }) {
     const caption = text(body, 'caption', 'Caption', 200, { required: true })
     const credit = text(body, 'credit', 'Photo by', 120)
     const tags = cleanTags(body.tags)
+    const albums = cleanAlbums(body.albums)
     const size = checkPicture(photo, { label: 'Photo' })
     checkPicture(thumb, { label: 'Small copy', min: 200, max: THUMB_EDGE })
     const id = crypto.randomUUID()
     const imagePath = await saveUpload(`site/gallery/${id}.jpg`, photo)
     const thumbPath = await saveUpload(`site/gallery/${id}-thumb.jpg`, thumb)
     const row = (await query(
-      `INSERT INTO gallery_items (id, kind, taken_on, caption, tags, credit, image_path, thumb_path, width, height, size_bytes, published, created_by)
-       VALUES ($1, 'photo', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-       RETURNING id, kind, to_char(taken_on, 'YYYY-MM-DD') AS taken_on, caption, tags, credit, image_path, thumb_path, width, height, video_id, published, created_at, updated_at`,
-      [id, takenOn, caption, tags, credit, imagePath, thumbPath, size.width, size.height, photo.size, flag(body.published, true), req.user.id],
+      `INSERT INTO gallery_items (id, kind, taken_on, caption, tags, credit, image_path, thumb_path, width, height, size_bytes, published, created_by, albums)
+       VALUES ($1, 'photo', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+       RETURNING id, kind, to_char(taken_on, 'YYYY-MM-DD') AS taken_on, caption, tags, albums, credit, image_path, thumb_path, width, height, video_id, published, created_at, updated_at`,
+      [id, takenOn, caption, tags, credit, imagePath, thumbPath, size.width, size.height, photo.size, flag(body.published, true), req.user.id, albums],
     )).rows[0]
     await audit(req, 'gallery_photo_added', 'gallery_item', id, { caption })
     res.status(201).json({ item: itemOut(row) })
@@ -282,12 +294,13 @@ export function registerContentRoutes(app, { signedIn }) {
     const caption = text(body, 'caption', 'Caption', 200, { required: true })
     const credit = text(body, 'credit', 'Video by', 120)
     const tags = cleanTags(body.tags)
+    const albums = cleanAlbums(body.albums)
     const id = crypto.randomUUID()
     const row = (await query(
-      `INSERT INTO gallery_items (id, kind, taken_on, caption, tags, credit, video_id, published, created_by)
-       VALUES ($1, 'video', $2, $3, $4, $5, $6, $7, $8)
-       RETURNING id, kind, to_char(taken_on, 'YYYY-MM-DD') AS taken_on, caption, tags, credit, image_path, thumb_path, width, height, video_id, published, created_at, updated_at`,
-      [id, takenOn, caption, tags, credit, videoId, flag(body.published, true), req.user.id],
+      `INSERT INTO gallery_items (id, kind, taken_on, caption, tags, credit, video_id, published, created_by, albums)
+       VALUES ($1, 'video', $2, $3, $4, $5, $6, $7, $8, $9)
+       RETURNING id, kind, to_char(taken_on, 'YYYY-MM-DD') AS taken_on, caption, tags, albums, credit, image_path, thumb_path, width, height, video_id, published, created_at, updated_at`,
+      [id, takenOn, caption, tags, credit, videoId, flag(body.published, true), req.user.id, albums],
     )).rows[0]
     await audit(req, 'gallery_video_added', 'gallery_item', id, { caption })
     res.status(201).json({ item: itemOut(row) })
@@ -298,14 +311,15 @@ export function registerContentRoutes(app, { signedIn }) {
     if (!current) throw new HttpError(404, 'This photo or video no longer exists.')
     const body = req.body ?? {}
     const row = (await query(
-      `UPDATE gallery_items SET taken_on = $2, caption = $3, tags = $4, credit = $5, published = $6, updated_at = now() WHERE id = $1
-       RETURNING id, kind, to_char(taken_on, 'YYYY-MM-DD') AS taken_on, caption, tags, credit, image_path, thumb_path, width, height, video_id, published, created_at, updated_at`,
+      `UPDATE gallery_items SET taken_on = $2, caption = $3, tags = $4, credit = $5, published = $6, albums = $7, updated_at = now() WHERE id = $1
+       RETURNING id, kind, to_char(taken_on, 'YYYY-MM-DD') AS taken_on, caption, tags, albums, credit, image_path, thumb_path, width, height, video_id, published, created_at, updated_at`,
       [current.id,
         'takenOn' in body ? cleanTakenOn(body.takenOn) : current.taken_on,
         'caption' in body ? text(body, 'caption', 'Caption', 200, { required: true }) : current.caption,
         'tags' in body ? cleanTags(body.tags) : current.tags,
         'credit' in body ? text(body, 'credit', 'Photo by', 120) : current.credit,
-        flag(body.published, current.published)],
+        flag(body.published, current.published),
+        'albums' in body ? cleanAlbums(body.albums) : current.albums],
     )).rows[0]
     await audit(req, 'gallery_item_changed', 'gallery_item', current.id, { caption: row.caption })
     res.json({ item: itemOut(row) })
