@@ -1,8 +1,9 @@
 // The website's own content, kept by content editors (meeting of 1 Dec 2026): the homepage slides, as many as the
-// editors want, each with or without a picture; and the gallery, photos and YouTube videos with a date and tags.
+// editors want, each with or without a picture; and the gallery, photos and YouTube videos with a date, tags and albums.
 import { useState, type FormEvent } from 'react'
 import { ArrowDown, ArrowUp, Eye, EyeOff, ImagePlus, Pencil, Play, Plus, Trash2 } from 'lucide-react'
 import { api } from '../api'
+import { albumName, dayAlbums, galleryAlbums, venueAlbums, type GalleryAlbum } from '../../galleryAlbums'
 import { Done, Note, Panel, Problem, day, errorText, useLoad } from './common'
 
 /* ------------------------------------------------------------------ */
@@ -215,7 +216,7 @@ export function SlidesPanel() {
 /* Gallery                                                             */
 /* ------------------------------------------------------------------ */
 
-type Item = { id: string; kind: 'photo' | 'video'; takenOn: string; caption: string; tags: string[]; credit: string | null; published: boolean; thumbUrl: string; imageUrl: string | null; videoId: string | null; width: number | null; height: number | null }
+type Item = { id: string; kind: 'photo' | 'video'; takenOn: string; caption: string; tags: string[]; albums: string[]; credit: string | null; published: boolean; thumbUrl: string; imageUrl: string | null; videoId: string | null; width: number | null; height: number | null }
 const tagNames: Record<string, string> = { activities: 'Activities', competition: 'Competition', students: 'Students' }
 
 function TagChecks({ id, selected }: { id: string; selected?: string[] }) {
@@ -230,23 +231,49 @@ function TagChecks({ id, selected }: { id: string; selected?: string[] }) {
   )
 }
 
+// The Gallery page's albums: the days of the Olympiad and the venues. An item can be in several.
+function AlbumChecks({ id, selected, onChange }: { id: string; selected: string[]; onChange: (albums: string[]) => void }) {
+  const group = (legend: string, albums: GalleryAlbum[]) => (
+    <fieldset className="reg-content-album-group">
+      <legend>{legend}</legend>
+      <div className="reg-checks">{albums.map((album) => (
+        <label key={album.id} className="reg-check"><input type="checkbox" name="albums" value={album.id} id={`${id}-${album.id}`} checked={selected.includes(album.id)}
+          onChange={(e) => onChange(e.target.checked ? [...selected, album.id] : selected.filter((other) => other !== album.id))} /><span>{album.name}</span></label>
+      ))}</div>
+    </fieldset>
+  )
+  return (
+    <fieldset className="reg-field reg-content-tags reg-content-albums">
+      <legend className="reg-label">Albums<span className="reg-optional"> (optional)</span></legend>
+      <p className="reg-hint">Where it appears on the Gallery page. It can be in more than one. With none, it shows under “From the organisers”, by date.</p>
+      {group('Days of the Olympiad, 21–28 July 2027', dayAlbums)}
+      {group('Venues', venueAlbums)}
+    </fieldset>
+  )
+}
+
 function AddToGallery({ onDone }: { onDone: (message: string) => void }) {
   const [kind, setKind] = useState<'photo' | 'video'>('photo')
   const [files, setFiles] = useState<File[]>([])
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
+  const [albums, setAlbums] = useState<string[]>([])
+  // Until the editor picks albums, a date in the Olympiad week ticks that day's album.
+  const [albumsChosen, setAlbumsChosen] = useState(false)
+  const pickDate = (date: string) => { if (!albumsChosen) setAlbums(dayAlbums.filter((album) => album.date === date).map((album) => album.id)) }
+  const clear = (formElement: HTMLFormElement) => { formElement.reset(); setAlbums([]); setAlbumsChosen(false) }
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const formElement = event.currentTarget
     const data = new FormData(formElement)
-    const shared = { takenOn: String(data.get('takenOn') ?? ''), caption: String(data.get('caption') ?? ''), credit: String(data.get('credit') ?? ''), tags: data.getAll('tags').map(String) }
+    const shared = { takenOn: String(data.get('takenOn') ?? ''), caption: String(data.get('caption') ?? ''), credit: String(data.get('credit') ?? ''), tags: data.getAll('tags').map(String), albums }
     setError('')
     if (kind === 'video') {
       setBusy('Adding…')
       try {
         await api('/api/content/gallery/videos', { method: 'POST', body: { ...shared, url: String(data.get('url') ?? '') } })
-        formElement.reset()
+        clear(formElement)
         onDone('Video added.')
       } catch (e) { setError(errorText(e)) } finally { setBusy('') }
       return
@@ -267,11 +294,11 @@ function AddToGallery({ onDone }: { onDone: (message: string) => void }) {
       } catch (e) {
         failed.push(e instanceof Error ? e.message : `“${file.name}” could not be uploaded.`)
         // A problem with the form itself (no date, no caption) is the same for every photo: stop at the first.
-        if (!(e instanceof Error) || /^(Date|Caption|Tags|Photo by):/.test(e.message)) break
+        if (!(e instanceof Error) || /^(Date|Caption|Tags|Albums|Photo by):/.test(e.message)) break
       }
     }
     setBusy('')
-    if (added) { setFiles([]); formElement.reset(); onDone(`${added} ${added === 1 ? 'photo' : 'photos'} added.`) }
+    if (added) { setFiles([]); clear(formElement); onDone(`${added} ${added === 1 ? 'photo' : 'photos'} added.`) }
     if (failed.length) setError(failed.join(' '))
   }
 
@@ -290,7 +317,7 @@ function AddToGallery({ onDone }: { onDone: (message: string) => void }) {
             <label htmlFor="gallery-files">Photos</label>
             <p className="reg-hint" id="gallery-files-hint">Choose one or several. {pictureRules}</p>
             <input id="gallery-files" type="file" multiple accept={pictureTypes} className="reg-control" aria-describedby="gallery-files-hint" onChange={(e) => setFiles([...(e.target.files ?? [])])} />
-            {files.length > 1 && <p className="reg-hint">{files.length} photos chosen. They get the same date, caption, tags and credit; change any of them afterwards.</p>}
+            {files.length > 1 && <p className="reg-hint">{files.length} photos chosen. They get the same date, caption, tags, albums and credit; change any of them afterwards.</p>}
           </div>
           : <div className="reg-field">
             <label htmlFor="gallery-url">YouTube address</label>
@@ -299,7 +326,7 @@ function AddToGallery({ onDone }: { onDone: (message: string) => void }) {
           </div>}
         <div className="reg-field">
           <label htmlFor="gallery-date">Date taken</label>
-          <input id="gallery-date" name="takenOn" type="date" className="reg-control" max={today()} required />
+          <input id="gallery-date" name="takenOn" type="date" className="reg-control" max={today()} required onChange={(e) => pickDate(e.target.value)} />
         </div>
         <div className="reg-field">
           <label htmlFor="gallery-caption">Caption</label>
@@ -313,6 +340,7 @@ function AddToGallery({ onDone }: { onDone: (message: string) => void }) {
         </div>
       </div>
       <TagChecks id="gallery-new" />
+      <AlbumChecks id="gallery-new-album" selected={albums} onChange={(next) => { setAlbums(next); setAlbumsChosen(true) }} />
       <Problem message={error} />
       <div className="reg-staff-form-actions">
         <button type="submit" className="reg-btn reg-btn-primary" disabled={Boolean(busy)}>{busy || (kind === 'photo' ? 'Upload photos' : 'Add video')}</button>
@@ -325,13 +353,14 @@ function AddToGallery({ onDone }: { onDone: (message: string) => void }) {
 function ItemEditor({ item, onDone, onCancel }: { item: Item; onDone: (message: string) => void; onCancel: () => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [albums, setAlbums] = useState(item.albums)
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
     setBusy(true)
     setError('')
     try {
-      await api(`/api/content/gallery/${item.id}`, { method: 'PATCH', body: { takenOn: data.get('takenOn'), caption: data.get('caption'), credit: data.get('credit'), tags: data.getAll('tags') } })
+      await api(`/api/content/gallery/${item.id}`, { method: 'PATCH', body: { takenOn: data.get('takenOn'), caption: data.get('caption'), credit: data.get('credit'), tags: data.getAll('tags'), albums } })
       onDone('Saved.')
     } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
   }
@@ -341,6 +370,7 @@ function ItemEditor({ item, onDone, onCancel }: { item: Item; onDone: (message: 
       <div className="reg-field"><label htmlFor={`item-${item.id}-date`}>Date taken</label><input id={`item-${item.id}-date`} name="takenOn" type="date" max={today()} className="reg-control" defaultValue={item.takenOn} /></div>
       <div className="reg-field"><label htmlFor={`item-${item.id}-credit`}>{item.kind === 'photo' ? 'Photo by' : 'Video by'}</label><input id={`item-${item.id}-credit`} name="credit" className="reg-control" maxLength={120} defaultValue={item.credit ?? ''} /></div>
       <TagChecks id={`item-${item.id}`} selected={item.tags} />
+      <AlbumChecks id={`item-${item.id}-album`} selected={albums} onChange={setAlbums} />
       <Problem message={error} />
       <div className="reg-staff-form-actions">
         <button type="submit" className="reg-btn reg-btn-primary reg-btn-small" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
@@ -355,9 +385,11 @@ export function GalleryPanel() {
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<string | null>(null)
   const [filter, setFilter] = useState('all')
+  const [album, setAlbum] = useState('all')
   const [done, setDone] = useState('')
   const [problem, setProblem] = useState('')
-  const items = (data?.items ?? []).filter((item) => filter === 'all' || item.tags.includes(filter))
+  const inAlbum = (item: Item, id: string) => id === 'all' || (id === 'none' ? !item.albums.length : item.albums.includes(id))
+  const items = (data?.items ?? []).filter((item) => (filter === 'all' || item.tags.includes(filter)) && inAlbum(item, album))
 
   const act = async (work: () => Promise<unknown>, message: string) => {
     setProblem('')
@@ -367,7 +399,7 @@ export function GalleryPanel() {
   const finish = (message: string) => { setEditing(null); setDone(message); reload() }
 
   return (
-    <Panel id="gallery" title="Gallery" intro="Photos and videos for the website’s Gallery page, newest first. Each has the day it was taken and its tags. Changes reach the website within a minute."
+    <Panel id="gallery" title="Gallery" intro="Photos and videos for the website’s Gallery page, newest first. Each has the day it was taken, its tags and the albums it appears in. Changes reach the website within a minute."
       actions={!adding && <button type="button" className="reg-btn reg-btn-primary" onClick={() => { setAdding(true); setDone('') }}><Plus size={17} aria-hidden="true" />Add photos or a video</button>}>
       <Problem message={error || problem} />
       <Done message={done} />
@@ -383,6 +415,17 @@ export function GalleryPanel() {
           ))}
         </div>
       )}
+      {data && data.items.length > 0 && (
+        <div className="reg-field reg-content-album-filter">
+          <label htmlFor="gallery-album-filter">Album</label>
+          <select id="gallery-album-filter" className="reg-control" value={album} onChange={(e) => setAlbum(e.target.value)}>
+            {[{ id: 'all', name: 'All albums' }, { id: 'none', name: 'Not in an album (From the organisers)' }, ...galleryAlbums].map((option) => (
+              <option key={option.id} value={option.id}>{option.name} ({data.items.filter((item) => inAlbum(item, option.id)).length})</option>
+            ))}
+          </select>
+        </div>
+      )}
+      {data && data.items.length > 0 && !items.length && <Note>Nothing matches. Choose another tag or album.</Note>}
       <ul className="reg-content-items">
         {items.map((item) => (
           <li key={item.id} className={item.published ? undefined : 'is-hidden'}>
@@ -393,6 +436,7 @@ export function GalleryPanel() {
               <p className="reg-content-meta">{day(item.takenOn)} · {item.kind === 'photo' ? `Photo${item.width ? `, ${item.width} × ${item.height}` : ''}` : 'YouTube video'}{!item.published && <span className="reg-chip is-later">Hidden</span>}</p>
               <p className="reg-content-caption">{item.caption}</p>
               <p className="reg-content-meta">{item.tags.length ? item.tags.map((t) => tagNames[t] ?? t).join(', ') : 'No tags'} · {item.credit || 'IOL 2027'}</p>
+              <p className="reg-content-meta">{item.albums.length ? `Albums: ${item.albums.map(albumName).join(', ')}` : 'No album: shown under From the organisers'}</p>
               <div className="reg-content-actions">
                 <button type="button" className="reg-btn reg-btn-secondary reg-btn-small" onClick={() => { setEditing(item.id); setDone('') }}><Pencil size={15} aria-hidden="true" />Change</button>
                 <button type="button" className="reg-btn reg-btn-secondary reg-btn-small" onClick={() => void act(() => api(`/api/content/gallery/${item.id}`, { method: 'PATCH', body: { published: !item.published } }), item.published ? 'Hidden from the website.' : 'Shown on the website.')}>
