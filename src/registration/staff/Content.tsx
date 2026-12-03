@@ -392,7 +392,8 @@ export function GalleryPanel() {
   const [saved, setSaved] = useState<Record<string, Item>>({})
   useEffect(() => setSaved({}), [data])
   const inAlbum = (item: Item, id: string) => id === 'all' || (id === 'none' ? !item.albums.length : item.albums.includes(id))
-  const items = (data?.items ?? []).map((item) => saved[item.id] ?? item).filter((item) => (filter === 'all' || item.tags.includes(filter)) && inAlbum(item, album))
+  const all = (data?.items ?? []).map((item) => saved[item.id] ?? item)
+  const items = all.filter((item) => (filter === 'all' || item.tags.includes(filter)) && inAlbum(item, album))
 
   const act = async (work: () => Promise<unknown>, message: string) => {
     setProblem('')
@@ -414,7 +415,7 @@ export function GalleryPanel() {
       {data && data.items.length > 0 && (
         <div className="reg-checks reg-content-filter" role="group" aria-label="Show">
           {[['all', 'All'], ...Object.entries(tagNames)].map(([tag, name]) => (
-            <label key={tag} className="reg-check"><input type="radio" name="gallery-filter" checked={filter === tag} onChange={() => setFilter(tag)} /><span>{name} ({tag === 'all' ? data.items.length : data.items.filter((i) => i.tags.includes(tag)).length})</span></label>
+            <label key={tag} className="reg-check"><input type="radio" name="gallery-filter" checked={filter === tag} onChange={() => setFilter(tag)} /><span>{name} ({tag === 'all' ? data.items.length : all.filter((i) => i.tags.includes(tag)).length})</span></label>
           ))}
         </div>
       )}
@@ -423,7 +424,7 @@ export function GalleryPanel() {
           <label htmlFor="gallery-album-filter">Album</label>
           <select id="gallery-album-filter" className="reg-control" value={album} onChange={(e) => setAlbum(e.target.value)}>
             {[{ id: 'all', name: 'All albums' }, { id: 'none', name: 'Not in an album (From the organisers)' }, ...galleryAlbums].map((option) => (
-              <option key={option.id} value={option.id}>{option.name} ({data.items.filter((item) => inAlbum(item, option.id)).length})</option>
+              <option key={option.id} value={option.id}>{option.name} ({all.filter((item) => inAlbum(item, option.id)).length})</option>
             ))}
           </select>
         </div>
