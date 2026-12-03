@@ -958,3 +958,20 @@ html.viewer-open{overflow:hidden}
 /* The guidebook labels and the hotel photo caption use Manrope, like the site's other small labels. */
 .guidebook-placeholder span,.guidebook-placeholder small{font:700 12px 'Manrope','Noto Sans Thai',sans-serif;letter-spacing:.08em;text-transform:uppercase}
 .hotel-feature figcaption{font-family:'Manrope','Noto Sans Thai',sans-serif;font-weight:600}
+/* Content from the back office (3 Dec 2026): homepage slide links, and the gallery's own photos and videos. */
+.news-slide-loading{min-height:390px}
+.news-link{display:inline-flex;align-items:center;gap:8px;align-self:flex-start;margin-top:6px;font:700 15px 'Manrope','Noto Sans Thai',sans-serif;color:var(--ink);text-decoration:underline;text-underline-offset:4px}
+.news-link:hover{color:var(--plum)}
+.gallery-latest{scroll-margin-top:110px;padding-top:110px}
+.gallery-filter{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px}
+.gallery-filter button{min-height:44px;padding:0 18px;border:1.5px solid rgba(22,12,27,.2);border-radius:999px;background:transparent;color:var(--ink);font:700 14px 'Manrope','Noto Sans Thai',sans-serif;cursor:pointer}
+.gallery-filter button[aria-pressed="true"]{background:var(--night);border-color:var(--night);color:var(--cream)}
+.gallery-filter button:focus-visible{outline:3px solid var(--orange);outline-offset:3px}
+.gallery-latest-day+.gallery-latest-day{margin-top:56px}
+.gallery-latest-day h3{margin:0 0 18px;font:700 15px 'Manrope','Noto Sans Thai',sans-serif;letter-spacing:.02em}
+.gallery-latest-none{margin:0;font-size:17px;color:rgba(22,12,27,.7)}
+.gallery-photo-video .gallery-photo-zoom{opacity:1;transform:none}
+.gallery-viewer-video{width:min(calc(100vw - 200px),calc((100vh - 170px) * 16 / 9),1280px);aspect-ratio:16/9;align-self:center}
+.gallery-viewer-video iframe{display:block;width:100%;height:100%;border:0;border-radius:6px;background:#000}
+@media(max-width:900px){.gallery-latest{padding-top:80px}}
+@media(max-width:600px){.gallery-viewer-video{width:calc(100vw - 24px)}.gallery-latest-day+.gallery-latest-day{margin-top:40px}}

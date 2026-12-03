@@ -3,7 +3,7 @@ import crypto from 'node:crypto'
 
 export const ROLES = [
   'team_leader', 'participant', 'registration_admin', 'finance_admin', 'checkin_staff',
-  'welfare_staff', 'content_editor', 'results_staff', 'viewer', 'super_admin',
+  'welfare_staff', 'content_editor', 'viewer', 'super_admin',
 ]
 
 /** Roles that may read and change any delegation. */

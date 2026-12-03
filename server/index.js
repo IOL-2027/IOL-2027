@@ -29,6 +29,7 @@ import {
 import { issuePasswordCode, issueVerificationCode } from './codes.js'
 import { registerAdminRoutes } from './admin.js'
 import { registerBadgeRoutes } from './badge-admin.js'
+import { registerContentRoutes, registerPublicContentRoutes } from './content.js'
 import { registerJobRoutes } from './jobs.js'
 
 const port = Number(process.env.PORT || process.env.API_PORT || 4000)
@@ -45,6 +46,8 @@ app.use(express.json({ limit: '1mb' }))
 app.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next() })
 // Scheduled work signs in with a Google token, not a session (jobs.js).
 registerJobRoutes(app, { missingForSubmission })
+// The website's slides and gallery: public, cached, and never with a session cookie (content.js).
+registerPublicContentRoutes(app)
 app.use(sessionMiddleware(requireDb))
 app.use(requireRequestHeader)
 
@@ -950,6 +953,17 @@ function cleanMemberFields(body) {
   }
 }
 
+/**
+ * After the People deadline only the organisers change people's details (the user, 1 Dec 2026): countries may pay by
+ * 30 April and choose their contestants later, until the deadline; a late country emails and the organisers make the
+ * change from the back office. Consent forms stay open, as signatures can come late.
+ */
+async function requireBeforePeopleDeadline(req) {
+  if (isAdmin(req)) return
+  const { event } = await loadSettings(requireDb())
+  if (pastDay(event.peopleDeadline)) throw new HttpError(409, `People’s details could be changed until ${longDate(event.peopleDeadline)}. To change them now, email the organisers at iol2027.th@gmail.com.`)
+}
+
 function cleanIdDocument(body, current = 'passport') {
   if ('idDocument' in body && !['passport', 'thai_id'].includes(body.idDocument)) throw new HttpError(400, 'Choose a passport or a Thai ID card.')
   if ((body.idDocument ?? current) !== 'thai_id') return
@@ -963,6 +977,7 @@ function cleanIdDocument(body, current = 'passport') {
 
 app.post('/api/registration/delegations/:delegationId/members', ...signedIn, delegationAccess('write'), asyncHandler(async (req, res) => {
   await requirePeopleOpen(req, req.params.delegationId)
+  await requireBeforePeopleDeadline(req)
   // With no role given: a contestant for a country, and an observer for a jury member, the only person they can add.
   const kind = req.body.role ? null : (await query('SELECT kind FROM delegations WHERE id = $1', [req.params.delegationId])).rows[0]?.kind
   const body = { ...req.body, role: normalizeRole(req.body.role || (kind && kind !== 'country' ? 'observer' : 'contestant')) }
@@ -991,6 +1006,7 @@ app.post('/api/registration/delegations/:delegationId/members', ...signedIn, del
 
 app.patch('/api/registration/members/:memberId', ...signedIn, childAccess('members', 'memberId'), asyncHandler(async (req, res) => {
   await requirePeopleOpen(req, req.delegationId)
+  await requireBeforePeopleDeadline(req)
   const body = { ...req.body }
   delete body.roomTypePreference // set from Team and observers (syncSingleRooms)
   const before = (await query('SELECT role, team_id, exam_language, id_document FROM members WHERE id = $1', [req.params.memberId])).rows[0]
@@ -1024,6 +1040,7 @@ app.patch('/api/registration/members/:memberId', ...signedIn, childAccess('membe
 app.delete('/api/registration/members/:memberId', ...signedIn, childAccess('members', 'memberId'), asyncHandler(async (req, res) => {
   // As adding and editing are (recheck of 1 Dec 2026): no one is removed while People is still closed.
   await requirePeopleOpen(req, req.delegationId)
+  await requireBeforePeopleDeadline(req)
   const gone = (await query('SELECT role FROM members WHERE id = $1', [req.params.memberId])).rows[0]
   if (!isAdmin(req) && gone?.role === 'team_leader') throw new HttpError(400, 'Team Leaders are named in Team and observers. Change them there instead.')
   if (!isAdmin(req) && ['jury', 'volunteer'].includes(gone?.role)) throw new HttpError(400, 'Your own record cannot be removed.')
@@ -1041,6 +1058,7 @@ const photoUpload = multer({
 })
 app.post('/api/registration/members/:memberId/photo', ...signedIn, childAccess('members', 'memberId'), photoUpload.single('photo'), asyncHandler(async (req, res) => {
   if (!req.file) throw new HttpError(400, 'Choose a photo to upload.')
+  await requireBeforePeopleDeadline(req)
   checkFiles([req.file], 'JPG or PNG photo')
   const storedPath = await saveUpload(`${req.delegationId}/photo-${req.params.memberId}-${crypto.randomUUID()}${req.file.mimetype === 'image/png' ? '.png' : '.jpg'}`, req.file)
   const attachment = await withTransaction(async (client) => {
@@ -1650,17 +1668,18 @@ app.post('/api/registration/check-in/scan', ...signedIn, requireRole('checkin_st
 
 registerAdminRoutes(app, { signedIn })
 registerBadgeRoutes(app, { signedIn })
+registerContentRoutes(app, { signedIn })
 
 app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Not found.')))
 
-app.use((error, _req, res, _next) => {
+app.use((error, req, res, _next) => {
   // multer: a file over the size limit, or more files in one upload than the route takes.
   const tooMany = error.code === 'LIMIT_UNEXPECTED_FILE' || error.code === 'LIMIT_FILE_COUNT'
   // PostgreSQL: a value it cannot read as a number, date or id, or one too long for its column (recheck of 1 Dec 2026).
   const badValue = ['22P02', '22007', '22008', '22001', '22003'].includes(error.code)
   const status = error.status || (error.code === 'LIMIT_FILE_SIZE' || tooMany || badValue ? 400 : 500)
   if (status >= 500 || badValue) console.error(error)
-  const message = error.code === 'LIMIT_FILE_SIZE' ? (error.field === 'photo' ? 'The photo is larger than 5 MB.' : 'The file is larger than 10 MB.')
+  const message = error.code === 'LIMIT_FILE_SIZE' ? (error.field === 'photo' && !req.path.startsWith('/api/content') ? 'The photo is larger than 5 MB.' : 'The file is larger than 10 MB.')
     : badValue ? 'One of the values is not in a form the system can read. Check what you entered and try again.'
     : tooMany ? 'Too many files in one upload. Upload them a few at a time.'
     : status >= 500 ? 'Something went wrong on our side. Please try again.' : error.message
