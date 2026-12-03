@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowRight, ArrowUpRight, Building2, Bus, Camera, Car, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Compass, ExternalLink, Footprints, Hotel, Landmark, Languages, Mail, MapPin, Maximize2, Menu, Pause, PenTool, PlaneLanding, PlaneTakeoff, Play, Scale, Search, Sparkles, Stamp, Trophy, User, Users, Volume2, X } from 'lucide-react'
 import { event, homeBaseRoute, schedule, venues, type ScheduleVenue } from './siteData'
+import { dayAlbums, type VenueAlbumId } from './galleryAlbums'
 import { committeeHeading, committees, royalPatron } from './committeeData'
 import thaiPhrases from './thaiPhrases.json'
 import { placeholderPagesShown, portalUrl, registrationOpen } from './launch'
@@ -767,7 +768,7 @@ const hostDaysOf = (id: string) => datesLabel((hostDetails.find((host) => host.i
 // Until the Olympiad has photographs of its own, the gallery shows the three venues. Most campus photos come from
 // Wikimedia Commons under CC BY or CC BY-SA, which require the author, licence and source wherever they are shown;
 // the rest come from the universities' own websites and credit the faculty and page they came from.
-const galleryPlaces: { id: string; venue: string; when: string; about: { href: string; label: string }; photos: GalleryPhoto[] }[] = [
+const galleryPlaces: { id: VenueAlbumId; venue: string; when: string; about: { href: string; label: string }; photos: GalleryPhoto[] }[] = [
   { id: 'hotel', venue: 'Mandarin Hotel Bangkok', when: `${dateOf('Day 01').split(' ')[0]}–${dateOf('Day 08')}`, about: { href: '/event-guide/accommodation', label: 'Accommodation' }, photos: [
     hotelPhoto('01-lobby-atrium.jpg', 'feature'), hotelPhoto('03-lobby-lounge.jpg'), hotelPhoto('10-thai-artwork.jpg'), hotelPhoto('02-reception.jpg'), hotelPhoto('04-pool-garden.jpg'),
     hotelPhoto('05-grand-ballroom.jpg', 'wide'), hotelPhoto('06-ballroom-stage.jpg'), hotelPhoto('08-conference-hall.jpg'),
@@ -796,12 +797,12 @@ const placePhotos: ViewerPhoto[] = galleryPlaces.flatMap((place) => place.photos
 const slideshowPicks = ['/assets/hotel-gallery/01-lobby-atrium.jpg', '/assets/venues/kasetsart-main-auditorium.jpg', '/assets/gallery/chula-maha-vajiravudh.jpg', '/assets/hotel-gallery/05-grand-ballroom.jpg', '/assets/gallery/ku-sign.jpg', '/assets/gallery/chula-arts-courtyard.jpg', '/assets/gallery/ku-pond.jpg', '/assets/gallery/chula-sala-phra-kieo-hall.jpg']
 const slideshowPhotos = slideshowPicks.flatMap((src) => placePhotos.filter((photo) => photo.src === src))
 
-// What the content editors add in the back office (meeting of 1 Dec 2026): photos and YouTube videos, each with the day
-// it was taken and its tags. Those from 21-28 July 2027 fill that day's album; the rest show above the albums.
-type SiteItem = { id: string; kind: 'photo' | 'video'; takenOn: string; caption: string; tags: string[]; credit: string | null; imageUrl: string | null; thumbUrl: string; videoId: string | null }
-type UploadedPhoto = GalleryPhoto & { takenOn: string; tags: string[] }
+// What the content editors add in the back office (meetings of 1 and 4 Dec 2026): photos and YouTube videos, each with
+// the day it was taken, its tags and its albums (src/galleryAlbums.ts), the days of the Olympiad and the venues. An item
+// can be in several albums; one in none shows under "From the organisers", by date.
+type SiteItem = { id: string; kind: 'photo' | 'video'; takenOn: string; caption: string; tags: string[]; albums?: string[]; credit: string | null; imageUrl: string | null; thumbUrl: string; videoId: string | null }
+type UploadedPhoto = GalleryPhoto & { takenOn: string; tags: string[]; albums: string[] }
 const galleryTagNames: Record<string, string> = { activities: 'Activities', competition: 'Competition', students: 'Students' }
-const dayDate = (item: { date: string }) => `2027-07-${item.date.split(' ')[0].padStart(2, '0')}`
 const longDay = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
 
 /** Reads one of the website's /api/site lists: null while loading, 'failed' if it cannot be read. */
@@ -935,21 +936,23 @@ function Gallery() {
   const site = useSiteList<SiteItem>('/api/site/gallery', 'items')
   const uploaded: UploadedPhoto[] = Array.isArray(site) ? site.map((item) => ({
     src: item.imageUrl ?? `https://www.youtube.com/watch?v=${item.videoId}`, thumb: item.thumbUrl, alt: item.caption, caption: item.caption,
-    credit: item.credit || 'IOL 2027', creditUrl: '', videoId: item.videoId ?? undefined, takenOn: item.takenOn, tags: item.tags,
+    credit: item.credit || 'IOL 2027', creditUrl: '', videoId: item.videoId ?? undefined, takenOn: item.takenOn, tags: item.tags, albums: item.albums ?? [],
   })) : []
   const tags = Object.keys(galleryTagNames).filter((name) => uploaded.some((photo) => photo.tags.includes(name)))
   const shown = uploaded.filter((photo) => tag === 'all' || photo.tags.includes(tag))
-  const galleryDays = schedule.map((item) => ({ ...item, id: `day-${item.day.split(' ')[1]}`, photos: shown.filter((photo) => photo.takenOn === dayDate(item)) }))
-  const weekDates = new Set(schedule.map(dayDate))
-  const otherDates = [...new Set(shown.filter((photo) => !weekDates.has(photo.takenOn)).map((photo) => photo.takenOn))]
-  const latest = otherDates.map((date) => ({ date, photos: shown.filter((photo) => photo.takenOn === date) }))
-  // Every photo and video on the page, in page order, for the full-screen viewer.
+  const inAlbum = (id: string) => shown.filter((photo) => photo.albums.includes(id))
+  const galleryDays = schedule.map((item, index) => ({ ...item, id: dayAlbums[index].id, photos: inAlbum(dayAlbums[index].id) }))
+  const places = galleryPlaces.map((place) => ({ ...place, added: inAlbum(place.id) }))
+  const unsorted = shown.filter((photo) => !photo.albums.length)
+  const latest = [...new Set(unsorted.map((photo) => photo.takenOn))].map((date) => ({ date, photos: unsorted.filter((photo) => photo.takenOn === date) }))
+  // Every photo and video on the page, in page order, for the full-screen viewer. One in several albums is there once
+  // for each, so stepping through an album stays in it.
   const viewerPhotos: ViewerPhoto[] = [
     ...latest.flatMap((group) => group.photos.map((photo) => ({ ...photo, album: longDay(group.date) }))),
     ...galleryDays.flatMap((day) => day.photos.map((photo) => ({ ...photo, album: `${day.day} · ${day.title}` }))),
-    ...placePhotos,
+    ...places.flatMap((place) => [...place.photos, ...place.added].map((photo) => ({ ...photo, album: place.venue }))),
   ]
-  const openSrc = (src: string) => setOpen(viewerPhotos.findIndex((photo) => photo.src === src))
+  const opener = (album: string) => (src: string) => setOpen(viewerPhotos.findIndex((photo) => photo.src === src && photo.album === album))
   return <>
     <section className="page-intro gallery-intro grain">
       <div className="gallery-intro-copy"><p className="eyebrow">Gallery</p><h1>The week in pictures.</h1><p className="lede">Photographs from IOL 2027 will be added after the July 2027 programme, one album for each day. Until then, look around the hotel and the two campuses where the week takes place.</p></div>
@@ -963,10 +966,10 @@ function Gallery() {
       </header>
       {latest.map((group) => <div key={group.date} className="gallery-latest-day">
         <h3>{longDay(group.date)}</h3>
-        <GalleryPhotoGrid photos={group.photos} onOpen={openSrc} />
+        <GalleryPhotoGrid photos={group.photos} onOpen={opener(longDay(group.date))} />
         <GalleryCredits photos={group.photos} />
       </div>)}
-      {!latest.length && <p className="gallery-latest-none">{shown.length ? 'They are in the day albums below.' : 'Nothing with this tag yet.'}</p>}
+      {!latest.length && <p className="gallery-latest-none">{shown.length ? 'They are in the albums below.' : 'Nothing with this tag yet.'}</p>}
     </section>}
     <section id="albums" className="gallery-days wrap" aria-labelledby="gallery-days-title">
       <header className="gallery-days-head"><div><p className="eyebrow">21–28 July 2027</p><h2 id="gallery-days-title">One album for every day.</h2></div><p>Photographs from the Olympiad will be added after the week, sorted by day to match the <a href="/programme">programme</a>, from the first arrivals to the last departures.</p></header>
@@ -981,7 +984,7 @@ function Gallery() {
             {!filled && <p className="gallery-day-later">Photos from this day will appear here after the Olympiad.</p>}
           </div>
           {filled
-            ? <><GalleryPhotoGrid photos={day.photos} onOpen={openSrc} /><GalleryCredits photos={day.photos} /></>
+            ? <><GalleryPhotoGrid photos={day.photos} onOpen={opener(`${day.day} · ${day.title}`)} /><GalleryCredits photos={day.photos} /></>
             : <div className="gallery-day-cover" aria-hidden="true"><span className="gallery-day-icon"><Icon size={20} /></span><strong>{dayOfMonth}<small>{month}</small></strong></div>}
         </li>
       })}</ol>
@@ -989,10 +992,13 @@ function Gallery() {
     <section id="venues" className="gallery-venues"><div className="wrap">
       <header className="gallery-venues-head"><div><p className="eyebrow">Before the Olympiad</p><h2>See where it happens.</h2></div><p>The week moves between a hotel in central Bangkok and two university campuses. Take a look around them before you arrive.</p></header>
       <nav className="gallery-jump" aria-label="Venues">
-        {galleryPlaces.map((place) => <a key={place.id} href={`#${place.id}`}><img src={place.photos[0].thumb} alt="" /><span><strong>{place.venue}</strong>{place.photos.length} photos</span><ArrowDown size={18} aria-hidden="true" /></a>)}
+        {places.map((place) => {
+          const count = place.photos.length + place.added.length
+          return <a key={place.id} href={`#${place.id}`}><img src={place.photos[0].thumb} alt="" /><span><strong>{place.venue}</strong>{count} {place.added.some((photo) => photo.videoId) ? 'photos and videos' : 'photos'}</span><ArrowDown size={18} aria-hidden="true" /></a>
+        })}
       </nav>
     </div></section>
-    {galleryPlaces.map((place, index) => {
+    {places.map((place, index) => {
       const venue = venues.find((item) => item.name === place.venue)
       return <section key={place.id} id={place.id} className="gallery-place wrap">
         <header className="gallery-place-head">
@@ -1000,8 +1006,9 @@ function Gallery() {
           <div><p className="eyebrow">{venue?.role} · <span className="nowrap">{place.when}</span></p><h2>{place.venue}</h2></div>
           <div><p>{venue?.detail}</p><a className="text-link" href={place.about.href}>{place.about.label} <ArrowRight size={15} /></a></div>
         </header>
-        <GalleryPhotoGrid photos={place.photos} onOpen={openSrc} />
+        <GalleryPhotoGrid photos={[...place.photos, ...place.added]} onOpen={opener(place.venue)} />
         <GalleryCredits photos={place.photos} />
+        {place.added.length > 0 && <GalleryCredits photos={place.added} />}
       </section>
     })}
     <SectionLinks links={[{ href: '/programme', label: 'Schedule & venues', detail: 'What happens on each day, and where.' }, { href: '/event-guide/accommodation', label: 'Accommodation', detail: 'Mandarin Hotel Bangkok, the home base for the week.' }, { href: '/hosts', label: 'Hosts', detail: 'POSN, Chulalongkorn University and Kasetsart University.' }]} />
