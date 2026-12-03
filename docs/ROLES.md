@@ -15,7 +15,7 @@ The source requirements list Guest, Team Leader and Admin, and later Super Admin
 | **Finance admin** (`finance_admin`) | Finance team | Payment review queue, approve or reject proofs, see amounts and contacts | Passport numbers, health and food notes, emergency contacts |
 | **Check-in staff** (`checkin_staff`) | Event-week desk volunteers | Scan badges and search people by name | Passport numbers, health notes, payment data |
 | **Welfare staff** (`welfare_staff`) | Welfare, food and medical team | Read food, medical, accessibility and emergency-contact data for everyone | Payment data; cannot edit registrations |
-| **Content editor** (`content_editor`) | PR and web content | The website's homepage slides and its gallery (photos, YouTube videos); the registration exports | All participant data |
+| **Content editor** (`content_editor`) | PR and web content | The website's homepage slides and its gallery (photos, YouTube videos, sorted into the day and venue albums); the registration exports | All participant data |
 | **Viewer** (`viewer`) | Committee members who need numbers | Read-only dashboard totals | All personal data |
 | **Super admin** (`super_admin`) | Web/Dev leads | Everything, including assigning roles | Nothing hidden; use only for administration |
 
