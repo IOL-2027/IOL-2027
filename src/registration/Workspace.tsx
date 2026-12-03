@@ -446,7 +446,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
       : data.fees.tier === 'early_bird' ? `Early bird rate until ${longDate(ev.earlyBirdEnds)}${full ? `; regular rate until ${longDate(ev.registrationEnds)}, the last day to transfer` : ''}`
       : `Last day to transfer: ${longDate(ev.registrationEnds)}`)
     : id === 'teams' ? (ev.languagesLocked ? `Languages closed on ${longDate(ev.languageLock)}` : `Languages can change until ${longDate(ev.languageLock)}`)
-    : id === 'people' ? `By ${longDate(ev.peopleDeadline)}`
+    : id === 'people' ? (ev.peopleLocked ? `Closed on ${longDate(ev.peopleDeadline)}` : `By ${longDate(ev.peopleDeadline)}`)
     : id === 'travel' ? (ev.travelLocked ? `Closed on ${longDate(ev.travelDeadline)}` : `Flights until ${longDate(ev.travelDeadline)}`)
     : null)
   // Under "Early bird rate until" in the step list, the last day of the regular rate too (25 Nov 2026).
@@ -1114,7 +1114,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
           {country && <div><dt>Contest languages</dt><dd>Can change until {longDate(ev.languageLock)}</dd></div>}
           <div><dt>People details</dt><dd>By {longDate(ev.peopleDeadline)}</dd></div>
           <div><dt>Flights</dt><dd>Add and change until {longDate(ev.travelDeadline)}</dd></div>
-          <div><dt>The Olympiad</dt><dd>21–28 July 2027, Bangkok</dd></div>
+          <div className="is-event"><dt>The Olympiad</dt><dd>21–28 July 2027, Bangkok</dd></div>
         </dl>
         <p>Questions about your registration? <a href="mailto:iol2027.th@gmail.com">iol2027.th@gmail.com</a></p>
       </div>
@@ -1128,7 +1128,9 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   }
   // Team Leaders are named in Team and observers, and a jury member's or volunteer's own record comes from About you.
   const fixedRecord = (id: string) => ['team_leader', 'jury', 'volunteer'].includes(data.members.find((m) => m.id === id)?.role ?? '')
-  const canAdd = newPeople.length < placesLeft.contestant + placesLeft.observer
+  // After the People deadline only the organisers change people (1 Dec 2026), from the back office.
+  const peopleClosed = Boolean(ev.peopleLocked && !staff)
+  const canAdd = !peopleClosed && newPeople.length < placesLeft.contestant + placesLeft.observer
 
   const recordsCard = section.records && !locked && (
     <div className={`reg-card reg-records${recordOpen ? ' is-open' : ''}`}>
@@ -1137,7 +1139,8 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
           <h3>{activeId === 'travel' ? 'Flights' : (() => { const n = sectionRecords.filter((r) => !isNew(r.id)).length; return `${n} ${n === 1 ? section.records.noun : section.records.plural}` })()}</h3>
           {activeId === 'people' && canAdd && <button type="button" className="reg-btn-link" onClick={addPerson}><UserPlus size={16} aria-hidden="true" />{country ? 'Add person' : 'Add your observer'}</button>}
         </div>
-        {activeId === 'people' && !canAdd && kind !== 'volunteer' && <p className="reg-hint">{placesLeft.observer < 0 || placesLeft.contestant < 0
+        {activeId === 'people' && peopleClosed && <p className="reg-hint">Details closed on {longDate(ev.peopleDeadline)}. To change someone’s details now, email the organisers at <a href="mailto:iol2027.th@gmail.com">iol2027.th@gmail.com</a>.</p>}
+        {activeId === 'people' && !canAdd && !peopleClosed && kind !== 'volunteer' && <p className="reg-hint">{placesLeft.observer < 0 || placesLeft.contestant < 0
           // More people than chosen: an observer taken off in the first step after being added (recheck of 30 Nov 2026).
           ? <>More people here than chosen in {setupTitle}. Remove the extra one, or change {setupTitle}{proofIn ? ' (email the organisers, now that the proof of payment is in)' : ''}.</>
           : <>Everyone is in: {country ? `four contestants for each team, the Team Leaders and ${d.numberOfObservers === 1 ? 'the observer' : d.numberOfObservers ? `the ${d.numberOfObservers} observers` : 'no observers'} chosen in ${setupTitle}` : 'you, and your observer if you bring one'}. To add someone, change {setupTitle} (before the proof of payment), or email the organisers.</>}</p>}
@@ -1279,7 +1282,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
                 <li key={s.id} className={`is-${st}`}>
                   <button type="button" className={`reg-rail-item is-${st}${s.id === activeId ? ' is-current' : ''}`} aria-current={s.id === activeId ? 'step' : undefined} onClick={() => open(s.id)}>
                     <StatusMark status={st} number={stepNumber(s)} />
-                    <span className="reg-rail-text"><span>{s.title}</span><small>{stepLabel(s, st)}</small>{!submitted && st !== 'done' && st !== 'pending' && deadlineOf(s.id) && <small className="reg-rail-deadline">{deadlineOf(s.id)}</small>}{!submitted && st !== 'done' && st !== 'pending' && regularRateLine(s.id) && <small className="reg-rail-deadline">{regularRateLine(s.id)}</small>}</span>
+                    <span className="reg-rail-text"><span>{s.title}</span><small>{stepLabel(s, st)}</small>{!submitted && st !== 'done' && st !== 'pending' && deadlineOf(s.id) && <small className={`reg-rail-deadline${/^(Closed|Languages closed)/.test(deadlineOf(s.id) ?? '') ? ' is-closed' : ''}`}>{deadlineOf(s.id)}</small>}{!submitted && st !== 'done' && st !== 'pending' && regularRateLine(s.id) && <small className="reg-rail-deadline">{regularRateLine(s.id)}</small>}</span>
                   </button>
                 </li>
               )
@@ -1310,7 +1313,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
               : section.id === 'payment' && payment?.status === 'approved' ? 'Your payment is confirmed. Your invoice and e-receipt stay here.'
               : section.id === 'payment' && payment?.status === 'awaiting_review' ? 'Your proof of payment is in. Here is where the payment stands; your invoice and the bank details stay below.'
               : section.intro}</p>
-            {deadlineOf(section.id) && <p className="reg-step-deadline"><Clock size={15} aria-hidden="true" />{deadlineOf(section.id, true)}</p>}
+            {deadlineOf(section.id) && <p className={`reg-step-deadline${/^(Closed|Languages closed)/.test(deadlineOf(section.id) ?? '') ? ' is-closed' : ''}`}><Clock size={16} aria-hidden="true" />{deadlineOf(section.id, true)}</p>}
           </header>
 
           {news.length > 0 && (
@@ -1354,10 +1357,10 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
                 <p className="reg-hint reg-card-lead">As national representative you are the organisers’ one contact for your whole delegation, even with two teams, so please pass on to your teams and observers what you read here.</p>
                 <ol className="reg-journey">
                   <li><strong>Team and observers.</strong> How many teams, each team’s Team Leader, whether each team brings an observer, and who would like a single room. This sets your fees.</li>
-                  <li><strong>Payment.</strong> Your invoice details, the bank transfer, then the bank’s proof of transfer. Early bird rate until {longDate(ev.earlyBirdEnds)}, regular rate until {longDate(ev.registrationEnds)}.</li>
-                  <li><strong>Teams.</strong> Each team’s contest language, which can change until {longDate(ev.languageLock)}.</li>
-                  <li><strong>People.</strong> Opens after payment. Fill it in stages, by {longDate(ev.peopleDeadline)}.</li>
-                  <li><strong>Travel.</strong> Each person’s flights once they are booked, by {longDate(ev.travelDeadline)}. Everyone needs an arrival and a departure, those who make their own way too.</li>
+                  <li><strong>Payment.</strong> Your invoice details, the bank transfer, then the bank’s proof of transfer. Early bird rate until <strong className="reg-date">{longDate(ev.earlyBirdEnds)}</strong>, regular rate until <strong className="reg-date">{longDate(ev.registrationEnds)}</strong>.</li>
+                  <li><strong>Teams.</strong> Each team’s contest language, which can change until <strong className="reg-date">{longDate(ev.languageLock)}</strong>.</li>
+                  <li><strong>People.</strong> Opens after payment. Fill it in stages, by <strong className="reg-date">{longDate(ev.peopleDeadline)}</strong>.</li>
+                  <li><strong>Travel.</strong> Each person’s flights once they are booked, by <strong className="reg-date">{longDate(ev.travelDeadline)}</strong>. Everyone needs an arrival and a departure, those who make their own way too.</li>
                   <li><strong>Review and requests.</strong> Check the summary built from People and Travel, and add any room requests.</li>
                   <li><strong>Consent forms.</strong> A form for each person about photos, videos and personal data, which we email you filled in with their name. <strong>Anyone under 18 on 21 July 2027 needs a parent or guardian to sign</strong>, so allow time to collect the signatures. You upload the signed forms and tick each person’s answer.</li>
                   <li><strong>Submit.</strong> Shows where every step stands. Once the seven above are done, you read the dress code and travel insurance notices and submit here.</li>
@@ -1369,8 +1372,8 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
                 <ol className="reg-journey">
                   <li><strong>Name and room.</strong> Your name, whether you need a hotel room{kind === 'jury' ? ', and whether you bring an observer' : ''}.</li>
                   {owesFor(data) && <li><strong>Payment.</strong> Only for {kind === 'jury' ? 'an observer or ' : ''}a single room: the invoice, the bank transfer, then the proof.</li>}
-                  <li><strong>Your details.</strong> Passport (or Thai ID card) and personal details, and your photo, by {longDate(ev.peopleDeadline)}.</li>
-                  <li><strong>Travel.</strong> Your flights once they are booked, by {longDate(ev.travelDeadline)}.</li>
+                  <li><strong>Your details.</strong> Passport (or Thai ID card) and personal details, and your photo, by <strong className="reg-date">{longDate(ev.peopleDeadline)}</strong>.</li>
+                  <li><strong>Travel.</strong> Your flights once they are booked, by <strong className="reg-date">{longDate(ev.travelDeadline)}</strong>.</li>
                   <li><strong>Review and requests.</strong> Check the summary, and add any requests.</li>
                   <li><strong>Consent forms.</strong> Sign the form about photos, videos and personal data{kind === 'jury' ? ' (and have your observer sign theirs)' : ''}, upload it and tick your answer.</li>
                   <li><strong>Submit.</strong> Read the dress code and travel insurance notices, then submit.</li>

@@ -1152,3 +1152,48 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-when-thai { display: none; }
 .reg-thai-id .reg-when-thai { display: inline; }
 .reg-thai-id .reg-when-passport, .reg-thai-id .reg-hide-thai { display: none; }
+
+/* Website content: homepage slides and gallery (3 Dec 2026) ----------------------------------- */
+.reg-content-slides, .reg-content-items { list-style: none; margin: 16px 0 0; padding: 0; }
+.reg-content-slides > li { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 8px 20px; padding: 18px 0; border-top: 1px solid var(--reg-border); }
+.reg-content-slides > li > .reg-staff-form { grid-column: 1 / -1; margin: 0; }
+.reg-content-slides > li > img { width: 160px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; background: var(--reg-tint); }
+.reg-content-slide-text h3 { margin: 4px 0 6px; font-size: 18px; }
+.reg-content-slide-text p { margin: 0 0 4px; font-size: 15px; }
+.reg-content-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-size: 13px; color: var(--reg-muted); }
+.reg-content-link { color: var(--reg-muted); overflow-wrap: anywhere; }
+.reg-content-actions { grid-column: 2; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.reg-content-slides > li.is-hidden > img, .reg-content-items > li.is-hidden .reg-content-thumb { opacity: .45; }
+.reg-content-picture { margin-top: 24px; }
+.reg-content-picture-row { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-top: 10px; }
+.reg-content-picture-row img { width: 220px; max-width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; border: 1px solid var(--reg-border); }
+.reg-content-picture-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.reg-content-picture-actions label { cursor: pointer; }
+.reg-content-picture-actions label:focus-within { outline: 3px solid var(--reg-focus); outline-offset: 2px; }
+.reg-content-show { margin-top: 20px; }
+.reg-content-tags { margin-top: 22px; border: 0; padding: 0; }
+.reg-content-filter { margin: 16px 0 4px; }
+.reg-content-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 22px; }
+.reg-content-items > li { display: flex; flex-direction: column; gap: 6px; }
+.reg-content-items .reg-content-actions { grid-column: auto; }
+.reg-content-thumb { position: relative; display: block; border-radius: 10px; overflow: hidden; background: var(--reg-tint); }
+.reg-content-thumb img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+.reg-content-play { position: absolute; inset: 0; margin: auto; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--night); color: var(--cream); }
+.reg-content-caption { margin: 0; font-size: 15px; font-weight: 600; }
+.reg-content-item-edit { display: grid; gap: 12px; }
+.reg-content-item-edit .reg-content-tags { margin-top: 4px; }
+@media (max-width: 640px) {
+  .reg-content-slides > li { grid-template-columns: 1fr; }
+  .reg-content-slides > li > img { width: 100%; }
+  .reg-content-actions { grid-column: 1; }
+}
+/* Deadlines stand out a little more (meeting of 1 Dec 2026): the dates in the step list, under each step's heading,
+   in "How registration works" and in the key dates at the foot of the home page. Still dates, not days left. */
+.reg-rail-text .reg-rail-deadline { display: inline-block; justify-self: start; width: fit-content; margin-top: 4px; padding: 2px 8px; border-radius: 8px; background: var(--reg-attn-bg); color: var(--reg-attn-text); font-size: 12px; font-weight: 700; line-height: 1.4; }
+.reg-rail-text .reg-rail-deadline.is-closed, .reg-step-deadline.is-closed { background: var(--reg-tint-strong); color: var(--reg-muted) !important; }
+.reg-step-deadline { padding: 8px 14px; border-radius: 12px; background: var(--reg-attn-bg); color: var(--reg-attn-text) !important; font-weight: 700; }
+.reg-journey .reg-date { white-space: nowrap; color: var(--reg-attn-text); }
+.reg-home-foot dl > div:not(.is-event) { padding: 10px 14px; border-radius: 12px; background: var(--reg-attn-bg); }
+.reg-home-foot dl > div:not(.is-event) dt { color: var(--reg-attn-text); font-weight: 600; }
+.reg-home-foot dl > div:not(.is-event) dd { font-size: 16px; }
+.reg-home-foot dl > div.is-event { padding: 10px 0; }

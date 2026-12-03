@@ -52,9 +52,10 @@ const hosts = [
   { eyebrow: 'HOST 03', name: 'Kasetsart University', shortName: 'Kasetsart University', description: 'Driving discovery and meaningful impact through education, research and innovation.', image: '/assets/sponsor-kasetsart.png', className: 'sponsor-kasetsart' },
 ]
 
-const newsItems = [
-  { date: '18 JAN 2027', tag: 'REGISTRATION', title: 'Early bird registration opens', body: 'Fee information is released and the early bird registration period begins.', image: '/assets/iol-social.jpg' },
-  { date: '12 MAR 2027', tag: 'REGISTRATION', title: 'Early bird registration closes', body: 'The early bird period ends. Regular registration runs from 13 March to 30 April 2027.', image: '/assets/iol-social.jpg' },
+// The homepage slides if the back office cannot be reached (NewsCarousel).
+const builtInSlides: { date: string; tag: string; title: string; body: string; image: string; link: { href: string; label: string } | null }[] = [
+  { date: '18 JAN 2027', tag: 'REGISTRATION', title: 'Early bird registration opens', body: 'Fee information is released and the early bird registration period begins.', image: '/assets/iol-social.jpg', link: null },
+  { date: '12 MAR 2027', tag: 'REGISTRATION', title: 'Early bird registration closes', body: 'The early bird period ends. Regular registration runs from 13 March to 30 April 2027.', image: '/assets/iol-social.jpg', link: null },
 ]
 
 const hotelImages = [
@@ -131,12 +132,24 @@ function HeroHostedBy() {
   return <div className="hero-hosted"><span>Hosted by</span>{hosts.map((host) => <img key={host.shortName} src={host.image} alt={host.shortName} />)}</div>
 }
 
+type SiteSlide = { id: string; tag: string | null; shownDate: string | null; title: string; body: string | null; linkUrl: string | null; linkLabel: string | null; imageUrl: string | null }
+const slideDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).toUpperCase()
+
+// The homepage slides come from the back office, where content editors add, order and hide them (meeting of 1 Dec 2026).
+// While they load the space is kept; if they cannot be loaded, the two built-in slides show instead.
 function NewsCarousel() {
   const [active, setActive] = useState(0)
-  const item = newsItems[active]
+  const site = useSiteList<SiteSlide>('/api/site/slides', 'slides')
+  if (site === null) return <section className="news-carousel" aria-hidden="true"><div className="news-slide news-slide-loading" /></section>
+  const newsItems = site === 'failed' ? builtInSlides : site.map((slide) => ({
+    date: slide.shownDate ? slideDate(slide.shownDate) : '', tag: (slide.tag ?? '').toUpperCase(), title: slide.title, body: slide.body ?? '',
+    image: slide.imageUrl ?? '/assets/iol-social.jpg', link: slide.linkUrl ? { href: slide.linkUrl, label: slide.linkLabel || 'Read more' } : null,
+  }))
+  if (!newsItems.length) return null
+  const item = newsItems[Math.min(active, newsItems.length - 1)]
   return <section className="news-carousel" aria-label="IOL 2027 news">
     {active > 0 && <button className="carousel-arrow carousel-arrow-left" type="button" onClick={() => setActive(active - 1)} aria-label="Previous news"><ChevronLeft /></button>}
-    <div className="news-slide" key={item.title}><div className="news-image"><img src={item.image} alt="IOL 2027 news placeholder" /></div><div className="news-copy"><div><span>{item.tag}</span><time>{item.date}</time></div><h2>{item.title}</h2><p>{item.body}</p><div className="news-controls">{newsItems.map((news, index) => <button key={news.title} className={index === active ? 'active' : ''} onClick={() => setActive(index)} aria-label={`Show news item ${index + 1}`} />)}</div></div></div>
+    <div className="news-slide" key={item.title}><div className="news-image"><img src={item.image} alt="IOL 2027 news placeholder" /></div><div className="news-copy"><div><span>{item.tag}</span><time>{item.date}</time></div><h2>{item.title}</h2>{item.body && <p>{item.body}</p>}{item.link && <a className="news-link" href={item.link.href} {...(/^https?:/.test(item.link.href) ? { target: '_blank', rel: 'noreferrer' } : {})}>{item.link.label} <ArrowRight size={16} aria-hidden="true" /></a>}{newsItems.length > 1 && <div className="news-controls">{newsItems.map((news, index) => <button key={index} className={index === active ? 'active' : ''} onClick={() => setActive(index)} aria-label={`Show news item ${index + 1}`} />)}</div>}</div></div>
     {active < newsItems.length - 1 && <button className="carousel-arrow carousel-arrow-right" type="button" onClick={() => setActive(active + 1)} aria-label="Next news"><ChevronRight /></button>}
   </section>
 }
@@ -742,7 +755,8 @@ function Guidebook() {
   return <><PageIntro eyebrow="Event guide / Guidebook" title="Your practical guide to the week." body="The official programme booklet will be provided later as a downloadable PDF." /><section className="guidebook-panel wrap"><div><p className="eyebrow">Coming later</p><h2>One document for the whole week.</h2><p className="prose">The final PDF will gather the confirmed schedule, venue, accommodation, transportation, safety, emergency contact and participant instructions. No placeholder download is provided until the approved file is ready.</p></div><div className="guidebook-placeholder"><span>PDF</span><strong>Guidebook<br />2027</strong><small>Not yet published</small></div></section></>
 }
 
-type GalleryPhoto = { src: string; thumb: string; alt: string; caption: string; credit: string; creditUrl: string; size?: 'feature' | 'wide' }
+type GalleryPhoto = { src: string; thumb: string; alt: string; caption: string; credit: string; creditUrl: string; size?: 'feature' | 'wide'; videoId?: string }
+type ViewerPhoto = GalleryPhoto & { album: string }
 
 const hotelPhoto = (file: string, size?: GalleryPhoto['size']): GalleryPhoto => {
   const image = hotelImages.find((item) => item.src.endsWith(file)) ?? hotelImages[0]
@@ -776,39 +790,47 @@ const galleryPlaces: { id: string; venue: string; when: string; about: { href: s
     { src: '/assets/gallery/chula-maha-chakri-sirindhorn.jpg', thumb: '/assets/gallery/thumbs/chula-maha-chakri-sirindhorn.jpg', alt: 'Maha Chakri Sirindhorn Building, the Faculty of Arts’ nine-storey teaching building, behind trees', caption: 'Maha Chakri Sirindhorn Building, Faculty of Arts', credit: 'Faculty of Arts, Chulalongkorn University', creditUrl: 'https://www.arts.chula.ac.th/06about/tour-en.html' },
   ] },
 ]
-// One album per day of the Olympiad, in the programme's order. Its photographs go in that day's list after July 2027:
-// a day with no photos shows an empty album, a day with photos shows them as a grid, like the venues further down.
-const dayAlbumPhotos: Record<string, GalleryPhoto[]> = {
-  'Day 01': [],
-  'Day 02': [],
-  'Day 03': [],
-  'Day 04': [],
-  'Day 05': [],
-  'Day 06': [],
-  'Day 07': [],
-  'Day 08': [],
-}
-const galleryDays = schedule.map((item) => ({ ...item, id: `day-${item.day.split(' ')[1]}`, photos: dayAlbumPhotos[item.day] ?? [] }))
-
-// Every photo on the page, in page order, for the full-screen viewer; album names the day or venue it belongs to.
-const galleryPhotos = [
-  ...galleryDays.flatMap((day) => day.photos.map((photo) => ({ ...photo, album: `${day.day} · ${day.title}` }))),
-  ...galleryPlaces.flatMap((place) => place.photos.map((photo) => ({ ...photo, album: place.venue }))),
-]
+// The venues' photos, for the full-screen viewer; album names the venue.
+const placePhotos: ViewerPhoto[] = galleryPlaces.flatMap((place) => place.photos.map((photo) => ({ ...photo, album: place.venue })))
 // The header's slideshow: the venues for now, taking turns between the hotel and the two campuses.
 const slideshowPicks = ['/assets/hotel-gallery/01-lobby-atrium.jpg', '/assets/venues/kasetsart-main-auditorium.jpg', '/assets/gallery/chula-maha-vajiravudh.jpg', '/assets/hotel-gallery/05-grand-ballroom.jpg', '/assets/gallery/ku-sign.jpg', '/assets/gallery/chula-arts-courtyard.jpg', '/assets/gallery/ku-pond.jpg', '/assets/gallery/chula-sala-phra-kieo-hall.jpg']
-const slideshowPhotos = slideshowPicks.flatMap((src) => galleryPhotos.filter((photo) => photo.src === src))
+const slideshowPhotos = slideshowPicks.flatMap((src) => placePhotos.filter((photo) => photo.src === src))
+
+// What the content editors add in the back office (meeting of 1 Dec 2026): photos and YouTube videos, each with the day
+// it was taken and its tags. Those from 21-28 July 2027 fill that day's album; the rest show above the albums.
+type SiteItem = { id: string; kind: 'photo' | 'video'; takenOn: string; caption: string; tags: string[]; credit: string | null; imageUrl: string | null; thumbUrl: string; videoId: string | null }
+type UploadedPhoto = GalleryPhoto & { takenOn: string; tags: string[] }
+const galleryTagNames: Record<string, string> = { activities: 'Activities', competition: 'Competition', students: 'Students' }
+const dayDate = (item: { date: string }) => `2027-07-${item.date.split(' ')[0].padStart(2, '0')}`
+const longDay = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+
+/** Reads one of the website's /api/site lists: null while loading, 'failed' if it cannot be read. */
+function useSiteList<T>(path: string, key: string): T[] | null | 'failed' {
+  const [list, setList] = useState<T[] | null | 'failed'>(null)
+  useEffect(() => {
+    let live = true
+    fetch(path).then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status))))).then((body) => { if (live) setList(body[key] ?? []) }).catch(() => { if (live) setList('failed') })
+    return () => { live = false }
+  }, [path, key])
+  return list
+}
+
+function Credit({ photo }: { photo: GalleryPhoto }) {
+  const word = photo.videoId ? 'Video' : 'Photo'
+  return photo.creditUrl ? <a href={photo.creditUrl} target="_blank" rel="noreferrer">{word}: {photo.credit}</a> : <span>{word}: {photo.credit}</span>
+}
 
 function GalleryCredits({ photos }: { photos: GalleryPhoto[] }) {
   const [first] = photos
+  if (!first.creditUrl && photos.every((photo) => photo.credit === first.credit)) return <p className="gallery-credits">{photos.every((photo) => photo.videoId) ? (photos.length > 1 ? 'Videos' : 'Video') : photos.some((photo) => photo.videoId) ? 'Photos and videos' : photos.length > 1 ? 'Photos' : 'Photo'}: {first.credit}</p>
   if (photos.every((photo) => photo.creditUrl === first.creditUrl)) return <p className="gallery-credits">Photos: <a href={first.creditUrl} target="_blank" rel="noreferrer">{first.credit}</a></p>
   const fromCommons = photos.every((photo) => photo.creditUrl.startsWith('https://commons.wikimedia.org/'))
-  return <p className="gallery-credits">{fromCommons ? 'Photos from Wikimedia Commons' : 'Photos'}: {photos.map((photo, index) => <span key={photo.src}>{index > 0 && ' · '}{photo.caption}, <a href={photo.creditUrl} target="_blank" rel="noreferrer">{photo.credit}</a></span>)}</p>
+  return <p className="gallery-credits">{fromCommons ? 'Photos from Wikimedia Commons' : 'Photos'}: {photos.map((photo, index) => <span key={photo.src}>{index > 0 && ' · '}{photo.caption}, {photo.creditUrl ? <a href={photo.creditUrl} target="_blank" rel="noreferrer">{photo.credit}</a> : photo.credit}</span>)}</p>
 }
 
-function GalleryPhotoGrid({ photos, onOpen }: { photos: GalleryPhoto[]; onOpen: (index: number) => void }) {
-  return <div className="gallery-photos">{photos.map((photo) => <button key={photo.src} type="button" className={`gallery-photo${photo.size ? ` gallery-photo-${photo.size}` : ''}`} aria-haspopup="dialog" aria-label={`View photo: ${photo.caption}`} onClick={() => onOpen(galleryPhotos.findIndex((item) => item.src === photo.src))}>
-    <img src={photo.thumb} alt="" loading="lazy" decoding="async" /><span className="gallery-photo-caption">{photo.caption}</span><span className="gallery-photo-zoom" aria-hidden="true"><Maximize2 size={16} /></span>
+function GalleryPhotoGrid({ photos, onOpen }: { photos: GalleryPhoto[]; onOpen: (src: string) => void }) {
+  return <div className="gallery-photos">{photos.map((photo) => <button key={photo.src} type="button" className={`gallery-photo${photo.size ? ` gallery-photo-${photo.size}` : ''}${photo.videoId ? ' gallery-photo-video' : ''}`} aria-haspopup="dialog" aria-label={`${photo.videoId ? 'Play video' : 'View photo'}: ${photo.caption}`} onClick={() => onOpen(photo.src)}>
+    <img src={photo.thumb} alt="" loading="lazy" decoding="async" /><span className="gallery-photo-caption">{photo.caption}</span><span className="gallery-photo-zoom" aria-hidden="true">{photo.videoId ? <Play size={16} /> : <Maximize2 size={16} />}</span>
   </button>)}</div>
 }
 
@@ -827,7 +849,7 @@ function useReducedMotion() {
 // Crossfades to the next photo every 5 seconds. It holds still while the pointer is over it or focus is inside it, after
 // its pause button is pressed, and always for people who ask for reduced motion. A photo is only loaded once it is
 // shown or about to be.
-function GallerySlideshow({ photos }: { photos: typeof galleryPhotos }) {
+function GallerySlideshow({ photos }: { photos: ViewerPhoto[] }) {
   const [active, setActive] = useState(0)
   const [loaded, setLoaded] = useState(() => new Set([0, 1 % photos.length]))
   const [hovered, setHovered] = useState(false)
@@ -857,7 +879,7 @@ function GallerySlideshow({ photos }: { photos: typeof galleryPhotos }) {
       <button className="carousel-arrow carousel-arrow-right" type="button" onClick={() => show(active + 1)} aria-label="Next photo"><ChevronRight /></button>
     </div>
     <div className="gallery-show-bar">
-      <p className="gallery-show-caption" aria-live={playing ? 'off' : 'polite'}><span>{photo.album}</span>{photo.caption} · <a href={photo.creditUrl} target="_blank" rel="noreferrer">Photo: {photo.credit}</a></p>
+      <p className="gallery-show-caption" aria-live={playing ? 'off' : 'polite'}><span>{photo.album}</span>{photo.caption} · <Credit photo={photo} /></p>
       <div className="gallery-show-controls">
         {!reduced && <button type="button" className="gallery-show-pause" onClick={() => setStopped(!stopped)} aria-label={stopped ? 'Play slideshow' : 'Pause slideshow'}>{stopped ? <Play size={15} /> : <Pause size={15} />}</button>}
         <div className="gallery-show-dots">{photos.map((item, index) => <button key={item.src} type="button" className={index === active ? 'active' : undefined} aria-current={index === active ? 'true' : undefined} onClick={() => show(index)} aria-label={`Show photo ${index + 1}: ${item.caption}`} />)}</div>
@@ -866,33 +888,40 @@ function GallerySlideshow({ photos }: { photos: typeof galleryPhotos }) {
   </section>
 }
 
-function GalleryViewer({ index, onIndex }: { index: number; onIndex: (index: number | null) => void }) {
+function GalleryViewer({ photos, index, onIndex }: { photos: ViewerPhoto[]; index: number; onIndex: (index: number | null) => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const touchStart = useRef<{ x: number; y: number } | null>(null)
-  const photo = galleryPhotos[index]
-  const step = (delta: number) => onIndex((index + delta + galleryPhotos.length) % galleryPhotos.length)
+  const photo = photos[index]
+  const step = (delta: number) => onIndex((index + delta + photos.length) % photos.length)
   useEffect(() => {
     dialog.current?.showModal()
     document.documentElement.classList.add('viewer-open')
     return () => document.documentElement.classList.remove('viewer-open')
   }, [])
   // Load the photos either side, so stepping through feels instant.
-  useEffect(() => { for (const delta of [-1, 1]) new Image().src = galleryPhotos[(index + delta + galleryPhotos.length) % galleryPhotos.length].src }, [index])
+  useEffect(() => {
+    for (const delta of [-1, 1]) {
+      const near = photos[(index + delta + photos.length) % photos.length]
+      if (!near.videoId) new Image().src = near.src
+    }
+  }, [index, photos])
   const swipe = (x: number, y: number) => {
     const start = touchStart.current
     touchStart.current = null
     if (start && Math.abs(x - start.x) > 50 && Math.abs(x - start.x) > Math.abs(y - start.y)) step(x < start.x ? 1 : -1)
   }
   // A click on the dark area around the photo (the dialog itself) closes the viewer; Escape closes it natively.
-  return <dialog ref={dialog} className="gallery-viewer" aria-label="Photo viewer" onClose={() => onIndex(null)}
+  return <dialog ref={dialog} className="gallery-viewer" aria-label={photo.videoId ? 'Video viewer' : 'Photo viewer'} onClose={() => onIndex(null)}
     onClick={(event) => { if (event.target === event.currentTarget) dialog.current?.close() }}
     onKeyDown={(event) => { if (event.key === 'ArrowLeft') step(-1); if (event.key === 'ArrowRight') step(1) }}>
     <button type="button" className="gallery-viewer-close" onClick={() => dialog.current?.close()} aria-label="Close photo viewer"><X size={22} /></button>
     <figure onTouchStart={(event) => { touchStart.current = { x: event.touches[0].clientX, y: event.touches[0].clientY } }} onTouchEnd={(event) => swipe(event.changedTouches[0].clientX, event.changedTouches[0].clientY)}>
-      <img key={photo.src} src={photo.src} alt={photo.alt} />
+      {photo.videoId
+        ? <div className="gallery-viewer-video" key={photo.src}><iframe src={`https://www.youtube-nocookie.com/embed/${photo.videoId}?autoplay=1&rel=0`} title={photo.caption} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen /></div>
+        : <img key={photo.src} src={photo.src} alt={photo.alt} />}
       <figcaption aria-live="polite">
         <div><span>{photo.album}</span><strong>{photo.caption}</strong></div>
-        <div><a href={photo.creditUrl} target="_blank" rel="noreferrer">Photo: {photo.credit}</a><span className="gallery-viewer-count">{index + 1} / {galleryPhotos.length}</span></div>
+        <div><Credit photo={photo} /><span className="gallery-viewer-count">{index + 1} / {photos.length}</span></div>
       </figcaption>
     </figure>
     <button type="button" className="gallery-viewer-step gallery-viewer-prev" onClick={() => step(-1)} aria-label="Previous photo"><ChevronLeft size={26} /></button>
@@ -902,11 +931,43 @@ function GalleryViewer({ index, onIndex }: { index: number; onIndex: (index: num
 
 function Gallery() {
   const [open, setOpen] = useState<number | null>(null)
+  const [tag, setTag] = useState('all')
+  const site = useSiteList<SiteItem>('/api/site/gallery', 'items')
+  const uploaded: UploadedPhoto[] = Array.isArray(site) ? site.map((item) => ({
+    src: item.imageUrl ?? `https://www.youtube.com/watch?v=${item.videoId}`, thumb: item.thumbUrl, alt: item.caption, caption: item.caption,
+    credit: item.credit || 'IOL 2027', creditUrl: '', videoId: item.videoId ?? undefined, takenOn: item.takenOn, tags: item.tags,
+  })) : []
+  const tags = Object.keys(galleryTagNames).filter((name) => uploaded.some((photo) => photo.tags.includes(name)))
+  const shown = uploaded.filter((photo) => tag === 'all' || photo.tags.includes(tag))
+  const galleryDays = schedule.map((item) => ({ ...item, id: `day-${item.day.split(' ')[1]}`, photos: shown.filter((photo) => photo.takenOn === dayDate(item)) }))
+  const weekDates = new Set(schedule.map(dayDate))
+  const otherDates = [...new Set(shown.filter((photo) => !weekDates.has(photo.takenOn)).map((photo) => photo.takenOn))]
+  const latest = otherDates.map((date) => ({ date, photos: shown.filter((photo) => photo.takenOn === date) }))
+  // Every photo and video on the page, in page order, for the full-screen viewer.
+  const viewerPhotos: ViewerPhoto[] = [
+    ...latest.flatMap((group) => group.photos.map((photo) => ({ ...photo, album: longDay(group.date) }))),
+    ...galleryDays.flatMap((day) => day.photos.map((photo) => ({ ...photo, album: `${day.day} · ${day.title}` }))),
+    ...placePhotos,
+  ]
+  const openSrc = (src: string) => setOpen(viewerPhotos.findIndex((photo) => photo.src === src))
   return <>
     <section className="page-intro gallery-intro grain">
       <div className="gallery-intro-copy"><p className="eyebrow">Gallery</p><h1>The week in pictures.</h1><p className="lede">Photographs from IOL 2027 will be added after the July 2027 programme, one album for each day. Until then, look around the hotel and the two campuses where the week takes place.</p></div>
       <GallerySlideshow photos={slideshowPhotos} />
     </section>
+    {uploaded.length > 0 && <section id="photos" className="gallery-latest wrap" aria-labelledby="gallery-latest-title">
+      <header className="gallery-days-head"><div><p className="eyebrow">From the organisers</p><h2 id="gallery-latest-title">Photos and videos.</h2></div>
+        {tags.length > 0 && <div className="gallery-filter" role="group" aria-label="Show">
+          {['all', ...tags].map((name) => <button key={name} type="button" aria-pressed={tag === name} onClick={() => setTag(name)}>{name === 'all' ? 'All' : galleryTagNames[name]}</button>)}
+        </div>}
+      </header>
+      {latest.map((group) => <div key={group.date} className="gallery-latest-day">
+        <h3>{longDay(group.date)}</h3>
+        <GalleryPhotoGrid photos={group.photos} onOpen={openSrc} />
+        <GalleryCredits photos={group.photos} />
+      </div>)}
+      {!latest.length && <p className="gallery-latest-none">{shown.length ? 'They are in the day albums below.' : 'Nothing with this tag yet.'}</p>}
+    </section>}
     <section id="albums" className="gallery-days wrap" aria-labelledby="gallery-days-title">
       <header className="gallery-days-head"><div><p className="eyebrow">21–28 July 2027</p><h2 id="gallery-days-title">One album for every day.</h2></div><p>Photographs from the Olympiad will be added after the week, sorted by day to match the <a href="/programme">programme</a>, from the first arrivals to the last departures.</p></header>
       <ol className="gallery-days-list">{galleryDays.map((day) => {
@@ -915,12 +976,12 @@ function Gallery() {
         const filled = day.photos.length > 0
         return <li key={day.id} id={day.id} data-venue={day.venue} className={`gallery-day${filled ? ' gallery-day-filled' : ''}`}>
           <div className="gallery-day-text">
-            <p className="gallery-day-no">{filled ? `${day.day} · ${day.date} · ${day.photos.length} photos` : day.day}</p>
+            <p className="gallery-day-no">{filled ? `${day.day} · ${day.date} · ${day.photos.length} ${day.photos.length === 1 ? 'item' : 'items'}` : day.day}</p>
             <h3>{day.title}</h3>
             {!filled && <p className="gallery-day-later">Photos from this day will appear here after the Olympiad.</p>}
           </div>
           {filled
-            ? <><GalleryPhotoGrid photos={day.photos} onOpen={setOpen} /><GalleryCredits photos={day.photos} /></>
+            ? <><GalleryPhotoGrid photos={day.photos} onOpen={openSrc} /><GalleryCredits photos={day.photos} /></>
             : <div className="gallery-day-cover" aria-hidden="true"><span className="gallery-day-icon"><Icon size={20} /></span><strong>{dayOfMonth}<small>{month}</small></strong></div>}
         </li>
       })}</ol>
@@ -939,12 +1000,12 @@ function Gallery() {
           <div><p className="eyebrow">{venue?.role} · <span className="nowrap">{place.when}</span></p><h2>{place.venue}</h2></div>
           <div><p>{venue?.detail}</p><a className="text-link" href={place.about.href}>{place.about.label} <ArrowRight size={15} /></a></div>
         </header>
-        <GalleryPhotoGrid photos={place.photos} onOpen={setOpen} />
+        <GalleryPhotoGrid photos={place.photos} onOpen={openSrc} />
         <GalleryCredits photos={place.photos} />
       </section>
     })}
     <SectionLinks links={[{ href: '/programme', label: 'Schedule & venues', detail: 'What happens on each day, and where.' }, { href: '/event-guide/accommodation', label: 'Accommodation', detail: 'Mandarin Hotel Bangkok, the home base for the week.' }, { href: '/hosts', label: 'Hosts', detail: 'POSN, Chulalongkorn University and Kasetsart University.' }]} />
-    {open !== null && <GalleryViewer index={open} onIndex={setOpen} />}
+    {open !== null && open >= 0 && <GalleryViewer photos={viewerPhotos} index={open} onIndex={setOpen} />}
   </>
 }
 

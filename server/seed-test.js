@@ -19,7 +19,6 @@ const staff = [
   ['checkin@iol2027.test', 'Check-in Staff (TEST)', 'checkin_staff'],
   ['welfare@iol2027.test', 'Welfare Staff (TEST)', 'welfare_staff'],
   ['content@iol2027.test', 'Content Editor (TEST)', 'content_editor'],
-  ['results@iol2027.test', 'Results Staff (TEST)', 'results_staff'],
   ['viewer@iol2027.test', 'Viewer (TEST)', 'viewer'],
   ['superadmin@iol2027.test', 'Super Admin (TEST)', 'super_admin'],
 ]
