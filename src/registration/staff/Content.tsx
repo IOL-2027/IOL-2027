@@ -1,6 +1,6 @@
 // The website's own content, kept by content editors (meeting of 1 Dec 2026): the homepage slides, as many as the
 // editors want, each with or without a picture; and the gallery, photos and YouTube videos with a date, tags and albums.
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { ArrowDown, ArrowUp, Eye, EyeOff, ImagePlus, Pencil, Play, Plus, Trash2 } from 'lucide-react'
 import { api } from '../api'
 import { albumName, dayAlbums, galleryAlbums, venueAlbums, type GalleryAlbum } from '../../galleryAlbums'
@@ -350,7 +350,7 @@ function AddToGallery({ onDone }: { onDone: (message: string) => void }) {
   )
 }
 
-function ItemEditor({ item, onDone, onCancel }: { item: Item; onDone: (message: string) => void; onCancel: () => void }) {
+function ItemEditor({ item, onDone, onCancel }: { item: Item; onDone: (message: string, saved: Item) => void; onCancel: () => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [albums, setAlbums] = useState(item.albums)
@@ -360,8 +360,8 @@ function ItemEditor({ item, onDone, onCancel }: { item: Item; onDone: (message: 
     setBusy(true)
     setError('')
     try {
-      await api(`/api/content/gallery/${item.id}`, { method: 'PATCH', body: { takenOn: data.get('takenOn'), caption: data.get('caption'), credit: data.get('credit'), tags: data.getAll('tags'), albums } })
-      onDone('Saved.')
+      const { item: saved } = await api<{ item: Item }>(`/api/content/gallery/${item.id}`, { method: 'PATCH', body: { takenOn: data.get('takenOn'), caption: data.get('caption'), credit: data.get('credit'), tags: data.getAll('tags'), albums } })
+      onDone('Saved.', saved)
     } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
   }
   return (
@@ -388,15 +388,18 @@ export function GalleryPanel() {
   const [album, setAlbum] = useState('all')
   const [done, setDone] = useState('')
   const [problem, setProblem] = useState('')
+  // A saved change shows at once, before the list has been read again.
+  const [saved, setSaved] = useState<Record<string, Item>>({})
+  useEffect(() => setSaved({}), [data])
   const inAlbum = (item: Item, id: string) => id === 'all' || (id === 'none' ? !item.albums.length : item.albums.includes(id))
-  const items = (data?.items ?? []).filter((item) => (filter === 'all' || item.tags.includes(filter)) && inAlbum(item, album))
+  const items = (data?.items ?? []).map((item) => saved[item.id] ?? item).filter((item) => (filter === 'all' || item.tags.includes(filter)) && inAlbum(item, album))
 
   const act = async (work: () => Promise<unknown>, message: string) => {
     setProblem('')
     setDone('')
     try { await work(); setDone(message); reload() } catch (e) { setProblem(errorText(e)) }
   }
-  const finish = (message: string) => { setEditing(null); setDone(message); reload() }
+  const finish = (message: string, item: Item) => { setSaved((current) => ({ ...current, [item.id]: item })); setEditing(null); setDone(message); reload() }
 
   return (
     <Panel id="gallery" title="Gallery" intro="Photos and videos for the website’s Gallery page, newest first. Each has the day it was taken, its tags and the albums it appears in. Changes reach the website within a minute."
