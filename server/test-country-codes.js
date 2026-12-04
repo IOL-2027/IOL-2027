@@ -14,7 +14,7 @@ const countries = [
 
 export const testCountryCodes = countries.map(([letters, country]) => {
   const feeCategory = defaultFeeCategory(country)
-  return { code: `IOL2027-${letters}-FEES`, country: `${country} (TEST)`, feeCategory, maxTeams: feeCategory === 'non_accredited' ? 1 : 2 }
+  return { code: `IOL2027-${letters}-TEST`, country: `${country} (TEST)`, feeCategory, maxTeams: feeCategory === 'non_accredited' ? 1 : 2 }
 })
 
 /** Adds any of the codes that are missing; leaves the ones already there, and anyone registered with them, alone. */

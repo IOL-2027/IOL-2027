@@ -26,7 +26,7 @@ const staff = [
 
 const delegations = [
   {
-    code: 'IOL2027-THA-TEST', country: 'Thailand (TEST)', org: 'National Linguistics Olympiad Thailand',
+    code: 'IOL2027-THA-SEED', country: 'Thailand (TEST)', org: 'National Linguistics Olympiad Thailand',
     leader: ['tl.thailand@iol2027.test', 'Dr. Ananya Somchai'], teams: ['Thailand A', 'Thailand B'], codes: ['THA-A', 'THA-B'],
     contestLanguage: ['English', null],
     people: [
@@ -37,7 +37,7 @@ const delegations = [
     participant: ['participant.thailand@iol2027.test', 'Narin Chaiwat'],
   },
   {
-    code: 'IOL2027-JPN-TEST', country: 'Japan (TEST)', org: 'Japan Linguistics Olympiad',
+    code: 'IOL2027-JPN-SEED', country: 'Japan (TEST)', org: 'Japan Linguistics Olympiad',
     leader: ['tl.japan@iol2027.test', 'Prof. Haruki Sato'], teams: ['Japan A'], codes: ['JAP-A'], contestLanguage: ['English'],
     people: [
       { name: 'Yui Tanaka', team: 0, gender: 'Female', dob: '2008-09-30', passport: 'TK0012345', passportName: 'TANAKA YUI', shirt: 'S', diet: ['No special diet'], food: null, medical: 'No special requirements', emergency: 'Kenji Tanaka, +81 90 1234 5678' },
@@ -155,7 +155,7 @@ try {
   await db.query(`INSERT INTO teams (delegation_id, name, code, status) VALUES ($1, 'Demoland A', 'DEM-A', 'draft')`, [demoDelegation.id])
   await db.query('COMMIT')
   const count = (await db.query(`SELECT count(*)::int AS n FROM accounts WHERE email LIKE '%@iol2027.test'`)).rows[0].n
-  console.log(`test data ready: ${count} @iol2027.test accounts, 3 delegations (demo leader ${demo.email}), 2 unused invite codes, the reusable IOL2027-TST-LOOP and IOL2027-REV-0001 to -0008, 20 country codes (IOL2027-THA-FEES and so on), and the shared IOL2027-JUR-TEST and IOL2027-VOL-TEST`)
+  console.log(`test data ready: ${count} @iol2027.test accounts, 3 delegations (demo leader ${demo.email}), 2 unused invite codes, the reusable IOL2027-TST-LOOP and IOL2027-REV-0001 to -0008, 20 country codes (IOL2027-THA-TEST and so on), and the shared IOL2027-JUR-TEST and IOL2027-VOL-TEST`)
 } catch (error) {
   await db.query('ROLLBACK')
   throw error
