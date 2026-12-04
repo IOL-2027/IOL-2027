@@ -230,7 +230,7 @@ check('approving twice -> 409', (await S.finance.post(`/api/admin/payments/${pay
 // --- sign-up with an invite code
 const signup = new Client()
 check('invite verify (unused code)', (await signup.post('/api/registration/invite/verify', { code: 'iol2027-tst-0001' })).status === 200)
-const usedCode = await signup.post('/api/registration/invite/verify', { code: 'IOL2027-THA-TEST' })
+const usedCode = await signup.post('/api/registration/invite/verify', { code: 'IOL2027-THA-SEED' })
 check('used invite code -> 409, sign in instead', usedCode.status === 409 && usedCode.json.codeUsed === true && usedCode.json.accountHint === 't•••••@iol2027.test')
 check('unknown invite code -> 404', (await signup.post('/api/registration/invite/verify', { code: 'IOL2027-ZZZ-0000' })).status === 404)
 check('sign-up with an existing email -> 409 (takeover fixed)', (await signup.post('/api/registration/team-leader-account', { inviteCode: 'IOL2027-TST-0001', email: 'tl.thailand@iol2027.test', password: 'attacker-password-1' })).status === 409)
@@ -422,7 +422,7 @@ check('sending without a contact email -> 400', (await S.admin.post(`/api/admin/
 check('a new code verifies for sign-up', (await new Client().post('/api/registration/invite/verify', { code: testopia.code })).status === 200)
 check('revoking a code', (await S.admin.patch(`/api/admin/invites/${testopia.id}`, { status: 'revoked' })).json?.invite?.status === 'revoked')
 check('a revoked code no longer verifies', (await new Client().post('/api/registration/invite/verify', { code: testopia.code })).status === 404)
-const usedInvite = (await S.admin.get('/api/admin/invites')).json.invites.find((i) => i.code === 'IOL2027-THA-TEST')
+const usedInvite = (await S.admin.get('/api/admin/invites')).json.invites.find((i) => i.code === 'IOL2027-THA-SEED')
 check('a used code cannot be changed (409)', (await S.admin.patch(`/api/admin/invites/${usedInvite.id}`, { status: 'revoked' })).status === 409)
 
 // --- organiser settings: fees and guardian consent
