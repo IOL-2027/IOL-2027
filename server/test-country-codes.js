@@ -35,7 +35,7 @@ export async function addTestCountryCodes(db) {
 
 // Three representatives already signed up, for three other countries, one per fee rate (IOL team, 12 Dec 2026): testers
 // sign in with the test password and start at the first step, as if they had just used their invitation code.
-const loginCountries = [['BGR', 'Bulgaria', 'rep.bulgaria'], ['HUN', 'Hungary', 'rep.hungary'], ['ARG', 'Argentina', 'rep.argentina']]
+const loginCountries = [['BGR', 'Bulgaria', 'bulgaria'], ['HUN', 'Hungary', 'hungary'], ['ARG', 'Argentina', 'argentina']]
 
 export const testLogins = loginCountries.map(([letters, country, user]) => {
   const feeCategory = defaultFeeCategory(country)
