@@ -163,6 +163,10 @@ for (const name of ['Ploy Srisuk', 'Tawan Boonmee', 'Fah Chaiyo', 'Krit Wongsa']
 check('a fifth contestant in a team is refused (400)', (await tl.post(`/api/registration/delegations/${thaiId}/members`, { role: 'contestant', displayName: 'Too Many', teamId: teamB })).status === 400)
 check('food must come from the list (400)', (await tl.patch(`/api/registration/members/${thaiLeaders[0].id}`, { diet: ['Pizza only'] })).status === 400)
 check('“No special diet” stands alone (400)', (await tl.patch(`/api/registration/members/${thaiLeaders[0].id}`, { diet: ['No special diet', 'Vegan'] })).status === 400)
+// Needs, not preferences (testers' feedback, 14 Dec 2026): the options that were dropped are refused, a food allergy is taken.
+check('a dropped food option (No pork) is refused (400)', (await tl.patch(`/api/registration/members/${thaiLeaders[0].id}`, { diet: ['No pork'] })).status === 400)
+const allergy = await tl.patch(`/api/registration/members/${thaiLeaders[0].id}`, { diet: ['Halal', 'Food allergy'], foodAllergyNotes: 'Peanuts: severe' })
+check('a food allergy with details saves', allergy.status === 200, JSON.stringify(allergy.json))
 const snapshot = (await tl.get(`/api/registration/delegations/${thaiId}`)).json
 const details = { badgeName: 'Test', officialName: 'Test Person', passportName: 'TEST PERSON', passportNumber: 'T1234567', passportNationality: 'Thai', dateOfBirth: '2008-01-01', genderForRoomAllocation: 'Male', tshirtSize: 'M', poloSize: 'M', emergencyContact: 'Test Contact +66 80 000 0000', diet: ['No special diet'], medicalAccessibilityNotes: 'None' }
 for (const m of snapshot.members) await tl.patch(`/api/registration/members/${m.id}`, { ...details, ...(m.role === 'contestant' ? { teamId: m.teamId ?? snapshot.teams[0].id, examLanguage: 'English' } : {}) })
@@ -178,6 +182,17 @@ signed.append('files', new Blob(['%PDF-1.4 signed forms'], { type: 'application/
 signed.append('files', new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], { type: 'image/jpeg' }), 'one-more.jpg')
 const upSigned = await tl.post(`/api/registration/delegations/${thaiId}/consent-files`, undefined, { form: signed })
 check('signed consent forms upload, several at once', upSigned.status === 201 && upSigned.json.attachments.length === 2, JSON.stringify(upSigned.json))
+// One person's signed form, uploaded on their row (testers' feedback, 14 Dec 2026).
+const oneForm = new FormData()
+oneForm.append('memberId', thaiLeaders[0].id)
+oneForm.append('files', new Blob(['%PDF-1.4 one signed form'], { type: 'application/pdf' }), 'leader-signed.pdf')
+const upOne = await tl.post(`/api/registration/delegations/${thaiId}/consent-files`, undefined, { form: oneForm })
+check('one person’s signed form uploads on their row', upOne.status === 201 && upOne.json.attachments[0]?.memberId === thaiLeaders[0].id, JSON.stringify(upOne.json))
+const notOurs = new FormData()
+notOurs.append('memberId', '00000000-0000-4000-8000-000000000000')
+notOurs.append('files', new Blob(['%PDF-1.4 x'], { type: 'application/pdf' }), 'x.pdf')
+check('a signed form for someone outside the delegation is refused (400)', (await tl.post(`/api/registration/delegations/${thaiId}/consent-files`, undefined, { form: notOurs })).status === 400)
+await tl.req('DELETE', `/api/registration/attachments/${upOne.json.attachments[0]?.id}/consent`)
 // Run against a local API (files on disk in server/uploads), the removed form's file goes too.
 const consentFilesOnDisk = () => { try { return fs.readdirSync(`server/uploads/${thaiId}`).filter((f) => f.startsWith('consent-')).length } catch { return null } }
 const onDiskBefore = consentFilesOnDisk()
@@ -191,6 +206,9 @@ check('each person’s consent is ticked', answers.status === 200 && answers.jso
 // --- travel: the two airports, dates around the programme, one arrival per person
 const trip = (body) => tl.post(`/api/registration/delegations/${thaiId}/travel`, { direction: 'arrival', ...body })
 check('pickup only from BKK or DMK (400)', (await trip({ travelPoint: 'Bangkok railway station', localDate: '2027-07-21' })).status === 400)
+// The organisers' transfers run on 21 July (arrivals) and 28 July (departures) only (testers' feedback, 14 Dec 2026).
+const offDay = await trip({ travelPoint: 'Suvarnabhumi Airport (BKK)', flightServiceNumber: 'TG 661', localDate: '2027-07-20', localTime: '09:30' })
+check('an airport pickup on 20 July is refused (400)', offDay.status === 400 && /21 July 2027 only/.test(offDay.json?.error ?? ''), JSON.stringify(offDay.json))
 check('a date far from the Olympiad is refused (400)', (await trip({ travelPoint: 'Suvarnabhumi Airport (BKK)', localDate: '2026-12-03' })).status === 400)
 const firstArrival = await trip({ travelPoint: 'Suvarnabhumi Airport (BKK)', flightServiceNumber: 'TG 661', localDate: '2027-07-21', localTime: '09:30', peopleIds: [thaiLeaders[0].id] })
 check('an arrival at BKK saves', firstArrival.status === 201 && firstArrival.json.travelRecord.transport === 'organisers', JSON.stringify(firstArrival.json))
@@ -297,7 +315,10 @@ check('a jury member’s person with no role given is saved as their observer', 
 // Thai nationals may give a Thai ID card instead of a passport (the professor, 30 Nov 2026).
 const juryOwn = (await juror3.c.get(`/api/registration/delegations/${juror3.id}`)).json.members.find((m) => m.role === 'jury')
 const makeThaiId = (first12) => first12 + ((11 - ([...first12].reduce((s, c, i) => s + Number(c) * (13 - i), 0) % 11)) % 10)
-check('a Thai ID card number with a wrong check digit is refused (400)', (await juror3.c.patch(`/api/registration/members/${juryOwn.id}`, { idDocument: 'thai_id', passportNumber: '1234567890123' })).status === 400)
+const badCheck = await juror3.c.patch(`/api/registration/members/${juryOwn.id}`, { idDocument: 'thai_id', passportNumber: '1234567890123' })
+check('a Thai ID card number with a wrong check digit is refused, saying so (400)', badCheck.status === 400 && /last digit/.test(badCheck.json?.error ?? ''), JSON.stringify(badCheck.json))
+const short = await juror3.c.patch(`/api/registration/members/${juryOwn.id}`, { idDocument: 'thai_id', passportNumber: '123456789012' })
+check('a Thai ID card number of 12 digits is refused, with the count (400)', short.status === 400 && /has 12/.test(short.json?.error ?? ''), JSON.stringify(short.json))
 const goodId = makeThaiId('110170023070')
 const withId = await juror3.c.patch(`/api/registration/members/${juryOwn.id}`, { idDocument: 'thai_id', passportName: 'CARA JUROR', passportNumber: `${goodId.slice(0, 1)} ${goodId.slice(1, 5)} ${goodId.slice(5)}`, passportNationality: 'Laos' })
 const cara = (await juror3.c.get(`/api/registration/delegations/${juror3.id}`)).json.members.find((m) => m.role === 'jury')

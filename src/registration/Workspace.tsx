@@ -6,7 +6,7 @@ import { api, ApiError, type DelegationData, type DelegationKind, type EmailsDat
 import { mail, personFieldGroups, sections, type Field, type PortalRecord, type Section, type SectionId } from './portalData'
 import { ConsentStep, consentDone, consentFiles, consentUnanswered } from './ConsentStep'
 import { ReviewSummary } from './ReviewStep'
-import { consentFor, needsFoodDetails, personFields, personPayload, personRecord, photoFor, teamRecord, transportChoices, transportLabel, tripComplete, tripPayload, tripRecord } from './live'
+import { consentFor, listNames, needsFoodDetails, personFields, sameNameAs, personPayload, personRecord, photoFor, teamRecord, transferDays, transportChoices, transportLabel, tripComplete, tripPayload, tripRecord } from './live'
 import { FeeTable, InvoiceDetails, SelfSetup, TeamSetup, UnsavedNote, invoiceProblems, readInvoices, usd, type SetupBody } from './SetupForms'
 import { openReceipt } from './invoice'
 import { PhotoField } from './PhotoField'
@@ -139,6 +139,8 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   const [infoNote, setInfoNote] = useState<{ tone: 'ok' | 'warn'; text: string } | null>(null)
   // The transport chosen in each trip form, which decides whether its airport and flight are asked.
   const [tripModes, setTripModes] = useState<Record<string, 'organisers' | 'own'>>({})
+  // The date typed in an open trip, which decides whether the organisers' transfer can be chosen.
+  const [tripDates, setTripDates] = useState<Record<string, string>>({})
   // People, Teams and Travel keep each record's changes until "Save changes" saves the whole step (25 Nov 2026), so
   // records can be filled in any order and several people or trips added before saving. Keys are "step:record id".
   const [drafts, setDrafts] = useState<Record<string, Draft>>({})
@@ -304,13 +306,13 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
         const fresh = added.length || trips.length ? added : [`new-${dir}`]
         const several = trips.length + fresh.length > 1
         return [
-          ...trips.map((t, i) => withDraft(tripRecord(dir, t, tripData, several ? i + 1 : undefined, tripModes[t.id], t.id), drafts[`travel:${t.id}`], false)),
-          ...fresh.map((id, j) => withDraft(tripRecord(dir, undefined, tripData, several ? trips.length + j + 1 : undefined, tripModes[id], id), drafts[`travel:${id}`], false)),
+          ...trips.map((t, i) => withDraft(tripRecord(dir, t, tripData, several ? i + 1 : undefined, tripModes[t.id], t.id, tripDates[t.id]), drafts[`travel:${t.id}`], false)),
+          ...fresh.map((id, j) => withDraft(tripRecord(dir, undefined, tripData, several ? trips.length + j + 1 : undefined, tripModes[id], id, tripDates[id]), drafts[`travel:${id}`], false)),
         ]
       }),
     }
     return { d, kind, country, flow, steps, payment, paymentDone, proofIn, peopleOpen, submitted, records, placesLeft, newRoles }
-  }, [data, drafts, newPeople, newTrips, tripModes])
+  }, [data, drafts, newPeople, newTrips, tripModes, tripDates])
 
   // A step can leave the flow while it is open: Payment, when a jury member or volunteer takes back the single room or
   // the observer. The page then moves to the next step not yet done, rather than showing Payment under another step's
@@ -431,8 +433,27 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     : s.id === 'start' ? (steps.has('start') ? 'Read any time' : 'Read first')
     : st === 'todo' && builtOnPeople(s.id) && baseDone(s.id) ? `Saved; ${peopleTitle} first`
     : s.id === 'submit' ? (submitted ? 'Submitted' : ready ? 'Ready to submit' : statusLabel.waiting)
-    : st === 'attention' ? `${todo[s.id]!.length} ${todo[s.id]!.length === 1 ? 'thing' : 'things'} to finish`
+    : st === 'attention' ? attentionLabel(s.id, todo[s.id]!)
     : st === 'todo' && !s.required && s.id === 'travel' ? 'Optional' : statusLabel[st])
+  // What is left, in a few words beside the step (testers' feedback, 14 Dec 2026: "2 things to finish" said nothing).
+  // The full list is in the step itself.
+  function attentionLabel(id: SectionId, items: string[]): string {
+    const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+    if (id === 'people') {
+      const unfinished = (records.people ?? []).filter((r) => r.status === 'attention' && !isNew(r.id)).length
+      const parts = [
+        placesLeft.contestant > 0 && count(placesLeft.contestant, 'contestant', 'contestants'),
+        placesLeft.observer > 0 && count(placesLeft.observer, 'observer', 'observers'),
+      ].filter(Boolean)
+      const add = parts.length ? `${parts.join(' and ')} to add` : ''
+      const finish = unfinished ? `${count(unfinished, 'person', 'people')} to finish` : ''
+      if (add || finish) return [add, finish].filter(Boolean).join('; ')
+    }
+    if (id === 'teams') return `${count(items.length, 'contest language', 'contest languages')} to choose`
+    if (id === 'travel') return `${count(items.length, 'person', 'people')} not on a flight yet`
+    if (id === 'consent') return items.map((item) => (item.startsWith('Upload') ? 'forms to upload' : 'answers to tick')).join(', ').replace(/^./, (c) => c.toUpperCase())
+    return items.length === 1 && items[0].length <= 40 ? items[0] : `${items.length} things to fix: open the step to see them`
+  }
   // A step that can be worked on and still needs something: not saved yet, or saved and missing something since.
   const needsWork = (s: Section) => s.required && statusOf(s) !== 'locked' && (!isDone(s.id) || Boolean(todo[s.id]?.length))
   const firstOpenStep = ready || submitted ? undefined : main.find(needsWork)
@@ -658,8 +679,13 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
       return null
     }
     if (savedNew.includes(selected[step] ?? '')) setSelected((s) => ({ ...s, [step]: undefined }))
-    clean('record'); setFieldErrors({}); setTripModes({})
+    clean('record'); setFieldErrors({}); setTripModes({}); setTripDates({})
     setSavedNote(done === 1 ? 'Saved.' : `${done} saved.`)
+    // Two people with the same name: saved, and pointed out in case one was entered twice (testers' feedback, 14 Dec 2026).
+    if (step === 'people' && fresh) {
+      const twins = fresh.members.filter((m) => sameNameAs(m, fresh.members).length)
+      if (twins.length) setInfoNote({ tone: 'warn', text: `Saved. Some names appear twice: ${listNames([...new Set(twins.map((m) => m.displayName))])}. Please check nobody was entered twice. Two different people with the same name are fine.` })
+    }
     return fresh
   }
   const saveRecords = (event: FormEvent<HTMLFormElement>) => {
@@ -768,10 +794,12 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   }
 
   // Consent forms (meeting of 24 Nov 2026): signed files for the whole registration, and each person's answer.
-  const uploadConsentFiles = (files: File[]) => run(async () => {
-    // The server takes 10 files in one upload, so a bigger selection goes up 10 at a time.
+  const uploadConsentFiles = (files: File[], memberId?: string) => run(async () => {
+    // The server takes 10 files in one upload, so a bigger selection goes up 10 at a time. A file uploaded on a
+    // person's row is theirs (testers' feedback, 14 Dec 2026).
     for (let i = 0; i < files.length; i += 10) {
       const form = new FormData()
+      if (memberId) form.append('memberId', memberId)
       files.slice(i, i + 10).forEach((file) => form.append('files', file))
       await api(`/api/registration/delegations/${d.id}/consent-files`, { method: 'POST', form })
     }
@@ -1000,7 +1028,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
         </div>
         <div className="reg-notice">
           <h4>Travel insurance</h4>
-          <p>We strongly recommend that everyone travels with insurance covering medical treatment and accidents. Each participant is responsible for their own personal accident and medical expenses, subject to the official event policy.</p>
+          <p>We strongly recommend that everyone travels with insurance covering medical treatment and accidents. Each participant is responsible for their own personal accident and medical expenses.</p>
           {submitted
             ? <p className="reg-hint"><Check size={14} strokeWidth={3} aria-hidden="true" /> Confirmed{d.insuranceAcknowledgedAt ? ` on ${dayOf(d.insuranceAcknowledgedAt)}` : ''}.</p>
             : <label className="reg-check"><input type="checkbox" id="ack-insurance" checked={acks.insurance} onChange={(e) => { setAcks((a) => ({ ...a, insurance: e.target.checked })); setSectionError(null) }} />
@@ -1183,6 +1211,17 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
               const own = target.value === transportChoices.arrival[1] || target.value === transportChoices.departure[1]
               setTripModes((m) => ({ ...m, [currentRecord.id]: own ? 'own' : 'organisers' }))
             }
+            // On a day without the organisers' transfer, the trip switches to your own way, and says why.
+            if (activeId === 'travel' && target.name === 'Date') {
+              setTripDates((m) => ({ ...m, [currentRecord.id]: target.value }))
+              const dir = (isNew(currentRecord.id) ? newTrips.find((t) => t.id === currentRecord.id)?.direction ?? currentRecord.id.split('-')[1]
+                : data.travelRecords.find((t) => t.id === currentRecord.id)?.direction) === 'departure' ? 'departure' : 'arrival'
+              const ownWay = e.currentTarget.querySelector<HTMLInputElement>(`input[type="radio"][value="${transportChoices[dir][1]}"]`)
+              if (target.value && ownWay && target.value !== transferDays(data.event)[dir]) {
+                ownWay.checked = true
+                setTripModes((m) => ({ ...m, [currentRecord.id]: 'own' }))
+              }
+            }
           }}>
           <button type="button" className="reg-btn-link reg-back-to-list" onClick={() => { snapshot(); setRecordOpen(false) }}><ArrowLeft size={16} aria-hidden="true" />All {section.records.plural}</button>
           <div className="reg-editor-head">
@@ -1192,6 +1231,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
           {currentRecord.missing && currentRecord.missing.length > 0 && (
             <p className="reg-aside reg-aside-warn reg-still"><CircleAlert size={18} aria-hidden="true" /><span><strong>Still needed:</strong> {currentRecord.missing.map((label) => (/^(Thai|T-shirt)/.test(label) ? label : label.toLowerCase())).join(', ')}.</span></p>
           )}
+          {currentRecord.notice && <p className="reg-aside reg-aside-warn"><CircleAlert size={18} aria-hidden="true" /><span>{currentRecord.notice}</span></p>}
           {currentRecord.facts && <Facts compact items={currentRecord.facts} />}
           {activeId === 'travel' && data.members.length > 1 && (() => {
             const departure = (isNew(currentRecord.id) ? newTrips.find((t) => t.id === currentRecord.id)?.direction ?? currentRecord.id.split('-')[1] : data.travelRecords.find((t) => t.id === currentRecord.id)?.direction) === 'departure'
@@ -1478,11 +1518,11 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
                     <div><dt>Payment reference</dt><dd>{payment ? <>
                       <span className="reg-code">{payment.paymentReference}</span>
                       {copyButton('payment reference', payment.paymentReference)}
-                    </> : <span className="reg-muted">Given when you save the invoice details</span>}</dd></div>
+                    </> : <span className="reg-muted">Not yet: you get one when you save the invoice details in part 1</span>}</dd></div>
                   </dl>
                   <span className="reg-visually-hidden" role="status">{copied ? `${copied} copied` : ''}</span>
                   {(!payment || payment.status === 'awaiting_proof') && data.fees.tier === 'early_bird' && (
-                    <p className="reg-hint reg-card-foot">The rate is set by the day your proof of payment is uploaded, not the day you transfer.</p>
+                    <p className="reg-hint reg-card-foot">To pay the early bird price, upload the proof of payment by {longDate(ev.earlyBirdEnds)}. The day you upload it counts, not the day you transfer, so upload it as soon as your bank gives it to you. Fees are in US dollars, so exchange rates do not change the amount.</p>
                   )}
                 </Card>
 
@@ -1525,7 +1565,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
                       <div><dt>SWIFT code</dt><dd><span className="reg-inline"><span className="reg-code">{data.bank.swiftCode}</span>{copyButton('SWIFT code', data.bank.swiftCode)}</span></dd></div>
                       <div><dt>Payment reference</dt><dd>{payment
                         ? <><span className="reg-inline"><span className="reg-code">{payment.paymentReference}</span>{copyButton('payment reference ', payment.paymentReference)}</span><small>Put it in the transfer description, so your payment can be matched.</small></>
-                        : <span className="reg-muted">Given when you save part 1</span>}</dd></div>
+                        : <span className="reg-muted">Not yet: you get one when you save part 1</span>}</dd></div>
                     </dl>
                     : <p className="reg-aside"><Info size={18} aria-hidden="true" />The account name, number and SWIFT code appear here, and on the invoice, once they are confirmed.</p>}
                   <h4 className="reg-card-subhead">Charges and exchange rates</h4>

@@ -39,6 +39,8 @@ export type PortalRecord = {
   issue?: string
   /** Every detail still needed, for the editor's "Still needed" line. */
   missing?: string[]
+  /** Something to check that does not stop the record being complete, such as a name entered twice. */
+  notice?: string
   fields: Field[]
   facts?: Fact[]
 }
@@ -75,11 +77,27 @@ export type Section = {
 
 export const programmeWindow = { first: '2027-07-21', last: '2027-07-28' }
 
+/**
+ * Contest languages, so nobody types one in under "Other" (testers' feedback, 14 Dec 2026): the languages IOL papers
+ * are usually translated into, and the national languages of the countries likely to take part. A language missing
+ * here is added by the organisers on request.
+ */
+export const contestLanguages = [
+  'Afrikaans', 'Albanian', 'Amharic', 'Arabic', 'Armenian', 'Azerbaijani', 'Basque', 'Belarusian', 'Bengali', 'Bosnian', 'Bulgarian',
+  'Burmese', 'Catalan', 'Chinese (Simplified)', 'Chinese (Traditional)', 'Croatian', 'Czech', 'Danish', 'Dutch', 'English', 'Esperanto',
+  'Estonian', 'Filipino', 'Finnish', 'French', 'Galician', 'Georgian', 'German', 'Greek', 'Gujarati', 'Hebrew', 'Hindi', 'Hungarian',
+  'Icelandic', 'Indonesian', 'Irish', 'Italian', 'Japanese', 'Kannada', 'Kazakh', 'Khmer', 'Korean', 'Kyrgyz', 'Lao', 'Latvian',
+  'Lithuanian', 'Luxembourgish', 'Macedonian', 'Malay', 'Malayalam', 'Maltese', 'Marathi', 'Mongolian', 'Nepali', 'Norwegian',
+  'Pashto', 'Persian', 'Polish', 'Portuguese', 'Punjabi', 'Romanian', 'Russian', 'Serbian', 'Sinhala', 'Slovak', 'Slovenian',
+  'Spanish', 'Swahili', 'Swedish', 'Tajik', 'Tamil', 'Telugu', 'Thai', 'Turkish', 'Turkmen', 'Ukrainian', 'Urdu', 'Uzbek',
+  'Vietnamese', 'Welsh',
+]
+
 export const selectOptions: Record<string, string[]> = {
   'Number of teams': ['1', '2'],
-  'Team contest language': ['English', 'French', 'German', 'Russian', 'Spanish', 'Arabic', 'Chinese', 'Other'],
+  'Team contest language': contestLanguages,
   'Gender for room allocation': ['Female', 'Male', 'Non-binary', 'Prefer to discuss with the organisers'],
-  'Individual contest language': ['English', 'French', 'German', 'Russian', 'Spanish', 'Arabic', 'Chinese', 'Other'],
+  'Individual contest language': contestLanguages,
   'T-shirt size': ['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL'],
   'Polo shirt size': ['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL'],
   'Single room': ['No, share a room', 'Yes, a single room'],
@@ -101,7 +119,7 @@ export const personFieldGroups: { legend: string; note?: string; labels: string[
 export const sections: Section[] = [
   { id: 'start', title: 'Before you begin', required: false, intro: 'Registration happens in stages. To start you only need to know how many are coming; names and travel can follow.' },
   { id: 'setup', title: 'Team and observers', required: true, intro: 'Who registers your country and who leads each team, how many teams are coming, whether each brings an observer, and who would like a single room. This sets your fees; the other names come later, in People.' },
-  { id: 'payment', title: 'Payment', required: true, intro: 'Four parts, in this order. Your invoice details are kept once saved, so you can transfer later and come back to upload the proof.' },
+  { id: 'payment', title: 'Payment', required: true, intro: 'Four parts, in this order: (1) the invoice details, (2) download the invoice, (3) transfer the fees with your bank, (4) upload the bank’s proof of transfer. Your invoice details are kept once saved, so you can transfer later and come back to upload the proof.' },
   { id: 'teams', title: 'Teams', required: true, intro: 'Each team needs its team contest language. Contestants are put in a team on their own record in People.', records: { noun: 'team', plural: 'teams' } },
   { id: 'people', title: 'People', required: true, intro: 'Everyone coming with your delegation. Add as many as you like, then Save changes saves them all. You can fill this in over several sittings.', records: { noun: 'person', plural: 'people' } },
   { id: 'travel', title: 'Travel', required: true, intro: 'Each person’s arrival and departure, added once flights are booked. Everyone needs both, those who make their own way too. Once everyone’s are in and the payment is confirmed, we email you everyone’s badges.', records: { noun: 'trip', plural: 'trips' } },
