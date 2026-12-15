@@ -1022,10 +1022,25 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-consent-status > span { flex: 1 1 280px; }
 .reg-consent-status svg { flex: none; margin-top: 2px; }
 .reg-consent-people { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
-.reg-consent-people li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--reg-border); }
+.reg-consent-people li { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(13em, auto); align-items: center; gap: 8px 20px; padding: 12px 0; border-top: 1px solid var(--reg-border); }
 .reg-consent-people li > span:first-child { display: grid; gap: 2px; min-width: 0; }
 .reg-consent-people small { font-size: 14px; color: var(--reg-muted); }
 .reg-consent-people a { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+/* Download on the left, the signed form on the right of the same row (testers' feedback, 14 Dec 2026). */
+.reg-consent-signed { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 12px; }
+.reg-consent-file { display: inline-flex; align-items: flex-start; gap: 6px; color: var(--reg-ok-text); font-size: 15px; font-weight: 600; }
+.reg-consent-file svg { flex: none; margin-top: 3px; }
+.reg-consent-file > span { display: grid; gap: 1px; min-width: 0; }
+.reg-consent-file small { max-width: 16em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
+.reg-consent-upload { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; cursor: pointer; }
+.reg-consent-upload.is-busy { opacity: .55; cursor: progress; }
+.reg-consent-upload:focus-within { outline: 3px solid var(--reg-focus); outline-offset: 3px; border-radius: 4px; }
+.reg-consent-count { margin: 0 0 6px; font-size: 15px; font-weight: 600; }
+@media (max-width: 640px) {
+  .reg-consent-people li { grid-template-columns: 1fr auto; }
+  .reg-consent-people li > span:first-child { grid-column: 1 / -1; }
+  .reg-consent-signed { justify-content: flex-start; }
+}
 .reg-consent-table { width: 100%; border-collapse: collapse; font-size: 15px; }
 .reg-consent-table th, .reg-consent-table td { padding: 12px 8px; border-top: 1px solid var(--reg-border); text-align: left; vertical-align: middle; }
 .reg-consent-table thead th { border-top: 0; font-size: 14px; font-weight: 600; color: var(--reg-muted); }

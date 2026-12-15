@@ -30,9 +30,9 @@ const delegations = [
     leader: ['tl.thailand@iol2027.test', 'Dr. Ananya Somchai'], teams: ['Thailand A', 'Thailand B'], codes: ['THA-A', 'THA-B'],
     contestLanguage: ['English', null],
     people: [
-      { name: 'Narin Chaiwat', team: 0, gender: 'Male', dob: '2009-02-12', passport: 'AA1234567', passportName: 'CHAIWAT NARIN', shirt: 'M', diet: ['Seafood or shellfish allergy'], food: 'No shellfish; mild reaction', medical: 'No special requirements', emergency: 'Somchai Chaiwat, +66 82 111 2233' },
+      { name: 'Narin Chaiwat', team: 0, gender: 'Male', dob: '2009-02-12', passport: 'AA1234567', passportName: 'CHAIWAT NARIN', shirt: 'M', diet: ['Food allergy'], food: 'Shellfish; mild reaction', medical: 'No special requirements', emergency: 'Somchai Chaiwat, +66 82 111 2233' },
       { name: 'Mali Phan', team: 0, gender: 'Female', dob: null, passport: 'AA7654321', passportName: 'PHAN MALI', shirt: 'S', diet: ['Vegetarian'], food: null, medical: 'No special requirements', emergency: 'Nok Phan, +66 82 222 3344' },
-      { name: 'Kiet Rattanakul', team: 0, gender: 'Male', dob: '2009-06-03', passport: 'AA2468101', passportName: 'RATTANAKUL KIET', shirt: 'M', diet: ['No pork'], food: null, medical: 'Carries an inhaler', emergency: 'Arun Rattanakul, +66 82 333 4455' },
+      { name: 'Kiet Rattanakul', team: 0, gender: 'Male', dob: '2009-06-03', passport: 'AA2468101', passportName: 'RATTANAKUL KIET', shirt: 'M', diet: ['Halal'], food: null, medical: 'Carries an inhaler', emergency: 'Arun Rattanakul, +66 82 333 4455' },
     ],
     participant: ['participant.thailand@iol2027.test', 'Narin Chaiwat'],
   },

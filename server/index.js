@@ -104,13 +104,19 @@ function normalizeRole(role) {
   return value
 }
 
-// Food options people tick in People, several at once (IOL Board, 16 Nov 2026). A starting list until catering
-// confirms what they offer; "Other" asks for details in the food notes.
-const DIET_OPTIONS = ['No special diet', 'Vegetarian', 'Vegan', 'Halal', 'Kosher', 'No pork', 'No beef', 'Gluten-free', 'Lactose-free', 'Nut allergy', 'Seafood or shellfish allergy', 'Other']
+// Food options people tick in People, several at once (IOL Board, 16 Nov 2026). Since the testers' feedback of 14 Dec
+// 2026, only religious and vegetarian diets and real food allergies, so the list reads as needs rather than
+// preferences; an allergy asks for details in the food notes. Migration 021 moved the earlier options across.
+const DIET_OPTIONS = ['No special diet', 'Vegetarian', 'Vegan', 'Halal', 'Kosher', 'Food allergy']
 // Airport pickup and drop-off are from these two airports only.
 const AIRPORTS = ['Suvarnabhumi Airport (BKK)', 'Don Mueang Airport (DMK)']
 // Flights are checked against a window around the programme (21 to 28 July 2027).
 const TRAVEL_WINDOW = { first: '2027-07-07', last: '2027-08-11' }
+/** The days of the organisers' airport transfers: arrivals on the first hotel night, departures the day after the last. */
+const transferDays = (event) => {
+  const after = new Date(`${event.hotelLastNight}T12:00:00Z`); after.setUTCDate(after.getUTCDate() + 1)
+  return { arrival: event.hotelFirstNight, departure: after.toISOString().slice(0, 10) }
+}
 const longDate = (iso) => new Date(`${iso}T12:00:00+07:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Bangkok' })
 /** True once the end of this day (Bangkok time) has passed. */
 const pastDay = (iso, now = new Date()) => now > new Date(`${iso}T23:59:59+07:00`)
@@ -969,8 +975,11 @@ function cleanIdDocument(body, current = 'passport') {
   if ((body.idDocument ?? current) !== 'thai_id') return
   body.passportNationality = 'Thai'
   if (body.passportNumber) {
-    const digits = String(body.passportNumber).replace(/[\s-]/g, '')
-    if (!thaiIdValid(digits)) throw new HttpError(400, 'A Thai ID card number has 13 digits. Check it against the card.')
+    // Thai digits count too, and anything between the groups (spaces, dashes, dots) is dropped.
+    const digits = String(body.passportNumber).replace(/[\u0E50-\u0E59]/g, (d) => String(d.charCodeAt(0) - 0x0E50)).replace(/\D/g, '')
+    if (digits.length !== 13) throw new HttpError(400, `A Thai ID card number has 13 digits; this one has ${digits.length}. Check it against the card.`)
+    // 13 digits that fail the check digit were the confusing case in the testers' feedback (14 Dec 2026): say so.
+    if (!thaiIdValid(digits)) throw new HttpError(400, 'This is not a valid Thai ID card number: the last digit does not match the others. Check it against the card.')
     body.passportNumber = digits
   }
 }
@@ -1223,6 +1232,12 @@ app.post('/api/registration/delegations/:delegationId/consent-files', ...signedI
   const files = req.files ?? []
   if (!files.length) throw new HttpError(400, 'Choose the signed consent forms to upload.')
   checkFiles(files)
+  // A file for one person, uploaded on their row (testers' feedback, 14 Dec 2026), or forms for several people at once.
+  const memberId = optionalString(req.body.memberId)
+  if (memberId) {
+    if (!UUID.test(memberId) || !(await query('SELECT 1 FROM members WHERE id = $1 AND delegation_id = $2', [memberId, req.params.delegationId])).rowCount) throw new HttpError(400, 'That person belongs to another delegation.')
+    if (files.length > 1) throw new HttpError(400, 'Upload one file for each person, or put several forms in one PDF.')
+  }
   const already = (await query(`SELECT count(*)::int AS n FROM attachments WHERE delegation_id = $1 AND kind = 'consent_form'`, [req.params.delegationId])).rows[0].n
   if (already + files.length > MAX_CONSENT_FILES) throw new HttpError(400, `Up to ${MAX_CONSENT_FILES} files. Put several forms in one PDF, or remove files you no longer need.`)
   const stored = []
@@ -1231,13 +1246,13 @@ app.post('/api/registration/delegations/:delegationId/consent-files', ...signedI
     const rows = []
     for (const [i, file] of files.entries()) {
       rows.push((await client.query(
-        `INSERT INTO attachments (delegation_id, kind, original_filename, stored_path, mime_type, size_bytes, uploaded_by_account_id)
-         VALUES ($1, 'consent_form', $2, $3, $4, $5, $6)
+        `INSERT INTO attachments (delegation_id, member_id, kind, original_filename, stored_path, mime_type, size_bytes, uploaded_by_account_id)
+         VALUES ($1, $7, 'consent_form', $2, $3, $4, $5, $6)
          RETURNING id, delegation_id, member_id, kind, original_filename, mime_type, size_bytes, created_at`,
-        [req.params.delegationId, file.originalname, stored[i], file.mimetype, file.size, req.user.id],
+        [req.params.delegationId, file.originalname, stored[i], file.mimetype, file.size, req.user.id, memberId],
       )).rows[0])
     }
-    await insertAudit(client, { actorAccountId: req.user.id, delegationId: req.params.delegationId, eventType: 'consent_forms_uploaded', entityType: 'delegation', entityId: req.params.delegationId, details: { originalFilenames: files.map((f) => f.originalname) } })
+    await insertAudit(client, { actorAccountId: req.user.id, delegationId: req.params.delegationId, eventType: 'consent_forms_uploaded', entityType: 'delegation', entityId: req.params.delegationId, details: { originalFilenames: files.map((f) => f.originalname), ...(memberId ? { memberId } : {}) } })
     return rows
   })
   res.status(201).json({ attachments: camelizeRows(attachments) })
@@ -1323,6 +1338,16 @@ async function checkTrip(req, body, existing = null) {
   }
   if ('peopleIds' in body && (!Array.isArray(body.peopleIds) || body.peopleIds.some((id) => typeof id !== 'string' || !UUID.test(id)))) throw new HttpError(400, 'Tick the people on this trip.')
   if (date && (date < TRAVEL_WINDOW.first || date > TRAVEL_WINDOW.last)) throw new HttpError(400, `Enter a date between ${longDate(TRAVEL_WINDOW.first)} and ${longDate(TRAVEL_WINDOW.last)}. The Olympiad runs from 21 to 28 July 2027.`)
+  // The organisers' airport transfers run on one day each way (testers' feedback, 14 Dec 2026): pickup on the day the
+  // hotel nights start, drop-off the morning after the last night. Anyone travelling on another day makes their own way.
+  const direction = body.direction ? normalizeDirection(body.direction) : existing?.direction
+  const day = 'localDate' in body ? date : existing?.local_date
+  const transferDay = transferDays(event)[direction]
+  if (!isAdmin(req) && transport === 'organisers' && day && transferDay && day !== transferDay) {
+    throw new HttpError(400, direction === 'arrival'
+      ? `The organisers’ airport pickup runs on ${longDate(transferDay)} only. Arriving on another day? Choose your own transportation to the hotel.`
+      : `The organisers’ drop-off at the airport runs on ${longDate(transferDay)} only. Leaving on another day? Choose your own transportation to the airport.`)
+  }
   return transport
 }
 

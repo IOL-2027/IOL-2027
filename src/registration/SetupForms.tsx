@@ -309,7 +309,7 @@ export function TeamSetup({ data, locked, busy, error, dirty, onTouched, onSave,
           <span className="reg-visually-hidden" role="status">{announce}</span>
         </Card>
 
-        <Card id="setup-rooms" title="Single rooms" intro={`Team Leaders and observers share twin rooms. Anyone who would rather have a room to themselves can ask for a single room, at ${usd(rules.singleRoomFee)} more. Contestants share with a teammate of the same gender.`}>
+        <Card id="setup-rooms" title="Single rooms" intro={`Team Leaders and observers share twin rooms. Anyone who would rather have a room to themselves can ask for a single room, at ${usd(rules.singleRoomFee)} more. Contestants share a twin room with another contestant of the same gender. The organisers arrange the pairs, so a roommate may be from another team.`}>
           <div className="reg-grid">
             {rooms.map((r) => <LiveSelect key={r.id} id={r.id} label={r.label} value={r.value} options={singleAnswers} placeholder="Choose…" error={errors[r.id]} onChange={(v) => { r.set(v); onTouched(); clearError(r.id) }} disabled={locked} />)}
           </div>
