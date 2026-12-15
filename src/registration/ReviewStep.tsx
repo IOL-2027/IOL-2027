@@ -65,7 +65,7 @@ export function ReviewSummary({ data }: { data: DelegationData }) {
           <div><dt>Hotel nights</dt><dd>{noRoom ? 'No hotel room needed' : <>From the night of {longDate(event.hotelFirstNight)} to the night of {longDate(event.hotelLastNight)}</>}
             <small>{noRoom ? 'You said you do not need a room. Change it in Name and room.' : 'Provided by the organisers. Other nights are yours to book and pay for.'}</small></dd></div>
           {country && <div><dt>Contestants’ rooms</dt><dd>{male} male, {female} female{otherGender ? `, ${otherGender} other or not given` : ''}
-            <small>Contestants share twin rooms with someone of the same gender, from their own country where possible.</small></dd></div>}
+            <small>Contestants share twin rooms with someone of the same gender. We will do our best to pair them with a teammate, but this cannot be guaranteed.</small></dd></div>}
           <div><dt>Single rooms</dt><dd>{singles.length ? singles.join(', ') : 'None'}
             <small>USD {feeRules.singleRoomFee.toLocaleString('en-US')} each. Chosen in {country ? 'Team and observers' : 'Name and room'}.</small></dd></div>
         </dl>
