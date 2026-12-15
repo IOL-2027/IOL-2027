@@ -1216,3 +1216,11 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-home-foot dl > div:not(.is-event) dt { color: var(--reg-attn-text); font-weight: 600; }
 .reg-home-foot dl > div:not(.is-event) dd { font-size: 16px; }
 .reg-home-foot dl > div.is-event { padding: 10px 0; }
+
+/* People listed team by team (meeting of 15 Dec 2026): the team's name above its people. */
+.reg-record-group { display: block; margin: 14px 0 6px; padding: 0 15px; font-size: 13px; font-weight: 700; color: var(--reg-muted); }
+.reg-record-list li:first-child .reg-record-group { margin-top: 0; }
+
+/* The day of the transfer, above the proof's files (meeting of 15 Dec 2026). */
+.reg-proof-date { margin-bottom: 18px; }
+.reg-proof-date .reg-control { max-width: 240px; }

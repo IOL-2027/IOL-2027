@@ -16,8 +16,9 @@ export const THAI_ID = 'I am a Thai national and will use my Thai ID card instea
 
 /** Every person field, which member column it maps to, and which roles see it. */
 const memberFieldDefs: MemberFieldDef[] = [
-  // Team Leaders are not offered here: Team and observers names them and adds them to People (testers' feedback, 14 Dec 2026).
-  { key: 'role', label: 'Role', value: '', kind: 'select', roles: ['contestant', 'observer'], help: 'Contestant or observer. Team Leaders are named in Team and observers, which adds them to this list.' },
+  // Team Leaders show in the list, greyed out: Team and observers names them and adds them to People (testers'
+  // feedback, 14 Dec 2026; meeting of 15 Dec 2026).
+  { key: 'role', label: 'Role', value: '', kind: 'select', roles: ['contestant', 'observer'], help: 'Contestant or observer. Team Leaders are named in Team and observers, which adds them to this list.', unavailable: { 'Team Leader': 'named in Team and observers' } },
   { key: 'teamId', label: 'Team assignment', value: '', kind: 'select', roles: ['contestant'], help: 'Each team has four contestants.' },
   { key: 'email', label: 'Email', value: '', kind: 'email', roles: ['observer'], help: 'Receives their own invitation letter and badge notices.' },
   { key: 'displayName', label: 'Display name', value: '', help: 'May appear on the IOL website and in the official programme.' },
@@ -33,9 +34,12 @@ const memberFieldDefs: MemberFieldDef[] = [
   { key: 'genderForRoomAllocation', label: 'Gender for room allocation', value: '', kind: 'select', help: 'Used only for rooming and safeguarding.' },
   { key: 'tshirtSize', label: 'T-shirt size', value: '', kind: 'select', help: shirtHelp },
   { key: 'poloSize', label: 'Polo shirt size', value: '', kind: 'select', help: shirtHelp },
-  // Needs, not preferences (testers' feedback, 14 Dec 2026): religious and vegetarian diets, and real allergies.
-  { key: 'diet', label: 'Food', value: '', kind: 'checkboxes', help: 'Tick a religious or vegetarian diet, or a food allergy. The kitchen caters for these needs; it cannot cater for likes and dislikes.' },
-  { key: 'foodAllergyNotes', label: 'Food details', value: '', kind: 'textarea', optional: true, help: 'Opens when you tick “Food allergy”: which foods cause the allergy, and how serious the reaction is. Medical allergies and intolerances only, such as nuts, shellfish or gluten.' },
+  { key: 'receptionDress', label: 'Royal reception dress', value: '', kind: 'select', roles: ['contestant', 'team_leader', 'observer'], help: 'Business attire, national dress, or the IOL 2027 jacket.' },
+  { key: 'jacketSize', label: 'Jacket size', value: '', kind: 'select', roles: ['contestant', 'team_leader', 'observer'], help: 'Opens when you choose the jacket.' },
+  // Needs, not preferences (testers' feedback, 14 Dec 2026; meeting of 15 Dec 2026): religious and vegetarian diets,
+  // and food allergies, with a best-effort promise.
+  { key: 'diet', label: 'Food', value: '', kind: 'checkboxes', help: 'Religious or vegetarian diets and food allergies only. We will do our best to cater for these needs, but cannot cater for likes and dislikes.' },
+  { key: 'foodAllergyNotes', label: 'Food details', value: '', kind: 'textarea', optional: true, help: 'Opens when you tick an allergy: which foods, and how serious the reaction is.' },
   { key: 'medicalAccessibilityNotes', label: 'Medical or accessibility notes', value: '', kind: 'textarea', help: 'Conditions, medicines or access needs the organisers should know about. Write “None” if there is nothing.' },
   { key: 'emergencyContact', label: 'Emergency contact', value: '', help: 'Name and phone number of someone we can reach during the event.' },
 ]
@@ -67,12 +71,13 @@ export function personFields(member: Partial<Member> & { role: MemberRole }, dat
     if (def.key === 'teamId') value = data.teams.find((t) => t.id === member.teamId)?.name ?? ''
     if (def.key === 'diet') value = (member.diet ?? []).join(', ')
     if (def.key === 'idDocument') value = member.idDocument === 'thai_id' ? THAI_ID : ''
-    const options = def.key === 'teamId' ? data.teams.map((t) => t.name) : def.key === 'role' ? ['Contestant', 'Observer']
+    const options = def.key === 'teamId' ? data.teams.map((t) => t.name) : def.key === 'role' ? ['Contestant', 'Observer', 'Team Leader']
       : def.key === 'examLanguage' ? languageOptions(value) : def.options
     const { key: _key, roles: _roles, ...field } = def
     // The food details box stays greyed out until "Other" or an allergy is ticked (meeting of 24 Nov 2026), so nothing
     // stray is typed there; Workspace opens it as the boxes are ticked.
     if (def.key === 'foodAllergyNotes') return { ...field, value, options, disabled: !needsFoodDetails(member.diet ?? []) }
+    if (def.key === 'jacketSize') return { ...field, value, options, disabled: member.receptionDress !== JACKET }
     return { ...field, value, options }
   })
 }
@@ -80,13 +85,17 @@ export function personFields(member: Partial<Member> & { role: MemberRole }, dat
 /** Required details that are still empty, as the server checks them (server/lib.js missingMemberDetails). */
 export function missingPersonFields(member: Partial<Member> & { role: MemberRole }, data: DelegationData) {
   const gaps = memberDefs(member.role, data)
-    .filter((def) => !def.optional && def.key !== 'diet' && !(def.hideWhenThai && member.idDocument === 'thai_id') && !String(member[def.key] ?? '').trim())
+    .filter((def) => !def.optional && def.key !== 'diet' && def.key !== 'jacketSize' && !(def.hideWhenThai && member.idDocument === 'thai_id') && !String(member[def.key] ?? '').trim())
     .map((def) => (member.idDocument === 'thai_id' && def.thai ? def.thai.label : def.label))
+  if (member.receptionDress === JACKET && !member.jacketSize && memberDefs(member.role, data).some((def) => def.key === 'jacketSize')) gaps.push('Jacket size')
   const diet = member.diet ?? []
   if (!diet.length) gaps.push('Food')
   else if (needsFoodDetails(diet) && !String(member.foodAllergyNotes ?? '').trim()) gaps.push('Food details')
   return gaps
 }
+
+/** The reception choice that needs a size. */
+export const JACKET = 'The IOL 2027 jacket'
 
 /** A food allergy needs a few words in Food details ("Other" too, on records from before 14 Dec 2026). */
 export const needsFoodDetails = (diet: string[]) => diet.some((d) => d === 'Other' || d.endsWith('allergy'))
@@ -154,6 +163,7 @@ export function personPayload(form: FormData, role: MemberRole, data: Delegation
     if (def.key === 'idDocument') { payload.idDocument = form.getAll(def.label).length ? 'thai_id' : 'passport'; continue }
     // Food details only go with "Other" or an allergy; with neither, anything left there is cleared.
     if (def.key === 'foodAllergyNotes' && !needsFoodDetails(form.getAll('Food').map(String))) { payload.foodAllergyNotes = null; continue }
+    if (def.key === 'jacketSize' && String(form.get('Royal reception dress') ?? '') !== JACKET) { payload.jacketSize = null; continue }
     const raw = String(form.get(def.label) ?? '').trim()
     if (def.key === 'role') { if (raw) payload.role = labelToRole[raw] ?? role; continue }
     if (def.key === 'teamId') { payload.teamId = data.teams.find((t) => t.name === raw)?.id ?? null; continue }
@@ -205,14 +215,13 @@ export const tripComplete = (trip?: TravelRecord) => Boolean(trip && trip.localD
  * One arrival or departure. `number` tells several trips in the same direction apart (Arrival 1, Arrival 2), and
  * `mode` is the transport chosen in the open form, which decides whether the airport and flight are asked.
  */
-export function tripRecord(direction: 'arrival' | 'departure', trip: TravelRecord | undefined, data: DelegationData, number?: number, mode?: 'organisers' | 'own', id?: string, typedDate?: string): PortalRecord {
+export function tripRecord(direction: 'arrival' | 'departure', trip: TravelRecord | undefined, data: DelegationData, number?: number, mode?: 'organisers' | 'own', id?: string): PortalRecord {
   const selfId = trip?.id ?? id ?? `new-${direction}`
   const { members, event, options } = data
-  // The organisers' transfers run on one day each way (testers' feedback, 14 Dec 2026); on another day only your own way.
+  // The organisers' transfers run on one day each way, at several times (meeting of 15 Dec 2026): choosing the
+  // transfer fixes the date, shown greyed out so the day is plain; your own way, any date.
   const transferDay = transferDays(event)[direction]
-  const date = typedDate ?? trip?.localDate ?? ''
-  const offDay = Boolean(date) && date !== transferDay
-  const transport = offDay ? 'own' : mode ?? trip?.transport ?? 'organisers'
+  const transport = mode ?? trip?.transport ?? 'organisers'
   const chosen = (trip?.memberIds ?? []).map((id) => members.find((m) => m.id === id)?.displayName).filter(Boolean)
   // Each person arrives once and leaves once: anyone already on another trip this way cannot be ticked here.
   const sameWay = data.travelRecords.filter((t) => t.direction === direction && t.id !== selfId).sort((a, b) => `${a.localDate}${a.localTime}${a.createdAt}`.localeCompare(`${b.localDate}${b.localTime}${b.createdAt}`))
@@ -244,14 +253,12 @@ export function tripRecord(direction: 'arrival' | 'departure', trip: TravelRecor
         { label: 'Changes', value: changes },
       ],
     fields: [
-      // The date first: it decides whether the organisers' transfer can be chosen.
-      { label: 'Date', value: date, kind: 'date', min: options.travelWindow.first, max: options.travelWindow.last, disabled: event.travelLocked,
-        help: own ? `The day you ${direction === 'arrival' ? 'reach the hotel' : 'leave the hotel'}.` : 'Bangkok local date.' },
       { label: transportLabel(direction), value: transportChoices[direction][own ? 1 : 0], kind: 'radio', options: transportChoices[direction], disabled: event.travelLocked,
         help: direction === 'arrival'
-          ? `The organisers meet flights at Suvarnabhumi (BKK) and Don Mueang (DMK) on ${longDate(transferDay)} only. Arriving on another day, you make your own way to the hotel.`
-          : `The organisers take everyone to Suvarnabhumi (BKK) and Don Mueang (DMK) on ${longDate(transferDay)} only. Leaving on another day, you make your own way to the airport.`,
-        unavailable: offDay ? { [transportChoices[direction][0]]: `Runs on ${longDate(transferDay)} only` } : undefined },
+          ? `The organisers meet flights at Suvarnabhumi (BKK) and Don Mueang (DMK) on ${longDate(transferDay)} only, at several times through the day. Arriving on another day? Choose your own way.`
+          : `The organisers take everyone to Suvarnabhumi (BKK) and Don Mueang (DMK) on ${longDate(transferDay)} only, at several times through the day. Leaving on another day? Choose your own way.` },
+      { label: 'Date', value: own ? trip?.localDate ?? '' : transferDay, kind: 'date', min: options.travelWindow.first, max: options.travelWindow.last, disabled: event.travelLocked || !own,
+        help: own ? `The day you ${direction === 'arrival' ? 'reach the hotel' : 'leave the hotel'}.` : `Fixed: the organisers’ ${direction === 'arrival' ? 'pickup' : 'drop-off'} runs on this day only.` },
       ...(own ? [] : [
         { label: airportLabel(direction), value: trip?.travelPoint && options.airports.includes(trip.travelPoint) ? trip.travelPoint : '', kind: 'select' as const, options: options.airports, disabled: event.travelLocked },
         { label: 'Flight number', value: trip?.flightServiceNumber ?? '', disabled: event.travelLocked, help: 'For example TG 661.' },
@@ -264,16 +271,16 @@ export function tripRecord(direction: 'arrival' | 'departure', trip: TravelRecor
   }
 }
 
-export function tripPayload(form: FormData, direction: 'arrival' | 'departure', members: Member[]) {
+export function tripPayload(form: FormData, direction: 'arrival' | 'departure', members: Member[], event: { hotelFirstNight: string; hotelLastNight: string }) {
   const names = form.getAll('People on this trip').map(String)
-  // The organisers' option is greyed out (so not sent) on a day without transfers: anything but it is your own way.
   const own = String(form.get(transportLabel(direction)) ?? '') !== transportChoices[direction][0]
   return {
     direction,
     transport: own ? 'own' : 'organisers',
     travelPoint: own ? null : String(form.get(airportLabel(direction)) ?? '') || null,
     flightServiceNumber: own ? (null as string | null) : String(form.get('Flight number') ?? '').trim() || null,
-    localDate: String(form.get('Date') ?? '') || null,
+    // With the organisers the date is fixed, and its greyed-out field is not sent.
+    localDate: own ? String(form.get('Date') ?? '') || null : transferDays(event)[direction],
     localTime: String(form.get('Time') ?? '') || null,
     peopleIds: members.filter((m) => names.includes(m.displayName)).map((m) => m.id),
   }

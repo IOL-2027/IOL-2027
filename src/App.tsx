@@ -601,7 +601,7 @@ function RegistrationDates() {
   return <ol className="reg-dates">
     <li className="reg-date reg-date-start"><h3>Registration opens</h3><strong>18 Jan 2027</strong><p>Fee amounts and the bank-transfer instructions are published.</p></li>
     <li className="reg-period reg-period-early"><p><strong>Early bird fee</strong> 18 Jan – 12 Mar</p></li>
-    <li className="reg-date reg-date-mid"><h3>Early bird deadline</h3><strong>12 Mar 2027</strong><p>Registrations whose proof of payment is received by this day pay the early bird fee.</p></li>
+    <li className="reg-date reg-date-mid"><h3>Early bird deadline</h3><strong>12 Mar 2027</strong><p>Fees transferred by this day are charged at the early bird rate.</p></li>
     <li className="reg-period reg-period-regular"><p><strong>Regular fee</strong> 13 Mar – 30 Apr</p></li>
     <li className="reg-date reg-date-end"><h3>Regular registration ends</h3><strong>30 Apr 2027</strong><p>Proof of payment received from 13 March pays the regular fee.</p></li>
   </ol>

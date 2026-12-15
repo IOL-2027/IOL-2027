@@ -46,6 +46,8 @@ export type Member = {
   observerCategory: string | null; displayName: string; badgeName: string | null; officialName: string | null
   passportName?: string | null; passportNumber?: string | null; passportNationality: string | null; idDocument?: 'passport' | 'thai_id'; dateOfBirth?: string | null
   genderForRoomAllocation: string | null; examLanguage: string | null; tshirtSize: string | null; poloSize: string | null
+  /** What they wear to the royal reception, and the jacket's size if it is the IOL 2027 jacket (15 Dec 2026). */
+  receptionDress?: string | null; jacketSize?: string | null
   foodAllergyNotes?: string | null; medicalAccessibilityNotes?: string | null; emergencyContact?: string | null
   roomTypePreference: string | null; email: string | null
   /** Set by the server from the guardian consent policy and the date of birth. */
@@ -62,6 +64,8 @@ export type Payment = {
   paymentReference: string; amountDue: string; invoiceCount: number; invoiceSplitNote: string | null; invoiceSplits: InvoiceSplit[] | null
   invoiceRecipientName: string | null; invoiceRecipientAddress: string | null; invoiceRecipientTin: string | null; invoiceNumber: string | null
   reviewNote: string | null; proofAttachmentId: string | null; feeTier: string; currency: string
+  /** The day of the bank transfer, given with the proof (from 15 Dec 2026). */
+  transferredOn?: string | null
   receiptNumber: string | null; reviewedAt: string | null
 }
 export type Delegation = {

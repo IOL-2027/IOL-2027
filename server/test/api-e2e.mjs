@@ -110,9 +110,14 @@ check('invoice saved, amount computed by server from the fee table', inv.status 
 check('the invoice is numbered like IOL2027/23', /^IOL2027\/\d+$/.test(inv.json.payment?.invoiceNumber ?? ''), JSON.stringify(inv.json.payment))
 const invPdf = await tl.get(`/api/registration/delegations/${thaiId}/invoice`)
 check('the invoice downloads as a PDF', invPdf.status === 200 && invPdf.headers.get('content-type') === 'application/pdf' && invPdf.text.startsWith('%PDF'), invPdf.status)
-const form = new FormData(); form.append('proof', new Blob(['%PDF-1.4 test proof'], { type: 'application/pdf' }), 'transfer.pdf')
+// The day of the transfer comes with the proof and sets the fee tier (meeting of 15 Dec 2026); not a day to come.
+const future = new FormData(); future.append('transferredOn', '2099-01-01'); future.append('proof', new Blob(['%PDF-1.4 test proof'], { type: 'application/pdf' }), 'transfer.pdf')
+check('a transfer date in the future is refused (400)', (await tl.post(`/api/registration/delegations/${thaiId}/payment-proof`, undefined, { form: future })).status === 400)
+const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10)
+const form = new FormData(); form.append('transferredOn', yesterday); form.append('proof', new Blob(['%PDF-1.4 test proof'], { type: 'application/pdf' }), 'transfer.pdf')
 const proof = await tl.post(`/api/registration/delegations/${thaiId}/payment-proof`, undefined, { form })
 check('proof upload -> awaiting_review', proof.status === 201 && proof.json.payment.status === 'awaiting_review', JSON.stringify(proof.json))
+check('the transfer date is kept, and a transfer before the early bird end keeps that rate', proof.json.payment.transferredOn === yesterday && proof.json.payment.feeTier === 'early_bird', JSON.stringify(proof.json.payment))
 const bad = new FormData(); bad.append('proof', new Blob(['x'], { type: 'text/plain' }), 'x.txt')
 check('non-PDF/JPG/PNG proof rejected', (await tl.post(`/api/registration/delegations/${thaiId}/payment-proof`, undefined, { form: bad })).status === 400)
 const added = await tl.post(`/api/registration/delegations/${thaiId}/members`, { role: 'contestant', displayName: 'Arun Songsiri', dateOfBirth: '2008-11-18' })
@@ -122,6 +127,7 @@ check('invoice details locked once the proof is in (409)', (await tl.put(`/api/r
 check('other delegation fields still save after the proof', (await tl.patch(`/api/registration/delegations/${thaiId}`, { welfareNote: 'None' })).status === 200)
 // Finance returns the proof: People stays open, and a new proof can be uploaded.
 const queued = (await S.finance.get('/api/admin/payments?status=awaiting_review')).json.payments.find((p) => p.delegationId === thaiId)
+check('Finance sees the transfer date', queued?.transferredOn === yesterday, JSON.stringify(queued))
 const returned = await S.finance.post(`/api/admin/payments/${queued.id}/reject`, { note: 'The amount is short.' })
 check('Finance returns the proof', returned.status === 200 && returned.json.payment.status === 'rejected', JSON.stringify(returned.json))
 check('People stays open after a returned proof', (await tl.patch(`/api/registration/members/${added.json.member.id}`, { badgeName: 'Arun' })).status === 200)
@@ -165,10 +171,16 @@ check('food must come from the list (400)', (await tl.patch(`/api/registration/m
 check('“No special diet” stands alone (400)', (await tl.patch(`/api/registration/members/${thaiLeaders[0].id}`, { diet: ['No special diet', 'Vegan'] })).status === 400)
 // Needs, not preferences (testers' feedback, 14 Dec 2026): the options that were dropped are refused, a food allergy is taken.
 check('a dropped food option (No pork) is refused (400)', (await tl.patch(`/api/registration/members/${thaiLeaders[0].id}`, { diet: ['No pork'] })).status === 400)
-const allergy = await tl.patch(`/api/registration/members/${thaiLeaders[0].id}`, { diet: ['Halal', 'Food allergy'], foodAllergyNotes: 'Peanuts: severe' })
+// The royal reception (meeting of 15 Dec 2026): the jacket asks for its size, and another choice clears it.
+const jacket = await tl.patch(`/api/registration/members/${thaiLeaders[0].id}`, { receptionDress: 'The IOL 2027 jacket', jacketSize: null })
+const jacketGaps = (await tl.post(`/api/registration/delegations/${thaiId}/submit`, { acknowledgeDressCode: true, acknowledgeInsurance: true })).json?.missing ?? []
+check('the jacket without a size leaves the size missing', jacket.status === 200 && jacketGaps.some((m) => m.endsWith('jacket size') || m.includes('jacket size,')), JSON.stringify(jacketGaps))
+const suit = await tl.patch(`/api/registration/members/${thaiLeaders[0].id}`, { receptionDress: 'Business attire', jacketSize: 'L' })
+check('business attire clears a jacket size', suit.status === 200 && suit.json.member.jacketSize === null, JSON.stringify(suit.json.member?.jacketSize))
+const allergy = await tl.patch(`/api/registration/members/${thaiLeaders[0].id}`, { diet: ['Halal', 'Nut allergy'], foodAllergyNotes: 'Peanuts: severe' })
 check('a food allergy with details saves', allergy.status === 200, JSON.stringify(allergy.json))
 const snapshot = (await tl.get(`/api/registration/delegations/${thaiId}`)).json
-const details = { badgeName: 'Test', officialName: 'Test Person', passportName: 'TEST PERSON', passportNumber: 'T1234567', passportNationality: 'Thai', dateOfBirth: '2008-01-01', genderForRoomAllocation: 'Male', tshirtSize: 'M', poloSize: 'M', emergencyContact: 'Test Contact +66 80 000 0000', diet: ['No special diet'], medicalAccessibilityNotes: 'None' }
+const details = { badgeName: 'Test', officialName: 'Test Person', passportName: 'TEST PERSON', passportNumber: 'T1234567', passportNationality: 'Thai', dateOfBirth: '2008-01-01', genderForRoomAllocation: 'Male', tshirtSize: 'M', poloSize: 'M', receptionDress: 'Business attire', emergencyContact: 'Test Contact +66 80 000 0000', diet: ['No special diet'], medicalAccessibilityNotes: 'None' }
 for (const m of snapshot.members) await tl.patch(`/api/registration/members/${m.id}`, { ...details, ...(m.role === 'contestant' ? { teamId: m.teamId ?? snapshot.teams[0].id, examLanguage: 'English' } : {}) })
 for (const t of snapshot.teams) await tl.patch(`/api/registration/teams/${t.id}`, { contestLanguage: t.contestLanguage ?? 'English' })
 const early = await tl.post(`/api/registration/delegations/${thaiId}/submit`, { acknowledgeDressCode: true, acknowledgeInsurance: true })
@@ -335,6 +347,7 @@ const guest = noRole.json.member.id
 const oddInput = [
   ['a date of birth written 31/12/2000', { dateOfBirth: '31/12/2000' }], ['a date of birth that does not exist (30 Feb)', { dateOfBirth: '2001-02-30' }],
   ['a date of birth in the future', { dateOfBirth: '2031-01-01' }], ['a T-shirt size not on the list', { tshirtSize: 'XXXXXXL' }],
+  ['a reception dress not one of the three', { receptionDress: 'Swimwear' }],
   ['an email without @', { email: 'not-an-email' }], ['a badge name of 500 characters', { badgeName: 'x'.repeat(500) }], ['a badge name given as a list', { badgeName: ['a'] }],
 ]
 for (const [label, body] of oddInput) {

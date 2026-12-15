@@ -6,7 +6,7 @@ import { api, ApiError, type DelegationData, type DelegationKind, type EmailsDat
 import { mail, personFieldGroups, sections, type Field, type PortalRecord, type Section, type SectionId } from './portalData'
 import { ConsentStep, consentDone, consentFiles, consentUnanswered } from './ConsentStep'
 import { ReviewSummary } from './ReviewStep'
-import { consentFor, listNames, needsFoodDetails, personFields, sameNameAs, personPayload, personRecord, photoFor, teamRecord, transferDays, transportChoices, transportLabel, tripComplete, tripPayload, tripRecord } from './live'
+import { consentFor, JACKET, listNames, needsFoodDetails, personFields, sameNameAs, personPayload, personRecord, photoFor, teamRecord, transferDays, transportChoices, transportLabel, tripComplete, tripPayload, tripRecord } from './live'
 import { FeeTable, InvoiceDetails, SelfSetup, TeamSetup, UnsavedNote, invoiceProblems, readInvoices, usd, type SetupBody } from './SetupForms'
 import { openReceipt } from './invoice'
 import { PhotoField } from './PhotoField'
@@ -53,6 +53,7 @@ function withDraft(record: PortalRecord, entries: Draft | undefined, people: boo
   const form = formOf(entries)
   const fields = record.fields.map((f) => {
     if (f.label === 'Food details') return { ...f, disabled: !needsFoodDetails(form.getAll('Food').map(String)), value: form.has(f.label) ? String(form.get(f.label)) : f.value }
+    if (f.label === 'Jacket size') return { ...f, disabled: String(form.get('Royal reception dress') ?? '') !== JACKET, value: form.has(f.label) ? String(form.get(f.label)) : f.value }
     if (f.disabled) return f
     if (f.kind === 'checkboxes') return { ...f, value: form.getAll(f.label).map(String).join(', ') }
     if (f.kind === 'radio') return { ...f, value: String(form.get(f.label) ?? f.value) }
@@ -100,15 +101,27 @@ function stepsFor(kind: DelegationKind, owes: boolean) {
   // "Before you begin" is an introduction, not a step: the numbered steps run from the first step to Submit.
   return { all, main, numbered: main.filter((s) => s.id !== 'start'), after: all.filter((s) => s.afterSubmission), required: all.filter((s) => s.required) }
 }
-/** Everyone in one order across People, Travel, Review and Consent: by role, then by team, then as they were added. */
+/**
+ * Everyone in one order across People, Travel, Review and Consent: team by team (A before B), each Team Leader before
+ * the team's contestants; then contestants not in a team yet, the observers, and a jury member or volunteer; then as
+ * they were added (meeting of 15 Dec 2026).
+ */
 const roleRank: Record<string, number> = { team_leader: 0, contestant: 1, observer: 2, jury: 3, volunteer: 4 }
+const teamRankOf = (data: DelegationData, m: Member) => {
+  const i = data.teams.findIndex((t) => t.id === m.teamId)
+  return m.role === 'team_leader' || m.role === 'contestant' ? (i < 0 ? 50 : i) : 100
+}
 function sortMembers(data: DelegationData): DelegationData {
-  const teamRank = (id?: string | null) => { const i = data.teams.findIndex((t) => t.id === id); return i < 0 ? 99 : i }
   const members = data.members.map((m, i) => ({ m, i }))
-    .sort((a, b) => (roleRank[a.m.role] ?? 9) - (roleRank[b.m.role] ?? 9) || teamRank(a.m.teamId) - teamRank(b.m.teamId) || a.i - b.i)
+    .sort((a, b) => teamRankOf(data, a.m) - teamRankOf(data, b.m) || (roleRank[a.m.role] ?? 9) - (roleRank[b.m.role] ?? 9) || a.i - b.i)
     .map(({ m }) => m)
   return { ...data, members }
 }
+/** The People list's headings: the team's name, then "Not in a team yet" and "Observers". */
+const peopleInOrder = (data: DelegationData) => data.members.map((member) => {
+  const rank = teamRankOf(data, member)
+  return { member, group: rank < 50 ? data.teams[rank].name : rank === 50 ? 'Not in a team yet' : member.role === 'observer' ? 'Observers' : undefined }
+})
 // Something owed: always for a country; for a jury member or volunteer, an amount due (an observer or a single room) or a
 // payment already with Finance. An unpaid invoice whose total went back to 0 does not count.
 const owesFor = (data: DelegationData) => (data.delegation.kind ?? 'country') === 'country' || data.fees.total > 0
@@ -132,6 +145,8 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   const [selected, setSelected] = useState<Partial<Record<SectionId, string>>>({})
   const [recordOpen, setRecordOpen] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  // The day of the bank transfer, asked with the proof's first files: it sets the fee tier (meeting of 15 Dec 2026).
+  const [transferDate, setTransferDate] = useState('')
   const [sectionError, setSectionError] = useState<ReactNode>(null)
   const [savedNote, setSavedNote] = useState('')
   const [busy, setBusy] = useState(false)
@@ -140,7 +155,6 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   // The transport chosen in each trip form, which decides whether its airport and flight are asked.
   const [tripModes, setTripModes] = useState<Record<string, 'organisers' | 'own'>>({})
   // The date typed in an open trip, which decides whether the organisers' transfer can be chosen.
-  const [tripDates, setTripDates] = useState<Record<string, string>>({})
   // People, Teams and Travel keep each record's changes until "Save changes" saves the whole step (25 Nov 2026), so
   // records can be filled in any order and several people or trips added before saving. Keys are "step:record id".
   const [drafts, setDrafts] = useState<Record<string, Draft>>({})
@@ -282,7 +296,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
       newRoles[id] = role
       const team = role === 'contestant' ? data.teams.find((t) => (teamCounts.get(t.id) ?? 0) < 4) : undefined
       if (team) teamCounts.set(team.id, (teamCounts.get(team.id) ?? 0) + 1)
-      return withDraft({ id, label: 'New person', meta: 'Not saved yet', status: 'attention', issue: 'Not saved yet', fields: personFields({ role, teamId: team?.id ?? null }, data) }, drafts[`people:${id}`], true)
+      return withDraft({ id, label: 'New person', meta: 'Not saved yet', status: 'attention', issue: 'Not saved yet', group: country ? 'Not saved yet' : undefined, fields: personFields({ role, teamId: team?.id ?? null }, data) }, drafts[`people:${id}`], true)
     })
     // The trips as they stand with unsaved changes, so someone ticked on one trip shows as taken on the others.
     const ticked = (key: string, saved: string[]) => {
@@ -297,7 +311,9 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     ] }
     const records: Partial<Record<SectionId, PortalRecord[]>> = {
       teams: data.teams.map((t) => withDraft(teamRecord(t, data), drafts[`teams:${t.id}`], false)),
-      people: [...data.members.map((m) => withDraft(personRecord(m, data), drafts[`people:${m.id}`], true)), ...newPersonRecords],
+      // By team, A before B, each with its Team Leader first; then the observers (testers' feedback, 14 Dec 2026, and
+      // the meeting of 15 Dec 2026: a Team B leader listed first read as Team B before Team A).
+      people: [...peopleInOrder(data).map(({ member, group }) => withDraft({ ...personRecord(member, data), group: country ? group : undefined }, drafts[`people:${member.id}`], true)), ...newPersonRecords],
       // Every arrival and departure saved, by date, then those added and not saved yet; an empty one to fill when a
       // direction has none.
       travel: (['arrival', 'departure'] as const).flatMap((dir) => {
@@ -306,13 +322,13 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
         const fresh = added.length || trips.length ? added : [`new-${dir}`]
         const several = trips.length + fresh.length > 1
         return [
-          ...trips.map((t, i) => withDraft(tripRecord(dir, t, tripData, several ? i + 1 : undefined, tripModes[t.id], t.id, tripDates[t.id]), drafts[`travel:${t.id}`], false)),
-          ...fresh.map((id, j) => withDraft(tripRecord(dir, undefined, tripData, several ? trips.length + j + 1 : undefined, tripModes[id], id, tripDates[id]), drafts[`travel:${id}`], false)),
+          ...trips.map((t, i) => withDraft(tripRecord(dir, t, tripData, several ? i + 1 : undefined, tripModes[t.id], t.id), drafts[`travel:${t.id}`], false)),
+          ...fresh.map((id, j) => withDraft(tripRecord(dir, undefined, tripData, several ? trips.length + j + 1 : undefined, tripModes[id], id), drafts[`travel:${id}`], false)),
         ]
       }),
     }
     return { d, kind, country, flow, steps, payment, paymentDone, proofIn, peopleOpen, submitted, records, placesLeft, newRoles }
-  }, [data, drafts, newPeople, newTrips, tripModes, tripDates])
+  }, [data, drafts, newPeople, newTrips, tripModes])
 
   // A step can leave the flow while it is open: Payment, when a jury member or volunteer takes back the single room or
   // the observer. The page then moves to the next step not yet done, rather than showing Payment under another step's
@@ -498,6 +514,11 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
         number.value = number.dataset[to] ?? ''
       }
     }
+    // Choosing the jacket opens its size; another choice greys it out again.
+    if (target instanceof HTMLSelectElement && target.name === 'Royal reception dress' && target.form) {
+      const size = target.form.querySelector<HTMLSelectElement>('select[name="Jacket size"]')
+      if (size) size.disabled = target.value !== JACKET
+    }
     // Ticking "Other" or an allergy opens the food details box; unticking them all greys it out again.
     if (target instanceof HTMLInputElement && target.name === 'Food' && target.form) {
       const box = target.form.querySelector<HTMLTextAreaElement>('textarea[name="Food details"]')
@@ -608,7 +629,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
       await api(`/api/registration/teams/${id}`, { method: 'PATCH', body: { name: String(form.get('Team name') ?? '').trim() || team?.name, contestLanguage: String(form.get('Team contest language') ?? '') || null } })
     } else if (step === 'travel') {
       const direction = isNew(id) ? (id.split('-')[1] as 'arrival' | 'departure') : data.travelRecords.find((t) => t.id === id)!.direction
-      const body = tripPayload(form, direction, data.members)
+      const body = tripPayload(form, direction, data.members, data.event)
       // A trip added and left empty is dropped rather than saved.
       if (isNew(id) && !body.localDate && !body.localTime && !body.flightServiceNumber && !body.peopleIds.length) return
       if (isNew(id)) await api(`/api/registration/delegations/${d.id}/travel`, { method: 'POST', body })
@@ -679,7 +700,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
       return null
     }
     if (savedNew.includes(selected[step] ?? '')) setSelected((s) => ({ ...s, [step]: undefined }))
-    clean('record'); setFieldErrors({}); setTripModes({}); setTripDates({})
+    clean('record'); setFieldErrors({}); setTripModes({})
     setSavedNote(done === 1 ? 'Saved.' : `${done} saved.`)
     // Two people with the same name: saved, and pointed out in case one was entered twice (testers' feedback, 14 Dec 2026).
     if (step === 'people' && fresh) {
@@ -770,7 +791,9 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   }
   // The proof is one or more files; each upload adds to it and sends it to Finance again.
   const uploadProof = (files: File[]) => run(async () => {
+    if (!proofFiles.length && !transferDate) { setFieldErrors({ proofDate: 'Enter the date of the transfer first, then choose the files.' }); return }
     const form = new FormData()
+    if (!proofFiles.length) form.append('transferredOn', transferDate)
     files.forEach((file) => form.append('proof', file))
     await api(`/api/registration/delegations/${d.id}/payment-proof`, { method: 'POST', form })
     await load()
@@ -1056,7 +1079,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   // things the organisers are doing, with the email that says when it is done (29 Nov 2026).
   const withYou: { key: string; text: ReactNode; to: SectionId }[] = []
   const withUs: { key: string; text: ReactNode; to?: SectionId }[] = []
-  if (owesFor(data) && (!payment || payment.status === 'awaiting_proof')) withYou.push({ key: 'transfer', to: 'payment', text: <>The bank transfer, then its proof uploaded in Payment{country && data.fees.tier === 'early_bird' ? <>: by {longDate(ev.earlyBirdEnds)} for the early bird rate</> : <>, by {longDate(country ? ev.registrationEnds : data.fees.dueDate)}</>}.</> })
+  if (owesFor(data) && (!payment || payment.status === 'awaiting_proof')) withYou.push({ key: 'transfer', to: 'payment', text: <>The bank transfer{country && data.fees.tier === 'early_bird' ? <> (by {longDate(ev.earlyBirdEnds)} for the early bird rate)</> : <> (by {longDate(country ? ev.registrationEnds : data.fees.dueDate)})</>}, then its proof uploaded in Payment.</> })
   if (payment?.status === 'rejected') withYou.push({ key: 'reproof', to: 'payment', text: 'A new proof of payment: the last one was returned.' })
   if (peopleOpen && consentFiles(data).length === 0 && data.members.length > 0) withYou.push({ key: 'consent', to: 'consent', text: country || data.members.length > 1 ? 'The signed consent forms (a parent or guardian signs for anyone under 18 on 21 July 2027).' : 'Your signed consent form.' })
   if (travelOutstanding && data.members.length > 0) withYou.push({ key: 'flights', to: 'travel', text: <>Flights, once booked: everyone on an arrival and a departure by {longDate(ev.travelDeadline)}.</> })
@@ -1137,7 +1160,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
 
       <div className="reg-home-foot">
         <dl>
-          {country && !paymentDone && <div><dt>Early bird rate</dt><dd>Proof of payment uploaded by {longDate(ev.earlyBirdEnds)}</dd></div>}
+          {country && !paymentDone && <div><dt>Early bird rate</dt><dd>Fees transferred by {longDate(ev.earlyBirdEnds)}</dd></div>}
           {owesFor(data) && !paymentDone && <div><dt>{country ? 'Regular rate ends' : 'Payment due'}</dt><dd>{longDate(country ? ev.registrationEnds : data.fees.dueDate)}</dd></div>}
           {country && <div><dt>Contest languages</dt><dd>Can change until {longDate(ev.languageLock)}</dd></div>}
           <div><dt>People details</dt><dd>By {longDate(ev.peopleDeadline)}</dd></div>
@@ -1175,8 +1198,9 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
         {activeId === 'people' && canAdd && country && <p className="reg-hint">Still to add: {[placesLeft.contestant > 0 && `${placesLeft.contestant} ${placesLeft.contestant === 1 ? 'contestant' : 'contestants'}`, placesLeft.observer > 0 && `${placesLeft.observer} ${placesLeft.observer === 1 ? 'observer' : 'observers'}`].filter(Boolean).join(' and ')}.</p>}
         {activeId === 'travel' && <p className="reg-hint">Add each flight once it is booked. People on different flights? Add an arrival or departure for each flight, and tick who is on it.</p>}
         <ul ref={listRef}>
-          {sectionRecords.map((record) => (
+          {sectionRecords.map((record, i) => (
             <li key={record.id} data-record={record.id}>
+              {record.group && record.group !== sectionRecords[i - 1]?.group && <span className="reg-record-group">{record.group}</span>}
               <button type="button" className={`reg-record${record.id === currentRecord?.id ? ' is-current' : ''}`} aria-current={record.id === currentRecord?.id ? 'true' : undefined} onClick={() => chooseRecord(record.id)}>
                 <span className="reg-record-name"><strong>{record.label}</strong><small>{record.meta}</small></span>
                 {edited.includes(keyOf(record.id)) ? <span className="reg-chip is-unsaved">Unsaved</span> : recordChip(record)}
@@ -1210,17 +1234,9 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
             if (activeId === 'travel' && (target.name === transportLabel('arrival') || target.name === transportLabel('departure'))) {
               const own = target.value === transportChoices.arrival[1] || target.value === transportChoices.departure[1]
               setTripModes((m) => ({ ...m, [currentRecord.id]: own ? 'own' : 'organisers' }))
-            }
-            // On a day without the organisers' transfer, the trip switches to your own way, and says why.
-            if (activeId === 'travel' && target.name === 'Date') {
-              setTripDates((m) => ({ ...m, [currentRecord.id]: target.value }))
-              const dir = (isNew(currentRecord.id) ? newTrips.find((t) => t.id === currentRecord.id)?.direction ?? currentRecord.id.split('-')[1]
-                : data.travelRecords.find((t) => t.id === currentRecord.id)?.direction) === 'departure' ? 'departure' : 'arrival'
-              const ownWay = e.currentTarget.querySelector<HTMLInputElement>(`input[type="radio"][value="${transportChoices[dir][1]}"]`)
-              if (target.value && ownWay && target.value !== transferDays(data.event)[dir]) {
-                ownWay.checked = true
-                setTripModes((m) => ({ ...m, [currentRecord.id]: 'own' }))
-              }
+              // The organisers' transfer fixes the date (it runs on one day): the greyed-out field shows that day.
+              const dateInput = e.currentTarget.querySelector<HTMLInputElement>('input[name="Date"]')
+              if (dateInput && !own) dateInput.value = transferDays(data.event)[target.name === transportLabel('departure') ? 'departure' : 'arrival']
             }
           }}>
           <button type="button" className="reg-btn-link reg-back-to-list" onClick={() => { snapshot(); setRecordOpen(false) }}><ArrowLeft size={16} aria-hidden="true" />All {section.records.plural}</button>
@@ -1505,7 +1521,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
                   <Handoff id="pay-handoff" title="Next: transfer the fees with your bank"
                     who="You and your bank, or whoever pays the invoice. The invoice and the account details are below."
                     when="A transfer from abroad usually takes 1 to 5 business days to arrive. Upload the bank’s proof of transfer as soon as you have it."
-                    know={<>Upload the proof in part 4 below{country && data.fees.tier === 'early_bird' ? <> by {longDate(ev.earlyBirdEnds)} to keep the early bird rate</> : <> by {longDate(data.fees.dueDate)}</>}. You get <EmailName subject={mail.proofReceived} /> straight away, and the payment is then verified against the bank statement.</>}
+                    know={<>{country && data.fees.tier === 'early_bird' ? <>Transfer by {longDate(ev.earlyBirdEnds)} to keep the early bird rate, then upload the proof in part 4 below.</> : <>Upload the proof in part 4 below by {longDate(data.fees.dueDate)}.</>} You get <EmailName subject={mail.proofReceived} /> straight away, and the payment is then verified against the bank statement.</>}
                     meanwhile={<>Your invoice details are saved: you can sign out, and come back to upload the proof. {country ? 'Teams can be done now; People opens once the proof is uploaded.' : 'The other steps can be done now.'}</>}
                     action={<button type="button" className="reg-btn reg-btn-secondary" onClick={() => open(nextOf('payment'))}>Continue to {sectionList.find((s) => s.id === nextOf('payment'))?.title} <ArrowRight size={18} aria-hidden="true" /></button>} />
                 )}
@@ -1522,7 +1538,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
                   </dl>
                   <span className="reg-visually-hidden" role="status">{copied ? `${copied} copied` : ''}</span>
                   {(!payment || payment.status === 'awaiting_proof') && data.fees.tier === 'early_bird' && (
-                    <p className="reg-hint reg-card-foot">To pay the early bird price, upload the proof of payment by {longDate(ev.earlyBirdEnds)}. The day you upload it counts, not the day you transfer, so upload it as soon as your bank gives it to you. Fees are in US dollars, so exchange rates do not change the amount.</p>
+                    <p className="reg-hint reg-card-foot">The early bird rate goes by the date of your transfer: a transfer made by {longDate(ev.earlyBirdEnds)} keeps it, even if the proof is uploaded later. Fees are in US dollars, so exchange rates do not change the amount.</p>
                   )}
                 </Card>
 
@@ -1556,7 +1572,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
                   </> : <p className="reg-muted reg-card-empty">Save the invoice details first.</p>}
                 </Card>
 
-                <Card id="pay-transfer" number={3} done={paymentDone} title="Transfer the full amount" intro={`Make sure the full ${usd(data.fees.total)} arrives in this account, and upload the proof by ${longDate(data.fees.dueDate)}${country && data.fees.tier === 'early_bird' ? ' to keep the early bird rate' : ''}.`}>
+                <Card id="pay-transfer" number={3} done={paymentDone} title="Transfer the full amount" intro={country && data.fees.tier === 'early_bird' ? `Make sure the full ${usd(data.fees.total)} arrives in this account. Transfer by ${longDate(ev.earlyBirdEnds)} to keep the early bird rate.` : `Make sure the full ${usd(data.fees.total)} arrives in this account, and upload the proof by ${longDate(data.fees.dueDate)}.`}>
                   {data.bank
                     ? <dl className="reg-ref reg-bank">
                       <div><dt>Beneficiary</dt><dd>{data.bank.beneficiaryName}{data.bank.beneficiaryAddress && <small>{data.bank.beneficiaryAddress}</small>}</dd></div>
@@ -1595,6 +1611,17 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
                       ))}
                     </ul>
                   )}
+                  {canUpload && !proofFiles.length && (
+                    <div className={`reg-field reg-proof-date${fieldErrors.proofDate ? ' has-error' : ''}`}>
+                      <label className="reg-label-text" htmlFor="proof-date">Date of the transfer</label>
+                      <p className="reg-hint" id="proof-date-hint">The day your bank made the transfer, as on the proof. {country ? `It decides the rate: by ${longDate(ev.earlyBirdEnds)}, the early bird rate. ` : ''}It is checked against the bank statement.</p>
+                      {fieldErrors.proofDate && <p className="reg-error" id="proof-date-error"><CircleAlert size={16} aria-hidden="true" />{fieldErrors.proofDate}</p>}
+                      <input id="proof-date" type="date" className="reg-control" value={transferDate} max={new Date().toISOString().slice(0, 10)} disabled={busy}
+                        aria-describedby={`proof-date-hint${fieldErrors.proofDate ? ' proof-date-error' : ''}`} aria-invalid={fieldErrors.proofDate ? true : undefined}
+                        onChange={(e) => { setTransferDate(e.target.value); if (fieldErrors.proofDate) setFieldErrors({}) }} />
+                    </div>
+                  )}
+                  {payment?.transferredOn && <p className="reg-hint">Transferred on {longDate(payment.transferredOn)}.</p>}
                   {canUpload && (
                     <div className={`reg-field reg-field-wide${fieldErrors.proof ? ' has-error' : ''}`}>
                       <span className="reg-label-text" id="proof-label">{proofFiles.length ? 'Add more files' : 'Proof of transfer'}</span>
