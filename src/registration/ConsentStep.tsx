@@ -68,7 +68,7 @@ export function ConsentStep({ data, busy, country, error, onUpload, onRemove, on
     <form onSubmit={submit} noValidate data-dirty-key="consent">
       <div className="reg-cards">
         {!self && !files.length && (
-          <Handoff id="consent-handoff" title="Consent for personal data and photo / video recordings"
+          <Handoff id="consent-handoff" title="Consent for personal data and photos / video recordings"
             who="Each person signs their own form; for anyone under 18 on 21 July 2027, a parent or guardian signs."
             when="Collecting the signatures can take a week or two, especially where parents sign."
             know={<>When the signed forms are back with you: upload each one on that person’s row in part 1, then tick each person’s answer in part 2. Both parts are needed to submit.</>}
