@@ -136,7 +136,7 @@ function ResetPassword({ initialEmail, onDone, onBack, haveCode = false }: { ini
       <form ref={formRef} className="reg-account-card" onSubmit={submit} noValidate key={step}>
         {step === 'email' ? <>
           <h2 ref={headingRef} tabIndex={-1}>Reset your password</h2>
-          <p className="reg-lede">Enter the email address you sign in with. We will send a 6-digit code to choose a new password.</p>
+          <p className="reg-lede">Enter the email address you sign in with. We will send you a 6-digit code so you can choose a new password.</p>
           <TextField name="email" label="Email address" type="email" autoComplete="email" defaultValue={email} error={errors.email} />
           <div className="reg-account-actions">
             <button type="submit" className="reg-btn reg-btn-primary" disabled={busy}>{busy ? 'Sending…' : 'Send a code'} <ArrowRight size={18} aria-hidden="true" /></button>
@@ -144,7 +144,7 @@ function ResetPassword({ initialEmail, onDone, onBack, haveCode = false }: { ini
           </div>
         </> : <>
           <h2 ref={headingRef} tabIndex={-1}>Choose a new password</h2>
-          <p className="reg-lede">Enter the code from the email and a new password. Signing in elsewhere will end, so only you stay signed in.</p>
+          <p className="reg-lede">Enter the code from the email and a new password. You will be signed out everywhere else, so only you stay signed in.</p>
           <DevCode code={code} />
           <TextField name="email" label="Email address" type="email" autoComplete="email" defaultValue={email} error={errors.email} />
           <TextField name="code" label="Code from the email" inputMode="numeric" autoComplete="one-time-code" maxLength={6} className="reg-control reg-control-otp" error={errors.code} />
@@ -368,7 +368,7 @@ export function VerifyEmail({ user, developmentCode, fresh, onVerified, onSignOu
         <h2>{fresh ? 'Check your email' : 'One step left: your email'}</h2>
         <p className="reg-lede">{fresh
           ? <>We sent a 6-digit code to <strong>{address}</strong>. It expires in 30 minutes.</>
-          : <>Your account is set up, but the email address still needs checking. We sent a new 6-digit code to <strong>{address}</strong>.</>}</p>
+          : <>Your account is set up, but the email address still needs verifying. We sent a new 6-digit code to <strong>{address}</strong>.</>}</p>
         <p className="reg-hint reg-verify-from">Look for an email from <strong>{mail.from}</strong>, “{mail.verification}”. Every email about your registration comes from this address, so add it to your contacts.</p>
         <DevCode code={code} />
         <div className={`reg-field${error ? ' has-error' : ''}`}>

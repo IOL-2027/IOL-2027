@@ -324,7 +324,7 @@ export function registerAdminRoutes(app, { signedIn }) {
         const row = (await client.query(`UPDATE invite_codes SET fee_category = $1, max_teams = $2, updated_at = now() WHERE id = $3 RETURNING *`, [category, category === 'non_accredited' ? 1 : 2, invite.id])).rows[0]
         const d = (await client.query('SELECT * FROM delegations WHERE invite_code_id = $1 FOR UPDATE', [invite.id])).rows[0]
         if (d) {
-          if (category === 'non_accredited' && d.number_of_teams > 1) throw new HttpError(409, `${d.country_territory} has registered two teams; a country that is not accredited can register one. Ask the Team Leader to change it first.`)
+          if (category === 'non_accredited' && d.number_of_teams > 1) throw new HttpError(409, `${d.country_territory} has registered two teams; a country that is not accredited can register one. Ask the national representative to change it first.`)
           const updated = (await client.query('UPDATE delegations SET fee_category = $1, updated_at = now() WHERE id = $2 RETURNING *', [category, d.id])).rows[0]
           const { fees } = await loadSettings(client)
           const open = (await client.query(`SELECT id, fee_tier FROM payments WHERE delegation_id = $1 AND status IN ('awaiting_proof', 'rejected')`, [d.id])).rows
@@ -393,7 +393,7 @@ export function registerAdminRoutes(app, { signedIn }) {
       columns: [['country_territory', 'Country'], ['team_name', 'Team'], ['role', 'Role'], ['display_name', 'Display name'], ['badge_name', 'Badge name'],
         ['official_name', 'Official name'], ['id_document_text', 'ID document'], ['passport_name', 'Name on passport or ID card'], ['passport_number', 'Passport or ID card number'], ['passport_nationality', 'Nationality'],
         ['date_of_birth', 'Date of birth'], ['gender_for_room_allocation', 'Gender (rooming)'], ['exam_language', 'Individual contest language'], ['tshirt_size', 'T-shirt'],
-        ['polo_size', 'Polo'], ['email', 'Email'], ['single_room', 'Single room'], ['diet_text', 'Food'], ['food_allergy_notes', 'Food details'],
+        ['polo_size', 'Polo'], ['reception_dress', 'Royal reception dress'], ['jacket_size', 'Jacket size'], ['email', 'Email'], ['single_room', 'Single room'], ['diet_text', 'Food'], ['food_allergy_notes', 'Food details'],
         ['medical_accessibility_notes', 'Medical or accessibility'], ['emergency_contact', 'Emergency contact'], ['photo_consent_text', 'Consents (signed form)'],
         ['needs_guardian_consent', 'Needs guardian consent'], ['has_guardian_consent', 'Guardian consent uploaded'], ['stage', 'Status'], ['missing_details', 'Missing details']],
       rows: async () => (await peopleRows()).map((row) => ({ ...row, id_document_text: row.id_document === 'thai_id' ? 'Thai ID card' : 'Passport', single_room: singleRoom(row), diet_text: dietText(row), photo_consent_text: yesNo(row.photo_consent) })),
@@ -735,7 +735,7 @@ export function registerAdminRoutes(app, { signedIn }) {
     const fullName = requiredString(req.body.fullName, 'Full name')
     const role = requiredString(req.body.role, 'Role')
     if (!isEmail(email)) throw new HttpError(400, 'Enter a valid email address.')
-    if (!STAFF_ROLES.includes(role)) throw new HttpError(400, 'Choose a staff role. Team Leaders sign up with an invitation code.')
+    if (!STAFF_ROLES.includes(role)) throw new HttpError(400, 'Choose a staff role. National representatives sign up with an invitation code.')
     const existing = await query('SELECT 1 FROM accounts WHERE lower(email) = $1', [email])
     if (existing.rowCount) throw new HttpError(409, 'An account with this email already exists.')
     // The random password is never shown to anyone; the person sets their own with the emailed code.
@@ -761,7 +761,7 @@ export function registerAdminRoutes(app, { signedIn }) {
     if (!account) throw new HttpError(404, 'Account not found.')
     const role = req.body.role ?? account.role
     if (!ROLES.includes(role)) throw new HttpError(400, 'Unknown role.')
-    if (role !== account.role && !STAFF_ROLES.includes(role)) throw new HttpError(400, 'Team Leader and participant accounts are created through registration, not by changing a role.')
+    if (role !== account.role && !STAFF_ROLES.includes(role)) throw new HttpError(400, 'National representative and participant accounts are created through registration, not by changing a role.')
     const disabled = 'disabled' in req.body ? Boolean(req.body.disabled) : Boolean(account.disabled_at)
     const result = await query(
       `UPDATE accounts SET role = $1, disabled_at = CASE WHEN $2 THEN COALESCE(disabled_at, now()) ELSE NULL END, updated_at = now()

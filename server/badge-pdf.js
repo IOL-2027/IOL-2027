@@ -25,6 +25,10 @@ const MARGIN = mm(7)
 const colour = { ink: '#160c1b', muted: '#5f5565', plum: '#681f7a', gold: '#eda363', onPlum: '#eadcef', onGold: '#3a2a35', white: '#ffffff' }
 // Each group's band, the text on it, the strip along the bottom and the role beside the QR. White on every dark band
 // is above 7:1; the country line is gold, or a paler gold where plain gold would fall below 4.5:1.
+// The photo consent dot in the top corner (meeting of 15 Dec 2026): blue, may be photographed; orange, please do not.
+// Two colours that anyone (also with colour blindness) can tell apart, but not the green and red of go and stop, so
+// nobody feels singled out. No dot: not answered, or event staff.
+const PHOTO_DOT = { yes: '#2f6fd6', no: '#f08a24' }
 const groups = {
   contestant: { band: colour.plum, name: colour.white, fullName: colour.onPlum, place: colour.gold, strip: colour.gold, role: colour.plum },
   team_leader: { band: '#0f5c5a', name: colour.white, fullName: '#d2e9e6', place: '#f7c98c', strip: colour.gold, role: '#0f5c5a' },
@@ -184,6 +188,7 @@ function drawBadge(doc, badge, x, y, bleed, logo) {
   doc.rect(x - bleed, y - bleed, WIDTH + 2 * bleed, HEIGHT + 2 * bleed).fill(colour.white)
   doc.rect(x - bleed, y + BAND_TOP, WIDTH + 2 * bleed, BAND_BOTTOM - BAND_TOP).fill(look.band)
   doc.rect(x - bleed, y + STRIP_TOP, WIDTH + 2 * bleed, HEIGHT - STRIP_TOP + bleed).fill(look.strip)
+  if (typeof badge.photo === 'boolean') doc.circle(x + WIDTH - mm(5.2), y + mm(5.2), mm(2.2)).fill(badge.photo ? PHOTO_DOT.yes : PHOTO_DOT.no)
 
   // Header: the logo, and the event beside it
   const logoHeight = mm(26)

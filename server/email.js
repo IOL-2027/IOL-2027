@@ -227,7 +227,7 @@ export function buildPaymentConfirmedEmail({ countryTerritory, fullName, payment
     ])}
     ${notice(kind === 'country' ? '<strong>Next: add your flights.</strong> Enter each person’s arrival and departure, with flight number, date and time, in the Travel step. Once your registration is submitted and everyone’s travel is in, we will email you everyone’s badges.' : '<strong>Next: add your flights.</strong> Enter your arrival and departure in the Travel step. Once your registration is submitted and your travel is in, we will email you your badge.')}
     ${button('Add flight details', travelUrl)}
-    ${p(`Your e-receipt is in the Payment step of the registration system: <a href="${paymentUrl}" style="color:${C.ink}">download the receipt</a>.`, SMALL)}
+    ${p(`Your e-receipt is in the Payment step of the registration portal: <a href="${paymentUrl}" style="color:${C.ink}">download the receipt</a>.`, SMALL)}
   `
   return { subject, html: layout(preview, body, reasonFor(kind)) }
 }
@@ -235,7 +235,7 @@ export function buildPaymentConfirmedEmail({ countryTerritory, fullName, payment
 export function buildRegistrationSubmittedEmail({ countryTerritory, fullName, numberOfTeams, numberOfObservers, paymentConfirmed, travelComplete, travelUrl, kind = 'country', owes = true, peopleDeadline, travelDeadline }) {
   const country = kind === 'country'
   const subject = 'Registration submitted — IOL 2027'
-  const preview = country ? `The registration for ${countryTerritory} is submitted. Your invoice is attached.` : `Your IOL 2027 registration is submitted.${owes ? ' Your invoice is attached.' : ''}`
+  const preview = country ? `The registration for ${countryTerritory} has been submitted. Your invoice is attached.` : `Your IOL 2027 registration has been submitted.${owes ? ' Your invoice is attached.' : ''}`
   const paid = paymentConfirmed || !owes
   const settled = paid && travelComplete
   const next = [
@@ -260,8 +260,8 @@ export function buildRegistrationSubmittedEmail({ countryTerritory, fullName, nu
     ${notice(`<strong>What happens next</strong><ul style="margin:8px 0 0;padding-left:20px">${next.map((item) => `<li style="margin:4px 0">${item}</li>`).join('')}</ul>`, settled ? C.jade : C.orange)}
     ${travelComplete ? button('See where everything stands', travelUrl.replace('step=travel', 'step=submit')) : button('Add flight details', travelUrl)}
     ${p(peopleDeadline && travelDeadline
-      ? `You can still change ${country ? 'people’s details' : 'your details'} in the registration system until ${longDate(peopleDeadline)}, and flights until ${longDate(travelDeadline)}.`
-      : 'You can still update people and travel in the registration system.', SMALL)}
+      ? `You can still change ${country ? 'people’s details' : 'your details'} in the registration portal until ${longDate(peopleDeadline)}, and flights until ${longDate(travelDeadline)}.`
+      : 'You can still update people and travel in the registration portal.', SMALL)}
   `
   return { subject, html: layout(preview, body, reasonFor(kind)) }
 }
@@ -322,8 +322,8 @@ export function buildBadgesEmail({ countryTerritory, fullName, people, removed =
       <tbody>${rows}</tbody>
     </table>
     ${notice('Each badge has a personal QR code. Staff scan it at the arrival desk and at event checkpoints. Forward each person their own PDF, with their transfers listed above: the code scans from a phone screen as well as from the printed badge you collect in Bangkok.')}
-    ${people.some((person) => (person.transfers ?? []).some((line) => /to follow/i.test(line))) ? p('Pickup times still to follow are emailed separately, as soon as the transport team plans the buses.', SMALL) : ''}
-    ${p(`To correct a name, change it in the People step of the <a href="${portalUrl}/?step=people" style="color:${C.ink}">registration system</a>, or reply to this email. Changes reach you the next morning, with every badge attached again.`, SMALL)}
+    ${people.some((person) => (person.transfers ?? []).some((line) => /to follow/i.test(line))) ? p('Any pickup times still to come will be emailed separately, as soon as the transport team plans the buses.', SMALL) : ''}
+    ${p(`To correct a name, change it in the People step of the <a href="${portalUrl}/?step=people" style="color:${C.ink}">registration portal</a>, or reply to this email. Changes reach you the next morning, with every badge attached again.`, SMALL)}
   `
   return { subject, html: layout(preview, body, reasonFor(kind)) }
 }
@@ -371,7 +371,7 @@ export function buildPasswordCodeEmail({ fullName, code, setup, portalUrl, email
     ${h1(setup ? 'Set your password' : 'Reset your password')}
     ${p(`Hi ${esc(fullName || 'there')},`)}
     ${p(setup
-      ? 'An IOL 2027 organiser created a staff account for you. Use the button below: it opens the page to set your password, with your email address filled in. Enter this code there.'
+      ? 'An IOL 2027 organiser has created a staff account for you. Use the button below: it opens the page to set your password, with your email address filled in. Enter this code there.'
       : 'Someone asked to reset the password for your IOL 2027 account. Enter this code on the sign-in page to choose a new password.')}
     ${codeBlock(code, expiry)}
     ${setup && portalUrl ? button('Set your password', `${portalUrl}/staff?reset=${encodeURIComponent(email ?? '')}`) : ''}

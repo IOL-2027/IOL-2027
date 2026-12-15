@@ -224,11 +224,11 @@ export function TeamSetup({ data, locked, busy, error, dirty, onTouched, onSave,
       <div className="reg-cards">
         {locked && (
           <p className="reg-aside reg-aside-lock"><Lock size={18} aria-hidden="true" />
-            <span>Teams, observers and single rooms are locked, because your proof of payment is uploaded and they set the amount you paid. To change them, email the organisers at <a href="mailto:iol2027.th@gmail.com">iol2027.th@gmail.com</a>. The names can still change.</span>
+            <span>Teams, observers and single rooms are locked, because your proof of payment has been uploaded and they set the amount you paid. To change them, email the organisers at <a href="mailto:iol2027.th@gmail.com">iol2027.th@gmail.com</a>. The names can still change.</span>
           </p>
         )}
         <Card id="setup-delegation" title="Main contact"
-          intro={`You are the national representative: your country’s one main contact for the organisers, even with two teams. The country and fee rate come from your invitation code; if they look wrong, email the organisers.`}>
+          intro={`You are the national representative: your country’s main contact for the organisers, even with two teams. The country and fee rate come from your invitation code; if they look wrong, email the organisers.`}>
           <Facts compact items={[
             { label: 'Country or territory', value: d.countryTerritory },
             { label: 'Fee rate', value: data.fees.categoryLabel, help: d.feeCategory === 'previous_host' ? 'Countries that have hosted the IOL pay a lower team fee.' : d.feeCategory === 'non_accredited' ? 'Not yet accredited: one team.' : undefined },
@@ -255,7 +255,7 @@ export function TeamSetup({ data, locked, busy, error, dirty, onTouched, onSave,
         </Card>
 
         <Card id="setup-numbers" title="Teams"
-          intro={`Each team is four contestants and a Team Leader, whose place is in the team fee.${perTeam ? ` A team may also bring ${perTeam === 1 ? 'an observer' : `up to ${perTeam} observers`}, for example a parent or someone from your national olympiad.` : ''} You name the contestants and observers later, in People.`}>
+          intro={`Each team has four contestants and a Team Leader, whose place is included in the team fee.${perTeam ? ` A team may also bring ${perTeam === 1 ? 'an observer' : `up to ${perTeam} observers`}, for example a parent or someone from your national olympiad.` : ''} You name the contestants and observers later, in People.`}>
           <div className="reg-grid">
             <LiveSelect id="setup-number-of-teams" label="Number of teams" value={String(teams)} options={oneTeamOnly ? ['1'] : ['1', '2']} onChange={(v) => setTeams(Number(v))} disabled={locked}
               help={oneTeamOnly ? 'A country or territory that is not accredited registers one team.' : 'One or two. Only accredited countries and territories may bring a second team, which costs more than the first.'} />
@@ -302,14 +302,14 @@ export function TeamSetup({ data, locked, busy, error, dirty, onTouched, onSave,
           {named > shown.length && (
             <p className="reg-aside reg-aside-warn reg-card-foot"><Info size={18} aria-hidden="true" />
               <span>{locked
-                ? <>People names {named} {named === 1 ? 'observer' : 'observers'}, more than you paid for. Remove the extra {named - shown.length === 1 ? 'one' : 'ones'} in People, or email the organisers to add an observer.</>
-                : <>People already names {named} {named === 1 ? 'observer' : 'observers'}, more than you have here. Add an observer back, or remove the extra {named - shown.length === 1 ? 'one' : 'ones'} in People, so your fees cover everyone who comes.</>}</span>
+                ? <>People lists {named} {named === 1 ? 'observer' : 'observers'}, more than you paid for. Remove the extra {named - shown.length === 1 ? 'one' : 'ones'} in People, or email the organisers to add an observer.</>
+                : <>People already lists {named} {named === 1 ? 'observer' : 'observers'}, more than you have here. Add an observer back, or remove the extra {named - shown.length === 1 ? 'one' : 'ones'} in People, so your fees cover everyone who comes.</>}</span>
             </p>
           )}
           <span className="reg-visually-hidden" role="status">{announce}</span>
         </Card>
 
-        <Card id="setup-rooms" title="Single rooms" intro={`Team Leaders and observers share twin rooms. Anyone who would rather have a room to themselves can ask for a single room, at ${usd(rules.singleRoomFee)} more. Contestants share a twin room with another contestant of the same gender. The organisers arrange the pairs, so a roommate may be from another team.`}>
+        <Card id="setup-rooms" title="Single rooms" intro={`Team Leaders and observers share twin rooms. Anyone who would rather have a room to themselves can ask for a single room, at ${usd(rules.singleRoomFee)} more. Contestants share a twin room with another contestant of the same gender. We pair teammates where we can; a contestant with no teammate of the same gender shares with a contestant from another team.`}>
           <div className="reg-grid">
             {rooms.map((r) => <LiveSelect key={r.id} id={r.id} label={r.label} value={r.value} options={singleAnswers} placeholder="Choose…" error={errors[r.id]} onChange={(v) => { r.set(v); onTouched(); clearError(r.id) }} disabled={locked} />)}
           </div>
@@ -392,7 +392,7 @@ export function SelfSetup({ data, locked, submitted = false, busy, error, dirty,
       <div className="reg-cards">
         {locked && (
           <p className="reg-aside reg-aside-lock"><Lock size={18} aria-hidden="true" />
-            <span>Your room and observer choices are locked, because {submitted && !data.payments.some((p) => ['awaiting_review', 'approved', 'rejected'].includes(p.status)) ? 'your registration is submitted' : 'your proof of payment is uploaded'}. To change them, email the organisers at <a href="mailto:iol2027.th@gmail.com">iol2027.th@gmail.com</a>. Your name can still change.</span>
+            <span>Your room and observer choices are locked, because {submitted && !data.payments.some((p) => ['awaiting_review', 'approved', 'rejected'].includes(p.status)) ? 'your registration has been submitted' : 'your proof of payment has been uploaded'}. To change them, email the organisers at <a href="mailto:iol2027.th@gmail.com">iol2027.th@gmail.com</a>. Your name can still change.</span>
           </p>
         )}
         <Card id="self-about" title="About you" intro={jury ? 'You are registering as a member of the IOL 2027 jury.' : 'You are registering as an IOL 2027 volunteer.'}>
@@ -591,7 +591,7 @@ export function InvoiceDetails({ data, payment, disabled, errors, onTouched }: {
       <div className="reg-invoice-add">
         {count < MAX_INVOICES
           ? <button type="button" id="invoice-add" className="reg-btn-link reg-add-link" onClick={add}><Plus size={16} aria-hidden="true" />Add another invoice</button>
-          : <p className="reg-hint">That is the most: up to {MAX_INVOICES} invoices.</p>}
+          : <p className="reg-hint">You can have up to {MAX_INVOICES} invoices.</p>}
         {!split && <p className="reg-hint">Only if several organisations each pay part of the fees. Each invoice then gets its own payer and amount.</p>}
       </div>
     )}

@@ -91,7 +91,8 @@ export function FieldControl({ field, idPrefix, error, wide, disabled }: FieldPr
       ) : kind === 'select' ? (
         <select {...common}>
           <option value="">Choose…</option>
-          {options.map((option) => <option key={option} value={option}>{option}</option>)}
+          {/* An option that cannot be chosen here shows greyed out, with why. */}
+          {options.map((option) => <option key={option} value={option} disabled={Boolean(field.unavailable?.[option])}>{field.unavailable?.[option] ? `${option} (${field.unavailable[option]})` : option}</option>)}
         </select>
       ) : kind === 'textarea' ? (
         <textarea {...common} rows={3} />

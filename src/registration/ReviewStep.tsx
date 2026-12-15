@@ -97,7 +97,7 @@ export function ReviewSummary({ data }: { data: DelegationData }) {
         <h3 id="review-travel-title"><Plane size={18} aria-hidden="true" />Travel</h3>
         <TripTable title="Arrivals" trips={travelRecords.filter((t) => t.direction === 'arrival')} data={data} />
         <TripTable title="Departures" trips={travelRecords.filter((t) => t.direction === 'departure')} data={data} />
-        {offTrip.length > 0 && <p className="reg-aside reg-aside-warn"><CircleAlert size={18} aria-hidden="true" /><span>Not on an arrival and a departure yet: {offTrip.join(', ')}. Everyone needs both, those who make their own way too. Add them in Travel.</span></p>}
+        {offTrip.length > 0 && <p className="reg-aside reg-aside-warn"><CircleAlert size={18} aria-hidden="true" /><span>Not on an arrival and a departure yet: {offTrip.join(', ')}. Everyone needs both, including those who make their own way. Add them in Travel.</span></p>}
       </section>
 
       <p className="reg-hint reg-review-foot">Built from {peopleStep} and Travel: to change something, change it there. Seen only by the organising team, under Thailand’s Personal Data Protection Act (PDPA) and the GDPR; every download is logged. Kept for 5 years after IOL 2027, then securely deleted, as set out on the consent forms.</p>
