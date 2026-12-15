@@ -220,7 +220,7 @@ function OutLink({ href, children }: { href: string; children: React.ReactNode }
 
 function About() {
   return <div className="about-page"><PageIntro eyebrow="About the Olympiad" title="What is the International Linguistics Olympiad?" body="IOL is one of the International Science Olympiads: a yearly meeting of young problem-solvers who decode the structures hidden inside human language." />
-    <section className="two-col wrap"><div><p className="eyebrow">What happens</p><h2>Reasoning through pattern, verified by rigor.</h2></div><div className="prose"><p>Problems may draw on any language in the world. Contestants discover patterns, test hypotheses and explain systems they have never seen before. No knowledge of particular languages or of linguistic theory is assumed.</p><p>Each accredited country or territory may send up to two teams. A contest team has no more than four contestants and one team leader. Contestants take part in both an individual round and a collaborative team round.</p><p>Careful observation, hypothesis testing and a clear explanation matter more than memorised vocabulary.</p></div></section>
+    <section className="two-col wrap"><div><p className="eyebrow">What happens</p><h2>Reasoning through pattern, verified by rigour.</h2></div><div className="prose"><p>Problems may draw on any language in the world. Contestants discover patterns, test hypotheses and explain systems they have never seen before. No knowledge of particular languages or of linguistic theory is assumed.</p><p>Each accredited country or territory may send up to two teams. A contest team has no more than four contestants and one Team Leader. Contestants take part in both an individual round and a collaborative team round.</p><p>Careful observation, hypothesis testing and a clear explanation matter more than memorised vocabulary.</p></div></section>
 
     <section className="about-block wrap">
       <header className="about-head"><p className="eyebrow">The contests</p><h2>Two contests in one week.</h2><p>Every problem is self-contained: everything needed to solve it is on the page.</p></header>
@@ -413,7 +413,7 @@ const hostDetails: HostDetail[] = [
     ...hosts[0], id: 'posn', title: 'POSN', subtitle: 'The Promotion of Academic Olympiad and Development of Science Education Foundation', thaiName: 'สอวน.',
     kicker: 'Host 01 · Foundation', role: 'Host foundation', summary: 'Runs Thailand’s linguistics olympiad', url: 'https://www.posn.or.th/en/', site: 'posn.or.th',
     about: [
-      'Founded in 1998, POSN supports high school students across Thailand who show exceptional ability in science and mathematics. With the science faculties of 20 public universities, it runs olympiad camps and the contests that select Thailand’s teams for international olympiads.',
+      'Founded in 1998, POSN supports high-school students across Thailand who show exceptional ability in science and mathematics. With the science faculties of 20 public universities, it runs olympiad camps and the contests that select Thailand’s teams for international olympiads.',
       'Linguistics is one of its olympiads. The Thailand Linguistics Olympiad, which POSN organises with the Department of Linguistics at Chulalongkorn University, selects the team Thailand sends to the IOL.',
       'POSN has helped host international olympiads in Thailand before, including the International Physics Olympiad in 2011 and the International Olympiad on Astronomy and Astrophysics in 2017.',
     ],
@@ -554,7 +554,7 @@ function Registration() {
   // The portal is part of this site, so its address is this site's plus /portal.
   const portalHost = `${window.location.host}${portalUrl}`
   const stages = [
-    'Team and observer numbers and each team’s Team Leader, which set the fees',
+    'Team and observer numbers, which set the fees, and each team’s Team Leader',
     'Invoice details, bank transfer and proof of payment',
     'Teams, their working language, and each person’s details',
     'Travel: each person’s flights, once they are booked',
@@ -567,7 +567,7 @@ function Registration() {
       {registrationOpen ? <h1>REGISTER<br /><em>YOUR TEAM.</em></h1> : <h1>OPENS<br /><em>18 JAN 2027.</em></h1>}
       <p>{registrationOpen
         ? 'National representatives register their country in the IOL 2027 registration portal, using the invitation code their national organisation received by email.'
-        : 'Registration happens in the IOL 2027 registration portal. Each accredited country’s official contact receives an invitation code by email before it opens.'}</p>
+        : 'Registration happens in the IOL 2027 registration portal. Each accredited country’s official contact receives an invitation code by email before registration opens.'}</p>
       <div className="hero-actions">{registrationOpen
         ? <><a className="pill pill-light" href={portalUrl}>Go to the registration portal <span><ArrowUpRight size={16} /></span></a><a href="/registration/how-to-register" className="text-link">How to register <ArrowRight size={16} /></a></>
         : <><LinkButton href="/registration/how-to-register" light>How registration works</LinkButton><a href="/registration/fees-deadlines" className="text-link">Fees and deadlines <ArrowRight size={16} /></a></>}</div>
@@ -584,7 +584,7 @@ function Registration() {
       <p>Teams come through their country’s national linguistics olympiad, run by an organisation accredited by the International Linguistics Olympiad. The list of accredited countries and territories is on <a className="inline-link" href="https://ioling.org/countries/" target="_blank" rel="noreferrer">ioling.org</a>.</p>
     </div></section>
     <section className="two-col wrap registration-block registration-fees"><div><p className="eyebrow">Fees and deadlines</p><h2>Pay by 12&nbsp;March for the early bird fee.</h2></div><div className="prose">
-      <p>The fee depends on the day the proof of payment is received, not the day the registration is started.</p>
+      <p>The fee depends on the day the fees are transferred, not the day the registration is started. The proof of transfer can be uploaded later.</p>
       <a className="text-link" href="/registration/fees-deadlines">How payment works <ArrowRight size={16} /></a>
     </div><RegistrationDates /></section>
     <section className="two-col wrap registration-block" id="working-languages"><div><p className="eyebrow">Working languages</p><h2>Problems in your team’s language.</h2></div><div className="prose">
@@ -603,7 +603,7 @@ function RegistrationDates() {
     <li className="reg-period reg-period-early"><p><strong>Early bird fee</strong> 18 Jan – 12 Mar</p></li>
     <li className="reg-date reg-date-mid"><h3>Early bird deadline</h3><strong>12 Mar 2027</strong><p>Fees transferred by this day are charged at the early bird rate.</p></li>
     <li className="reg-period reg-period-regular"><p><strong>Regular fee</strong> 13 Mar – 30 Apr</p></li>
-    <li className="reg-date reg-date-end"><h3>Regular registration ends</h3><strong>30 Apr 2027</strong><p>Proof of payment received from 13 March pays the regular fee.</p></li>
+    <li className="reg-date reg-date-end"><h3>Regular registration ends</h3><strong>30 Apr 2027</strong><p>Fees transferred from 13 March onwards are charged at the regular rate.</p></li>
   </ol>
 }
 
@@ -620,7 +620,7 @@ const registrationReady = [
   'A bank that can make an international transfer, with its charges paid by the sender',
   'For each person: official and passport names, passport number and nationality, date of birth, shirt sizes and food',
   'Time to collect signed consent forms: for anyone under 18 on 21 July 2027, a parent or guardian signs',
-  'Everyone’s flights, once they are booked.',
+  'Everyone’s flights, once they are booked',
 ]
 const registrationJourney: { phase: string; steps: { title: string; detail: string; tag?: string; href?: string }[] }[] = [
   { phase: 'Before the portal', steps: [
@@ -632,7 +632,7 @@ const registrationJourney: { phase: string; steps: { title: string; detail: stri
     { title: 'Payment', detail: 'Give the invoice details, transfer the full amount, then upload the bank’s proof of transfer. Finance checks it and issues an e-receipt.', tag: 'Bank transfer only' },
     { title: 'Teams', detail: 'Choose each team’s working language for the team contest.' },
     { title: 'People', detail: 'Each Team Leader’s, contestant’s and observer’s details: names, passport details, contest language, shirt sizes, food, and any medical or accessibility notes. It can be filled in over several sittings.', tag: 'Opens after proof of payment' },
-    { title: 'Travel', detail: 'Each person’s arrival and departure, once flights are booked, those who make their own way included. The organisers provide the hotel from the night of 21 July to the night of 27 July, and airport pickup at BKK and DMK.', tag: 'Flights can wait' },
+    { title: 'Travel', detail: 'Each person’s arrival and departure once flights are booked, including those who make their own way. The organisers provide the hotel from the night of 21 July to the night of 27 July, and airport pick-up at BKK and DMK.', tag: 'Flights can wait' },
     { title: 'Review and requests', detail: 'A summary built from People and Travel, and any room requests, which are handled privately.' },
     { title: 'Consent forms', detail: 'A consent form for each person about photos, videos and personal data, sent filled in with their name. Anyone under 18 on 21 July 2027 needs a parent or guardian to sign. The signed forms are uploaded, with a tick for each person’s answer.', tag: 'Allow time for signatures' },
     { title: 'Submit', detail: 'Read the royal reception’s dress code and the travel insurance notice, tick both, and submit. People and travel can still be updated afterwards, until their deadlines.' },
@@ -659,7 +659,7 @@ function RegistrationHow() {
 }
 
 function RegistrationFees() {
-  return <><PageIntro eyebrow="Registration / Fees & deadlines" title="Fees, deadlines and how to pay." body="The confirmed registration windows come from the IOL 2027 fees and important dates notice. Final amounts and bank-account instructions will be published after Finance approval." /><section className="reg-dates-page wrap"><RegistrationDates /></section><section className="two-col wrap" id="payment"><div><p className="eyebrow">Payment process</p><h2>Transfer outside the website, then upload proof.</h2></div><div className="prose"><p>National representatives will use the bank-transfer instructions shown in the registration system. The website does not collect payment or card details.</p><p>After transfer, the national representative uploads proof of payment. Finance verifies the proof manually before registration is confirmed.</p></div></section></>
+  return <><PageIntro eyebrow="Registration / Fees & deadlines" title="Fees, deadlines and how to pay." body="The confirmed registration windows come from the IOL 2027 fees and important dates notice. Final amounts and bank-transfer instructions will be published once Finance has approved them." /><section className="reg-dates-page wrap"><RegistrationDates /></section><section className="two-col wrap" id="payment"><div><p className="eyebrow">Payment process</p><h2>Transfer outside the website, then upload proof.</h2></div><div className="prose"><p>National representatives will use the bank-transfer instructions shown in the registration portal. The website does not collect payment or card details.</p><p>After the transfer, the national representative uploads proof of payment. Finance verifies the proof manually before registration is confirmed.</p></div></section></>
 }
 
 const visaSteps = [
@@ -1065,7 +1065,7 @@ function PeopleSubpage({ kind }: { kind: 'committee' | 'jury' | 'volunteers' }) 
     </div></section>
     <section className="two-col wrap"><div><p className="eyebrow">Registering</p><h2>Each jury member registers on their own.</h2></div><div className="prose">
       <p>Invited jury members receive an invitation code by email from iol2027.th@gmail.com, and use it to register in the IOL 2027 registration portal: their own details and photo, their flights once booked, and a signed consent form about photos, videos and personal data.</p>
-      <p>There is nothing to pay, unless you bring an observer or ask for a single room. The organisers provide the hotel from the night of 21 July to the night of 27 July, and airport pickup at Suvarnabhumi (BKK) and Don Mueang (DMK).</p>
+      <p>There is nothing to pay, unless you bring an observer or ask for a single room. The organisers provide the hotel from the night of 21 July to the night of 27 July, and airport pick-up at Suvarnabhumi (BKK) and Don Mueang (DMK).</p>
       <p>Details are due by 31 May 2027, and flights by 30 June 2027. No code yet? Write to <a className="inline-link" href="mailto:iol2027.th@gmail.com">iol2027.th@gmail.com</a>.</p>
     </div></section></>
   return <><PageIntro eyebrow="People / Volunteers" title="Volunteers" body="Volunteers welcome every team, guide them around Bangkok and help the Olympiad run day to day." />
@@ -1082,7 +1082,7 @@ function PeopleSubpage({ kind }: { kind: 'committee' | 'jury' | 'volunteers' }) 
 }
 
 function Contact() {
-  return <><PageIntro eyebrow="Contact" title="Contact the organisers." body="For enquiries regarding IOL 2027, visa-related issues, sponsorship, programme information, future announcements, or any other issues, please contact the Local Organising Committee through email." /><section className="contact-panel wrap"><div><p className="eyebrow">Central contact</p><a className="contact-email" href="mailto:iol2027.th@gmail.com">iol2027.th@gmail.com</a></div><div className="prose"><p>Please include a clear subject line and the participant's country or team where relevant so the enquiry can reach the appropriate organising team.</p><a className="pill" href="mailto:iol2027.th@gmail.com?subject=IOL%202027%20enquiry">Send an enquiry <span><ArrowRight size={16} /></span></a></div></section></>
+  return <><PageIntro eyebrow="Contact" title="Contact the organisers." body="For enquiries regarding IOL 2027, visa-related issues, sponsorship, programme information, future announcements, or any other issues, please contact the Local Organising Committee by email." /><section className="contact-panel wrap"><div><p className="eyebrow">Central contact</p><a className="contact-email" href="mailto:iol2027.th@gmail.com">iol2027.th@gmail.com</a></div><div className="prose"><p>Please include a clear subject line and the participant's country or team where relevant, so the enquiry can reach the appropriate organising team.</p><a className="pill" href="mailto:iol2027.th@gmail.com?subject=IOL%202027%20enquiry">Send an enquiry <span><ArrowRight size={16} /></span></a></div></section></>
 }
 
 function Privacy() {

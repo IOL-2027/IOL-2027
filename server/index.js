@@ -511,14 +511,14 @@ app.patch('/api/registration/delegations/:delegationId', ...signedIn, delegation
   if ('needsAccommodation' in body && typeof body.needsAccommodation !== 'boolean') throw new HttpError(400, 'Say whether you need a hotel room.')
   // Team and observers sets the amount paid, so it is locked once the proof of payment is in (admins can still change it).
   if (['numberOfTeams', 'numberOfObservers', 'observerTeams', 'singleRooms'].some((key) => key in body) && !DELEGATION_ADMINS.includes(req.user.role) && await proofIsIn(requireDb(), req.params.delegationId)) {
-    throw new HttpError(409, 'Your proof of payment is uploaded, so Team and observers is locked: it sets the amount you paid. Email the organisers to change it.')
+    throw new HttpError(409, 'Your proof of payment has been uploaded, so Team and observers is locked: it sets the amount you paid. Email the organisers to change it.')
   }
   // Once submitted, what sets the fees is locked too: a jury member or volunteer with nothing to pay submits without a
   // proof, and a single room or an observer added afterwards would owe money nobody invoiced (recheck of 30 Nov 2026).
   if (current.registration_status !== 'draft' && !DELEGATION_ADMINS.includes(req.user.role)
     && (['numberOfTeams', 'numberOfObservers', 'observerTeams', 'singleRooms'].some((key) => key in body)
       || ('needsAccommodation' in body && body.needsAccommodation !== current.needs_accommodation))) {
-    throw new HttpError(409, `Your registration is submitted, so ${country ? 'Team and observers' : 'your room and observer choices'} can no longer change here. Email the organisers to change ${country ? 'it' : 'them'}.`)
+    throw new HttpError(409, `Your registration has been submitted, so ${country ? 'Team and observers' : 'your room and observer choices'} can no longer change here. Email the organisers to change ${country ? 'it' : 'them'}.`)
   }
   const { fees } = await loadSettings(requireDb())
   // Without a hotel room there is no single room to pay for.
@@ -692,7 +692,7 @@ app.put('/api/registration/delegations/:delegationId/invoice', ...signedIn, dele
     const values = [first.recipientName, first.recipientAddress, invoices.length, invoices.length > 1 ? JSON.stringify(invoices) : null, fees.total, fees.tier, first.recipientTin]
     // Locked once the proof of payment is in, as Team and observers is: saving recalculates the amount and the fee rate.
     if (!DELEGATION_ADMINS.includes(req.user.role) && await proofIsIn(client, delegation.id)) {
-      throw new HttpError(409, 'Your proof of payment is uploaded, so the invoice details are locked. Email the organisers to change them.')
+      throw new HttpError(409, 'Your proof of payment has been uploaded, so the invoice details are locked. Email the organisers to change them.')
     }
     const open = (await openPaymentQuery(client, delegation.id)).rows[0]
     let row
@@ -793,7 +793,7 @@ async function requirePeopleOpen(req, delegationId) {
   // jury members and volunteers, who pay nothing unless they bring an observer or ask for a single room.
   const early = await query('SELECT people_open_early, kind FROM delegations WHERE id = $1', [delegationId])
   if (early.rows[0]?.people_open_early || early.rows[0]?.kind !== 'country') return
-  if (!(await proofIsIn(requireDb(), delegationId))) throw new HttpError(409, 'People opens once proof of payment is uploaded.')
+  if (!(await proofIsIn(requireDb(), delegationId))) throw new HttpError(409, 'People opens once the proof of payment is uploaded.')
 }
 
 /** Whether a proof of payment is in: with Finance, confirmed, or returned by Finance to be completed. */
@@ -1276,7 +1276,7 @@ app.delete('/api/registration/attachments/:attachmentId/consent', ...signedIn, a
   await requirePeopleOpen(req, attachment.delegation_id)
   const d = (await query('SELECT registration_status FROM delegations WHERE id = $1', [attachment.delegation_id])).rows[0]
   const others = (await query(`SELECT count(*)::int AS n FROM attachments WHERE delegation_id = $1 AND kind = 'consent_form' AND id <> $2`, [attachment.delegation_id, attachment.id])).rows[0].n
-  if (d.registration_status !== 'draft' && !others) throw new HttpError(409, 'Your registration is submitted, so one file of signed forms must stay. Upload the right one first, then remove this one.')
+  if (d.registration_status !== 'draft' && !others) throw new HttpError(409, 'Your registration has been submitted, so one file of signed forms must stay. Upload the right one first, then remove this one.')
   // Signed forms carry personal data (often a minor's and a parent's), so a removed one leaves storage too (release check, 29 Nov 2026).
   await withTransaction(async (client) => {
     await client.query('DELETE FROM attachments WHERE id = $1', [attachment.id])
@@ -1419,7 +1419,7 @@ app.post('/api/registration/delegations/:delegationId/payment-proof', ...signedI
   const transferredOn = optionalString(req.body.transferredOn)
   if (transferredOn) {
     const day = new Date(`${transferredOn}T12:00:00+07:00`)
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(transferredOn) || Number.isNaN(day.getTime())) throw new HttpError(400, 'Give the date of the transfer.')
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(transferredOn) || Number.isNaN(day.getTime())) throw new HttpError(400, 'Enter the date of the transfer.')
     if (day.getTime() > Date.now() + 36 * 60 * 60 * 1000) throw new HttpError(400, 'The date of the transfer cannot be in the future.')
   }
   const stored = []
@@ -1429,7 +1429,7 @@ app.post('/api/registration/delegations/:delegationId/payment-proof', ...signedI
   }
   const response = await withTransaction(async (client) => {
     const open = (await openPaymentQuery(client, req.params.delegationId)).rows[0]
-    if (!open) throw new HttpError(409, 'Save the invoice details before uploading proof.')
+    if (!open) throw new HttpError(409, 'Save the invoice details before uploading the proof.')
     const fees = (await loadSettings(client)).fees
     // The fee goes by the day of the transfer when it is given (Finance checks it against the bank statement), and
     // otherwise by the day the proof is received.

@@ -87,7 +87,7 @@ function stepsFor(kind: DelegationKind, owes: boolean) {
     .filter((s) => country || (s.id !== 'teams' && (s.id !== 'payment' || owes)))
     .map((s) => (country ? s
       : s.id === 'setup' ? { ...s, title: 'Name and room', intro: kind === 'jury' ? 'Your name, your hotel room, and whether you bring an observer. This sets anything you pay.' : 'Your name, and whether you need a hotel room.' }
-      : s.id === 'people' ? { ...s, title: 'Your details', intro: kind === 'jury' ? 'Your passport (or Thai ID card) and personal details, your photo, and your observer’s details if you bring one. Save changes saves everything on this page.' : 'Your passport (or Thai ID card) and personal details, and your photo.' }
+      : s.id === 'people' ? { ...s, title: 'Your details', intro: kind === 'jury' ? 'Your passport (or Thai ID card) and personal details, your photo, and your observer’s details if you bring one. Press Save changes to save everything on this page.' : 'Your passport (or Thai ID card) and personal details, and your photo.' }
       : s.id === 'start' ? { ...s, intro: 'Registration happens in a few short steps. You can stop at any point and come back later.' }
       // Volunteers mostly live in or near Bangkok and come on their own (review of 27 Nov 2026): flights are optional.
       : s.id === 'travel' ? (kind === 'volunteer'
@@ -398,7 +398,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     const names = observerRecords.map((m) => m.badgeName || m.displayName).join(', ')
     const chosen = `${d.numberOfObservers} ${d.numberOfObservers === 1 ? 'observer' : 'observers'}`
     needs('people', extra && proofIn
-      ? `Observers: ${chosen} paid for, ${namedObservers} in ${peopleTitle} (${names}). Remove the extra in ${peopleTitle}, or email the organisers to add one`
+      ? `Observers: ${chosen} paid for, ${namedObservers} in ${peopleTitle} (${names}). Remove the extra one in ${peopleTitle}, or email the organisers to add one`
       : extra
         ? `Observers: ${d.numberOfObservers ? chosen : 'none'} chosen in ${setupTitle}, but ${names} ${namedObservers === 1 ? 'is' : 'are'} in ${peopleTitle}. Remove ${namedObservers - d.numberOfObservers === 1 ? 'the extra one' : 'the extra ones'} in ${peopleTitle}, or choose the observer again in ${setupTitle}`
         : `Observers: ${chosen} chosen in ${setupTitle}, ${namedObservers} in ${peopleTitle} so far`)
@@ -415,7 +415,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   // Consent forms: the signed forms uploaded and a tick for each person.
   if (peopleOpen && data.members.length) {
     const unanswered = consentUnanswered(data)
-    if (unanswered.length) needs('consent', `Tick the answer of ${unanswered.length === data.members.length ? 'each person' : unanswered.map((m) => m.badgeName || m.displayName).join(', ')}`)
+    if (unanswered.length) needs('consent', `Tick the answer for ${unanswered.length === data.members.length ? 'each person' : unanswered.map((m) => m.badgeName || m.displayName).join(', ')}`)
     if (!consentFiles(data).length) needs('consent', 'Upload the signed forms')
   }
   // Travel, Review and requests and Consent forms are built on People, so they are done only once People is complete
@@ -748,7 +748,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   /** Removing a person or a trip asks first: it cannot be undone. */
   const remove = (what: 'person' | 'trip', id: string, name: string) => setAsk({
     title: `Remove ${name}?`, stay: what === 'person' ? 'Keep them' : 'Keep it', go: 'Remove',
-    text: what === 'person' ? `${name}’s details are deleted from your registration. This cannot be undone.` : `This ${name.toLowerCase()} is deleted from your registration. This cannot be undone.`,
+    text: what === 'person' ? `${name}’s details will be deleted from your registration. This cannot be undone.` : `This ${name.toLowerCase()} will be deleted from your registration. This cannot be undone.`,
     onGo: () => run(async () => {
       await api(what === 'person' ? `/api/registration/members/${id}` : `/api/registration/travel/${id}`, { method: 'DELETE' })
       const key = keyOf(id)
@@ -759,7 +759,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
       setSelected((s) => ({ ...s, [activeId]: undefined }))
       setRecordOpen(false); setSavedNote('')
       await load()
-      setInfoNote({ tone: 'ok', text: `${name} is removed.` })
+      setInfoNote({ tone: 'ok', text: `${name} has been removed.` })
     }),
   })
 
@@ -881,7 +881,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     }
     await api(`/api/registration/delegations/${d.id}/submit`, { method: 'POST', body: { acknowledgeDressCode: true, acknowledgeInsurance: true } })
     await load()
-    setInfoNote({ tone: 'ok', text: 'Your registration is submitted.' })
+    setInfoNote({ tone: 'ok', text: 'Your registration has been submitted.' })
     // The button is at the end of the page; the "Submitted" card and what comes next are at the top.
     titleRef.current?.focus({ preventScroll: true })
     panelRef.current?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
@@ -933,7 +933,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
           action: receipt && <button type="button" className="reg-btn reg-btn-secondary reg-btn-small" onClick={() => openReceipt({
             organisation: receipt.invoiceRecipientName ?? d.countryTerritory, country: d.countryTerritory, recipientAddress: receipt.invoiceRecipientAddress,
             reference: receipt.paymentReference, receiptNumber: receipt.receiptNumber!, amountPaid: Number(receipt.amountDue), currency: receipt.currency,
-            tierLabel: receipt.feeTier === 'early_bird' ? 'Early bird' : 'Normal', approvedAt: receipt.reviewedAt,
+            tierLabel: receipt.feeTier === 'early_bird' ? 'Early bird' : 'Regular', approvedAt: receipt.reviewedAt,
           })}><Download size={16} aria-hidden="true" />Download the e-receipt</button> }
         : { key: 'confirmed', state: 'later', title: 'Payment confirmed', detail: 'We email you, and your e-receipt appears here.' },
     ],
@@ -1004,7 +1004,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   const phases: { title: string; steps: TrackStep[] }[] = [
     { title: 'Your account', steps: [
       { key: 'code', title: 'Invitation code', detail: country ? `Linked this account to ${d.countryTerritory}.` : `Registering as ${kind === 'jury' ? 'a jury member' : 'a volunteer'}.`, state: 'done', label: 'Done' },
-      { key: 'account', title: 'Your account', detail: `${d.teamLeaderEmail}, email checked.`, state: 'done', label: 'Done' },
+      { key: 'account', title: 'Your account', detail: `${d.teamLeaderEmail}, email verified.`, state: 'done', label: 'Done' },
     ] },
     { title: 'Registration', steps: [...numbered.filter((s) => s.id !== 'submit').map(trackOf), submitStep] },
     { title: 'Before the Olympiad', steps: [
@@ -1284,7 +1284,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
             {activeId === 'travel' && !currentRecord.id.startsWith('new-') && (
               <button type="button" className="reg-btn-link reg-btn-remove" onClick={() => remove('trip', currentRecord.id, currentRecord.label)}>Remove this trip</button>
             )}
-            {sectionEdited.length ? <span className="reg-unsaved-note">{sectionEdited.length === 1 ? 'Unsaved changes' : `Unsaved changes in ${sectionEdited.length} ${section.records.plural}`}. Save changes saves them all.</span> : <span className="reg-saved" role="status">{savedNote && <><Check size={15} strokeWidth={3} aria-hidden="true" />{savedNote}</>}</span>}
+            {sectionEdited.length ? <span className="reg-unsaved-note">{sectionEdited.length === 1 ? 'Unsaved changes' : `Unsaved changes in ${sectionEdited.length} ${section.records.plural}`}. Press Save changes to save them all.</span> : <span className="reg-saved" role="status">{savedNote && <><Check size={15} strokeWidth={3} aria-hidden="true" />{savedNote}</>}</span>}
           </div>
         </form>
       )}
@@ -1365,7 +1365,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
           <header className="reg-panel-head">
             <p className="reg-step-kicker">{section.afterSubmission ? 'After you submit' : section.id === 'start' ? 'Start here' : `Step ${stepNumber(section)} of ${numbered.length}`}</p>
             <h2 id="reg-panel-title" ref={titleRef} tabIndex={-1}>{section.title}</h2>
-            <p>{section.id === 'submit' && submitted ? 'Your registration is submitted. Here is where everything stands, and what comes next.'
+            <p>{section.id === 'submit' && submitted ? 'Your registration has been submitted. Here is where everything stands, and what comes next.'
               : section.id === 'payment' && payment?.status === 'approved' ? 'Your payment is confirmed. Your invoice and e-receipt stay here.'
               : section.id === 'payment' && payment?.status === 'awaiting_review' ? 'Your proof of payment is in. Here is where the payment stands; your invoice and the bank details stay below.'
               : section.intro}</p>
@@ -1410,13 +1410,13 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
           {activeId === 'start' && <>
             {country ? (
               <Card id="start-steps" title="How registration works" intro="Eight steps, the last of them submitting. Everything you save is kept, so you can stop at any point and come back later, on any device.">
-                <p className="reg-hint reg-card-lead">As national representative you are the organisers’ one contact for your whole delegation, even with two teams, so please pass on to your teams and observers what you read here.</p>
+                <p className="reg-hint reg-card-lead">As national representative, you are the organisers’ single contact for your whole delegation, even with two teams, so please pass on to your teams and observers what you read here.</p>
                 <ol className="reg-journey">
                   <li><strong>Team and observers.</strong> How many teams, each team’s Team Leader, whether each team brings an observer, and who would like a single room. This sets your fees.</li>
                   <li><strong>Payment.</strong> Your invoice details, the bank transfer, then the bank’s proof of transfer. Early bird rate until <strong className="reg-date">{longDate(ev.earlyBirdEnds)}</strong>, regular rate until <strong className="reg-date">{longDate(ev.registrationEnds)}</strong>.</li>
                   <li><strong>Teams.</strong> Each team’s contest language, which can change until <strong className="reg-date">{longDate(ev.languageLock)}</strong>.</li>
                   <li><strong>People.</strong> Opens after payment. Fill it in stages, by <strong className="reg-date">{longDate(ev.peopleDeadline)}</strong>.</li>
-                  <li><strong>Travel.</strong> Each person’s flights once they are booked, by <strong className="reg-date">{longDate(ev.travelDeadline)}</strong>. Everyone needs an arrival and a departure, those who make their own way too.</li>
+                  <li><strong>Travel.</strong> Each person’s flights once they are booked, by <strong className="reg-date">{longDate(ev.travelDeadline)}</strong>. Everyone needs an arrival and a departure, including those who make their own way.</li>
                   <li><strong>Review and requests.</strong> Check the summary built from People and Travel, and add any room requests.</li>
                   <li><strong>Consent forms.</strong> A form for each person about photos, videos and personal data, which we email you filled in with their name. <strong>Anyone under 18 on 21 July 2027 needs a parent or guardian to sign</strong>, so allow time to collect the signatures. You upload the signed forms and tick each person’s answer.</li>
                   <li><strong>Submit.</strong> Shows where every step stands. Once the seven above are done, you read the dress code and travel insurance notices and submit here.</li>
@@ -1440,7 +1440,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
               <Alert>{sectionError}</Alert>
               {steps.has('start')
                 ? <button type="button" className="reg-btn reg-btn-primary" onClick={() => go(firstOpenStep?.id ?? 'submit')}>Continue to {firstOpenStep?.title ?? 'Submit'} <ArrowRight size={18} aria-hidden="true" /></button>
-                : <button type="button" className="reg-btn reg-btn-primary" disabled={busy} onClick={() => run(() => finishStep('start'))}>{country ? 'Start with team and observers' : 'Start with Name and room'} <ArrowRight size={18} aria-hidden="true" /></button>}
+                : <button type="button" className="reg-btn reg-btn-primary" disabled={busy} onClick={() => run(() => finishStep('start'))}>{country ? 'Start with Team and observers' : 'Start with Name and room'} <ArrowRight size={18} aria-hidden="true" /></button>}
             </div>
           </>}
 
@@ -1509,7 +1509,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
                     </ol>
                     {payment?.status === 'awaiting_review' && (
                       <div className="reg-handoff-foot">
-                        <p><Mail size={17} aria-hidden="true" /><span>You will know by <EmailName subject={mail.paymentConfirmed} />, and this step turns green. Nothing to wait for meanwhile.</span></p>
+                        <p><Mail size={17} aria-hidden="true" /><span>You will get <EmailName subject={mail.paymentConfirmed} />, and this step turns green. Nothing to wait for meanwhile.</span></p>
                         {firstOpenStep && firstOpenStep.id !== 'payment' && <button type="button" className="reg-btn reg-btn-primary" onClick={() => open(firstOpenStep.id)}>Continue to {firstOpenStep.title} <ArrowRight size={18} aria-hidden="true" /></button>}
                       </div>
                     )}
@@ -1545,7 +1545,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
                 <Fold folded={proofIn} summary="Invoice details, bank account and transfer rules">
                 <Card id="pay-invoice" number={1} done={Boolean(payment) && !dirty.invoice} title="Invoice details" intro="Who the invoice is made out to. Invoices cannot be split after you transfer."
                   status={dirty.invoice ? <Chip tone="attention">Unsaved changes</Chip> : payment ? <Chip tone="ok">Saved</Chip> : <Chip tone="later">Not saved yet</Chip>}>
-                  {proofIn && <p className="reg-hint reg-card-lead"><Lock size={14} aria-hidden="true" /> Locked, because your proof of payment is uploaded. To change the invoice details, email the organisers.</p>}
+                  {proofIn && <p className="reg-hint reg-card-lead"><Lock size={14} aria-hidden="true" /> Locked, because your proof of payment has been uploaded. To change the invoice details, email the organisers.</p>}
                   <InvoiceDetails key={payment?.id ?? 'new'} data={data} payment={payment} disabled={proofIn} errors={fieldErrors} onTouched={() => markDirty('invoice')} />
                   {!proofIn && (
                     <div className="reg-card-actions">
@@ -1661,7 +1661,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
                   {d.needsAccommodation === false
                     ? <><p className="reg-info-fact">No hotel room</p><p>You said you do not need a hotel room, so none is booked for you.</p></>
                     : <><p className="reg-info-fact">From the night of {longDate(ev.hotelFirstNight)} to the night of {longDate(ev.hotelLastNight)}</p>
-                      <p>Checking out on the morning after.</p>
+                      <p>Check-out is the following morning.</p>
                       <p>Arriving earlier or leaving later? Please book and pay for those nights yourself: they are outside the official programme and not the organisers’ responsibility.</p></>}
                 </li>
                 <li>

@@ -283,7 +283,7 @@ export default function CheckIn() {
   return (
     <div className="reg-page">
       <PageHead eyebrow="Badge scanner" title="Scan every badge." compact={Boolean(mayScan)} session={<SessionBar user={user} onSignOut={signOut} />}
-        intro="For check-in staff during event week. Scan badges only on this page: the QR on each badge holds a random code that only this scanner can read." />
+        intro="For check-in staff during the event week. Scan badges only on this page: the QR on each badge holds a random code that only this scanner can read." />
       <div className="reg-shell wrap">
         {user === undefined && <p className="reg-loading" role="status">Loading…</p>}
         {user === null && <>{error && <Alert>{error}</Alert>}<Entry allowSignup={false} onSignedIn={setUser} onCreated={setUser} /></>}

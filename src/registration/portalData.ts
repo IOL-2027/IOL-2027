@@ -117,18 +117,18 @@ export const personFieldGroups: { legend: string; note?: string; labels: string[
   { legend: 'Role and names', note: 'Most people use the same name in the display, official and passport name fields. The badge name is usually a first name.', labels: ['Role', 'Team assignment', 'Display name', 'Badge name', 'Official name', 'Email'] },
   { legend: 'Passport or Thai ID card', note: 'Only used to match travel and hotel records. Thai nationals without a passport can give their Thai ID card instead.', labels: ['Thai national', 'Passport name', 'Passport number', 'Passport nationality', 'Date of birth'] },
   { legend: 'Contest and stay', labels: ['Individual contest language', 'Gender for room allocation', 'T-shirt size', 'Polo shirt size', 'T-shirt style'] },
-  { legend: 'Royal reception', note: 'A member of the Thai royal family attends the opening ceremony. Each person wears one of three; pictures of each will be published before registration opens.', labels: ['Royal reception dress', 'Jacket size'] },
+  { legend: 'Royal reception', note: 'A member of the Thai royal family attends the opening ceremony. Each person wears one of the three choices below; pictures of each will be published before registration opens.', labels: ['Royal reception dress', 'Jacket size'] },
   { legend: 'Food', note: 'Seen only by the organising team and the caterers.', labels: ['Food', 'Food details'] },
   { legend: 'Welfare and safety', note: 'Seen only by the organising team, to keep everyone safe.', labels: ['Medical or accessibility notes', 'Emergency contact'] },
 ]
 
 export const sections: Section[] = [
-  { id: 'start', title: 'Before you begin', required: false, intro: 'Registration happens in stages. To start you only need to know how many are coming; names and travel can follow.' },
+  { id: 'start', title: 'Before you begin', required: false, intro: 'Registration happens in stages. To start, you only need to know how many people are coming; names and travel can follow.' },
   { id: 'setup', title: 'Team and observers', required: true, intro: 'Who registers your country and who leads each team, how many teams are coming, whether each brings an observer, and who would like a single room. This sets your fees; the other names come later, in People.' },
   { id: 'payment', title: 'Payment', required: true, intro: 'Your invoice details are kept once saved, so you can transfer later and come back to upload the proof.' },
-  { id: 'teams', title: 'Teams', required: true, intro: 'Each team needs its team contest language. Contestants are put in a team on their own record in People.', records: { noun: 'team', plural: 'teams' } },
-  { id: 'people', title: 'People', required: true, intro: 'Everyone coming with your delegation. Add as many as you like, then Save changes saves them all. You can fill this in over several sittings.', records: { noun: 'person', plural: 'people' } },
-  { id: 'travel', title: 'Travel', required: true, intro: 'Each person’s arrival and departure, added once flights are booked. Everyone needs both, those who make their own way too. Once everyone’s are in and the payment is confirmed, we email you everyone’s badges.', records: { noun: 'trip', plural: 'trips' } },
+  { id: 'teams', title: 'Teams', required: true, intro: 'Each team needs its team contest language. Contestants are assigned to a team on their own record in People.', records: { noun: 'team', plural: 'teams' } },
+  { id: 'people', title: 'People', required: true, intro: 'Everyone coming with your delegation. Add as many as you like, then press Save changes to save them all. You can fill this in over several sittings.', records: { noun: 'person', plural: 'people' } },
+  { id: 'travel', title: 'Travel', required: true, intro: 'Each person’s arrival and departure, added once flights are booked. Everyone needs both, including those who make their own way. Once all of them are in and the payment is confirmed, we email you everyone’s badges.', records: { noun: 'trip', plural: 'trips' } },
   // Was "Rooms and welfare", before People and Travel were summed up here (meeting of 24 Nov 2026).
   { id: 'welfare', title: 'Review and requests', required: true, intro: 'Check what the organisers will work from, built from People and Travel, and tell the welfare team about any room requests.' },
   { id: 'consent', title: 'Consent forms', required: true, intro: 'A signed form for each person about the photos, videos and personal data of IOL 2027, then a tick for each person’s answer.' },
