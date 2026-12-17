@@ -355,6 +355,8 @@ const ownTrip = await juror3.c.post(`/api/registration/delegations/${juror3.id}/
 check('a trip time of 25:99 is refused (400)', ownTrip.status === 400 && /hours and minutes/.test(ownTrip.json?.error ?? ''), JSON.stringify([ownTrip.status, ownTrip.json]))
 // A jury member who saves an invoice for an observer, then drops the observer: the open invoice follows to 0 and nothing
 // is owed any more (release check, 29 Nov 2026).
+const invoiceTooSoon = await juror2.c.put(`/api/registration/delegations/${juror2.id}/invoice`, { recipientName: 'Ben Juror', invoiceCount: 1 })
+check('invoice before Name and room is saved -> 409', invoiceTooSoon.status === 409 && /Name and room/.test(invoiceTooSoon.json?.error ?? ''), `${invoiceTooSoon.status} ${JSON.stringify(invoiceTooSoon.json)}`)
 await juror2.c.patch(`/api/registration/delegations/${juror2.id}`, { nationalRepresentativeName: 'Ben Juror', needsAccommodation: true, numberOfObservers: 1, observerTeams: [0], singleRooms: { teamLeaders: [false], observers: [false] }, completedSteps: ['start', 'setup'] })
 const j2Invoice = await juror2.c.put(`/api/registration/delegations/${juror2.id}/invoice`, { recipientName: 'Ben Juror', invoiceCount: 1 })
 check('a jury member with an observer saves an invoice', j2Invoice.status === 200 || j2Invoice.status === 201, JSON.stringify(j2Invoice.json))

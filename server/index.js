@@ -681,6 +681,11 @@ app.put('/api/registration/delegations/:delegationId/invoice', ...signedIn, dele
   const settings = await loadSettings(requireDb())
   const payment = await withTransaction(async (client) => {
     const delegation = (await client.query('SELECT * FROM delegations WHERE id = $1 FOR UPDATE', [req.params.delegationId])).rows[0]
+    // The amount comes from the first step (teams, observers, single rooms), so it is saved first (feedback of 17 Dec
+    // 2026): an invoice made before it charged for answers never given, and sending the proof then locked them.
+    if (!DELEGATION_ADMINS.includes(req.user.role) && !(delegation?.completed_steps ?? []).includes('setup')) {
+      throw new HttpError(409, `Save ${(delegation?.kind ?? 'country') === 'country' ? 'Team and observers' : 'Name and room'} first: the amount on the invoice depends on it.`)
+    }
     const fees = delegationFees(settings.fees, delegation)
     const invoices = cleanInvoices(req.body, fees.total)
     const [first] = invoices

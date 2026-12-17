@@ -118,7 +118,8 @@ export function TeamSetup({ data, locked, busy, error, dirty, onTouched, onSave,
   const maxTeams = oneTeamOnly ? 1 : 2
   const perTeam = rules.maxObserversPerTeam
   const [teams, setTeamCount] = useState(oneTeamOnly ? 1 : d.numberOfTeams)
-  const answer = (yes: boolean | undefined) => (yes ? singleAnswers[1] : singleAnswers[0])
+  // An answer never given shows as none, not as "No" (feedback of 17 Dec 2026): it looked answered but was not saved.
+  const answer = (yes: boolean | undefined) => (yes === undefined ? '' : yes ? singleAnswers[1] : singleAnswers[0])
   const [leaderRooms, setLeaderRooms] = useState(() => range(2).map((i) => answer(d.singleRooms.teamLeaders[i])))
   // Each observer as added, with the team they come with and their room. Those of a team taken away come back with it.
   const [observers, setObservers] = useState<Observer[]>(() => range(d.numberOfObservers).map((i) => ({
@@ -355,7 +356,8 @@ export function SelfSetup({ data, locked, submitted = false, busy, error, dirty,
   const rules = data.feeRules
   const jury = d.kind === 'jury'
   const self = data.members.find((m) => m.role === d.kind)
-  const answer = (yes: boolean | undefined) => (yes ? singleAnswers[1] : singleAnswers[0])
+  // An answer never given shows as none, not as "No" (feedback of 17 Dec 2026): it looked answered but was not saved.
+  const answer = (yes: boolean | undefined) => (yes === undefined ? '' : yes ? singleAnswers[1] : singleAnswers[0])
   const [name, setName] = useState(self?.displayName ?? d.nationalRepresentativeName ?? '')
   const [room, setRoom] = useState(d.needsAccommodation === false ? 'no' : d.needsAccommodation === true ? 'yes' : '')
   const [single, setSingle] = useState(answer(d.singleRooms.teamLeaders[0]))

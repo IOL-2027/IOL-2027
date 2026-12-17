@@ -1154,6 +1154,8 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-fold > summary:focus-visible { outline: 3px solid var(--reg-focus); outline-offset: 2px; border-radius: var(--reg-radius-lg); }
 .reg-fold > .reg-cards, .reg-fold > .reg-track { margin-top: 16px; }
 /* Ticking people on a trip in one go. */
+/* A click anywhere in a date or time box opens the calendar or clock (PortalApp.tsx). */
+.reg-control[type="date"], .reg-control[type="time"] { cursor: pointer; }
 .reg-tick-tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }
 .reg-tick-tools .reg-btn { gap: 8px; }
 /* Hand-offs (29 Nov 2026): what happens when a step goes outside the portal, who has the ball, and the emails sent. */
