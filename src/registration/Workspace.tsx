@@ -1359,6 +1359,20 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   const peopleClosed = Boolean(ev.peopleLocked && !staff)
   const canAdd = !peopleClosed && newPeople.length < placesLeft.contestant + placesLeft.observer
 
+  // Quick ways to fill a trip's people, shown under "People on this trip" (feedback of 17 Dec 2026): everyone not
+  // already on another trip in the same direction, or, on a departure, the people of one arrival.
+  const tripTools = (() => {
+    if (activeId !== 'travel' || !currentRecord || data.members.length < 2) return undefined
+    const directionOf = (id: string) => (isNew(id) ? newTrips.find((t) => t.id === id)?.direction ?? id.split('-')[1] : data.travelRecords.find((t) => t.id === id)?.direction)
+    const departure = directionOf(currentRecord.id) === 'departure'
+    const arrivals = (records.travel ?? []).filter((r) => directionOf(r.id) === 'arrival')
+    return <>
+      <button type="button" className="reg-btn-link" onClick={() => tickPeople(currentRecord.id, () => true)}><CheckCheck size={16} aria-hidden="true" />Tick everyone available</button>
+      {departure && arrivals.map((a) => (
+        <button key={a.id} type="button" className="reg-btn-link" onClick={() => tickPeople(currentRecord.id, (name) => namesOn(a.id).includes(name))}><Copy size={15} aria-hidden="true" />Same as {a.label.toLowerCase()}</button>
+      ))}
+    </>
+  })()
   const recordsCard = section.records && !locked && (
     <div className={`reg-card reg-records${recordOpen ? ' is-open' : ''}`}>
       <div className="reg-record-list">
@@ -1427,18 +1441,6 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
           )}
           {currentRecord.notice && <p className="reg-aside reg-aside-warn"><CircleAlert size={18} aria-hidden="true" /><span>{currentRecord.notice}</span></p>}
           {currentRecord.facts && <Facts compact items={currentRecord.facts} />}
-          {activeId === 'travel' && data.members.length > 1 && (() => {
-            const departure = (isNew(currentRecord.id) ? newTrips.find((t) => t.id === currentRecord.id)?.direction ?? currentRecord.id.split('-')[1] : data.travelRecords.find((t) => t.id === currentRecord.id)?.direction) === 'departure'
-            const arrivals = (records.travel ?? []).filter((r) => (isNew(r.id) ? (newTrips.find((t) => t.id === r.id)?.direction ?? r.id.split('-')[1]) : data.travelRecords.find((t) => t.id === r.id)?.direction) === 'arrival')
-            return (
-              <div className="reg-tick-tools">
-                <button type="button" className="reg-btn-link" onClick={() => tickPeople(currentRecord.id, () => true)}><CheckCheck size={16} aria-hidden="true" />Tick everyone not on another {departure ? 'departure' : 'arrival'}</button>
-                {departure && arrivals.map((a) => (
-                  <button key={a.id} type="button" className="reg-btn-link" onClick={() => tickPeople(currentRecord.id, (name) => namesOn(a.id).includes(name))}><Copy size={15} aria-hidden="true" />Same people as {a.label.toLowerCase()}</button>
-                ))}
-              </div>
-            )
-          })()}
           {groupFields(currentRecord.fields).map((group) => group.legend ? (
             <fieldset className="reg-fieldset" key={group.legend}>
               <legend>{group.legend}</legend>
@@ -1446,7 +1448,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
               <div className="reg-grid">{group.fields.map((f) => <FieldControl key={f.label} field={f} idPrefix={`${activeId}-${currentRecord.id}`} error={fieldErrors[f.label]} />)}</div>
             </fieldset>
           ) : (
-            <div className="reg-grid" key="fields">{group.fields.map((f) => <FieldControl key={f.label} field={f} idPrefix={`${activeId}-${currentRecord.id}`} error={fieldErrors[f.label]} />)}</div>
+            <div className="reg-grid" key="fields">{group.fields.map((f) => <FieldControl key={f.label} field={f} idPrefix={`${activeId}-${currentRecord.id}`} error={fieldErrors[f.label]} tools={f.label === 'People on this trip' ? tripTools : undefined} />)}</div>
           ))}
           {photoMember && (
             <PhotoField key={photoFor(photoMember, data.attachments)?.id ?? 'none'} busy={busy} current={photoFor(photoMember, data.attachments)} onSave={(blob) => uploadPhoto(photoMember.id, blob)} />

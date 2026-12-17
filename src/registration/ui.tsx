@@ -4,9 +4,6 @@ import { Check, CircleAlert, Clock, Eye, EyeOff, Hourglass, LogOut } from 'lucid
 import { ApiError, type User } from './api'
 import { mail, selectOptions, type Field } from './portalData'
 
-// Until launch the portal runs on test data that may be reset; its build (VITE_TEST_ENVIRONMENT) and local development say so.
-export const testEnvironment = import.meta.env.VITE_TEST_ENVIRONMENT === 'true' || /^(localhost|127\.0\.0\.1)$/.test(window.location.hostname)
-
 export const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
 export const formatDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })
 /** "12 May 2027": deadlines are given as dates, not as days left (the professor, 17 Nov 2026). */
@@ -14,7 +11,8 @@ export const longDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDat
 export const daysBetween = (from: string, to: string) => Math.round((new Date(`${to}T00:00:00`).getTime() - new Date(`${from}T00:00:00`).getTime()) / 86400000)
 export const messageOf = (error: unknown) => (error instanceof ApiError ? error.message : 'Something went wrong. Please try again.')
 
-type FieldProps = { field: Field; idPrefix: string; error?: string; wide?: boolean; disabled?: boolean }
+/** `tools`: buttons that fill a group of choices at once, shown under its heading (the travel step's people). */
+type FieldProps = { field: Field; idPrefix: string; error?: string; wide?: boolean; disabled?: boolean; tools?: ReactNode }
 
 /**
  * Choices follow one rule (UX overhaul, 17 Dec 2026): up to five options show as radio buttons, all in view; more
@@ -46,7 +44,7 @@ function SelectWithOther({ field, id, options, common }: { field: Field; id: str
   </>
 }
 
-export function FieldControl({ field, idPrefix, error, wide, disabled }: FieldProps) {
+export function FieldControl({ field, idPrefix, error, wide, disabled, tools }: FieldProps) {
   const id = `${idPrefix}-${slug(field.label)}`
   const hintId = field.help || field.thai?.help ? `${id}-hint` : undefined
   const errorId = error ? `${id}-error` : undefined
@@ -66,6 +64,7 @@ export function FieldControl({ field, idPrefix, error, wide, disabled }: FieldPr
         <legend>{field.label}{field.optional && <span className="reg-optional"> (optional)</span>}</legend>
         {field.help && <p className="reg-hint" id={hintId}>{field.help}</p>}
         {error && <p className="reg-error" id={errorId}><CircleAlert size={16} aria-hidden="true" />{error}</p>}
+        {tools && options.length > 0 && <div className="reg-tick-tools">{tools}</div>}
         {options.length ? (
           <div className={radios ? `reg-radios${inlineChoices(options.map(shown)) ? ' is-inline' : ''}` : 'reg-checks'}>
             {options.map((option, i) => {
@@ -225,10 +224,9 @@ export const unsavedWork = { current: false }
 /** Who is signed in and the way out, at the top right of the page header. */
 export function SessionBar({ user, onSignOut }: { user?: User | null; onSignOut?: () => void }) {
   const signOut = () => { if (!unsavedWork.current || window.confirm('Your changes are not saved yet. Sign out anyway?')) onSignOut?.() }
-  if (!testEnvironment && !user) return null
+  if (!user) return null
   return (
     <div className="reg-head-session">
-      {testEnvironment && <span className="reg-test-chip">Test environment · data may be reset</span>}
       {user && <span className="reg-head-who">Signed in as <strong>{user.fullName || user.email}</strong></span>}
       {user && onSignOut && <button type="button" className="reg-head-signout" onClick={signOut}><LogOut size={15} aria-hidden="true" />Sign out</button>}
     </div>
