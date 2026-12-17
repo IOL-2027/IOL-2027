@@ -16,6 +16,11 @@ export type Field = {
   disabled?: boolean
   /** Not shown until an earlier answer opens it (the diet list, after Yes). */
   hidden?: boolean
+  /** Half the row, beside its partner (passport name and number, date and time, the two shirt sizes). Other fields
+   *  in a form that pairs fields take the whole row (UX overhaul, 17 Dec 2026). */
+  half?: boolean
+  /** What each option shows, when it says more than its value ("M · chest 90 cm"). */
+  optionLabels?: Record<string, string>
   /** Earliest and latest dates a date field takes. */
   min?: string
   max?: string

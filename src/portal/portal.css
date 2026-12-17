@@ -23,3 +23,6 @@
   .portal-site-long { display: none; }
   .portal-site-short { display: inline; }
 }
+
+/* The page fills the screen while it loads, so the footer starts below it and does not jump (layout shift, 17 Dec 2026). */
+.portal > main { min-height: 100svh; }
