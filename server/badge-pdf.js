@@ -25,12 +25,14 @@ const MARGIN = mm(7)
 const colour = { ink: '#160c1b', muted: '#5f5565', plum: '#681f7a', gold: '#eda363', onPlum: '#eadcef', onGold: '#3a2a35', white: '#ffffff' }
 // Each group's band, the text on it, the strip along the bottom and the role beside the QR. White on every dark band
 // is above 7:1; the country line is gold, or a paler gold where plain gold would fall below 4.5:1.
-// Photo consent (meetings of 15 and 17 Dec 2026): anyone who does not consent wears a red stripe reading NO PHOTOS
-// down the right edge of the front, and down the same edge of the card on the back (its left, seen from behind), so a
-// photographer can spot it across a room whichever side faces out. It replaces the small corner dot, which could not
-// be seen from a distance. Those who consent, and badges printed before anyone answered, have no mark. The words and
-// a crossed-out camera go with the colour, so it does not rest on colour alone; white on this red is above 5:1.
-const NO_PHOTO = { colour: '#c8102e', front: mm(11), back: mm(8), gap: mm(4.5) }
+// Photo consent (meetings of 15 and 17 Dec 2026): a colour code the photographers learn, not a sign. Anyone who does
+// not consent has the strip along the bottom of the front, and the one along the top of the back, in red instead of the
+// usual colour. Every badge keeps the same strips and layout, so nothing else gives it away. Red is far darker than the
+// gold strip, so it also shows to a photographer who cannot tell red from other colours. Staff badges never have it,
+// nor do those who consent or have not answered yet.
+const NO_PHOTO = '#c8102e'
+const BACK_STRIP = mm(5)
+const noPhotos = (badge) => badge.photo === false && badge.kind !== 'staff'
 const groups = {
   contestant: { band: colour.plum, name: colour.white, fullName: colour.onPlum, place: colour.gold, strip: colour.gold, role: colour.plum },
   team_leader: { band: '#0f5c5a', name: colour.white, fullName: '#d2e9e6', place: '#f7c98c', strip: colour.gold, role: '#0f5c5a' },
@@ -185,15 +187,12 @@ function drawQr(doc, payload, x, y, size) {
 function drawBadge(doc, badge, x, y, bleed, logo) {
   const look = groups[groupOf(badge)]
   const left = x + MARGIN
-  // Beside a NO PHOTOS stripe the text stops short of it, and the names fit the narrower space.
-  const stripe = badge.photo === false ? NO_PHOTO.front : 0
-  const right = x + WIDTH - (stripe ? stripe + NO_PHOTO.gap : MARGIN)
+  const right = x + WIDTH - MARGIN
   const inner = right - left
 
   doc.rect(x - bleed, y - bleed, WIDTH + 2 * bleed, HEIGHT + 2 * bleed).fill(colour.white)
   doc.rect(x - bleed, y + BAND_TOP, WIDTH + 2 * bleed, BAND_BOTTOM - BAND_TOP).fill(look.band)
-  doc.rect(x - bleed, y + STRIP_TOP, WIDTH + 2 * bleed, HEIGHT - STRIP_TOP + bleed).fill(look.strip)
-  if (stripe) drawNoPhotoStripe(doc, x, y, stripe, bleed, 'right')
+  doc.rect(x - bleed, y + STRIP_TOP, WIDTH + 2 * bleed, HEIGHT - STRIP_TOP + bleed).fill(noPhotos(badge) ? NO_PHOTO : look.strip)
 
   // Header: the logo, and the event beside it
   const logoHeight = mm(26)
@@ -240,32 +239,6 @@ function drawBadge(doc, badge, x, y, bleed, logo) {
   if (detail) { sy += role.height + mm(2); drawBlock(doc, detail, sideX, sy, sideWidth, colour.muted) }
 }
 
-/**
- * The NO PHOTOS stripe along one edge of a badge side, `width` wide, running into the bleed: the words twice, reading
- * down, each after a crossed-out camera, so they show whether the badge hangs straight or half turned.
- */
-function drawNoPhotoStripe(doc, x, y, width, bleed, side) {
-  const barLeft = side === 'right' ? x + WIDTH - width : x - bleed
-  doc.rect(barLeft, y - bleed, width + bleed, HEIGHT + 2 * bleed).fill(NO_PHOTO.colour)
-  const cx = side === 'right' ? x + WIDTH - width / 2 : x + width / 2
-  const size = width >= mm(10) ? 12 : 9
-  const spacing = size * 0.12
-  doc.font('Manrope-ExtraBold').fontSize(size)
-  const words = doc.widthOfString('NO PHOTOS', { characterSpacing: spacing })
-  const icon = size * 1.2
-  const run = icon + mm(1.8) + words
-  for (const at of [0.27, 0.73]) {
-    const cy = y + HEIGHT * at
-    // Turned a quarter clockwise about the stripe's centre line: drawn left to right, it reads top to bottom.
-    doc.save().rotate(90, { origin: [cx, cy] })
-    const start = cx - run / 2
-    drawIcon(doc, 'cameraOff', start, cy - icon / 2, icon, colour.white)
-    doc.font('Manrope-ExtraBold').fontSize(size).fillColor(colour.white)
-      .text('NO PHOTOS', start + icon + mm(1.8), cy, { lineBreak: false, baseline: 'middle', characterSpacing: spacing })
-    doc.restore()
-  }
-}
-
 /* The back --------------------------------------------------------------------------------------------------- */
 
 const BACK_INTRO = ['Show this side to a taxi driver or anyone helping you.', 'หากผู้ถือบัตรนี้ต้องการความช่วยเหลือ โปรดติดต่อตามข้อมูลด้านล่าง']
@@ -279,8 +252,6 @@ const icons = {
   phone: ['M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z'],
   mail: ['M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z', 'M22 7l-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7'],
   place: ['M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z', 'M15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0z'],
-  // Lucide's camera-off, for the NO PHOTOS stripe.
-  cameraOff: ['M2 2l20 20', 'M7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16', 'M9.5 4h5L17 7h3a2 2 0 0 1 2 2v7.5', 'M14.121 15.121A3 3 0 1 1 9.88 10.88'],
 }
 
 /**
@@ -361,11 +332,10 @@ function backLayout(doc, places, room, inner = WIDTH - 2 * MARGIN) {
 }
 
 function drawBack(doc, places, x, y, bleed, noPhoto = false) {
-  const stripe = noPhoto ? NO_PHOTO.back : 0
-  const left = x + (stripe ? stripe + NO_PHOTO.gap : MARGIN)
-  const inner = x + WIDTH - MARGIN - left
+  const left = x + MARGIN
+  const inner = WIDTH - 2 * MARGIN
   doc.rect(x - bleed, y - bleed, WIDTH + 2 * bleed, HEIGHT + 2 * bleed).fill(colour.white)
-  doc.rect(x - bleed, y - bleed, WIDTH + 2 * bleed, mm(3) + bleed).fill(colour.gold)
+  doc.rect(x - bleed, y - bleed, WIDTH + 2 * bleed, BACK_STRIP + bleed).fill(noPhoto ? NO_PHOTO : colour.gold)
 
   const header = backHeader(doc, inner)
   let hy = y + header.top
@@ -399,7 +369,6 @@ function drawBack(doc, places, x, y, bleed, noPhoto = false) {
     drawBlock(doc, n, cx, numbersTop, cell - mm(2), colour.white)
     drawBlock(doc, l, cx, numbersTop + n.height + mm(1.2), cell - mm(2), colour.onPlum)
   })
-  if (stripe) drawNoPhotoStripe(doc, x, y, stripe, bleed, 'left')
 }
 
 let measuring
@@ -418,10 +387,8 @@ export function backProblem(text) {
     measuring = new PDFDocument({ autoFirstPage: false })
     for (const [name, file] of Object.entries(fontFiles)) measuring.registerFont(name, asset(`fonts/${file}`))
   }
-  // Checked at the width beside a NO PHOTOS stripe, the narrowest a back is printed at.
-  const narrowest = WIDTH - MARGIN - NO_PHOTO.back - NO_PHOTO.gap
-  const header = backHeader(measuring, narrowest)
-  if (!backLayout(measuring, places, EMERGENCY_TOP - mm(4) - header.contentTop, narrowest).fits) return 'This is too long for the back of the badge. Shorten some lines or remove a place.'
+  const header = backHeader(measuring, WIDTH - 2 * MARGIN)
+  if (!backLayout(measuring, places, EMERGENCY_TOP - mm(4) - header.contentTop, WIDTH - 2 * MARGIN).fits) return 'This is too long for the back of the badge. Shorten some lines or remove a place.'
   return null
 }
 
@@ -469,7 +436,7 @@ export function badgesPdf(badges, { layout = 'shop', title = 'IOL 2027 badges', 
       if (places) {
         // Printed double-sided and flipped on the long edge, each back lands behind its front: columns swap.
         const [bx, by] = sheet()
-        four.forEach((badge, i) => drawBack(doc, places, bx + (1 - (i % 2)) * WIDTH, by + Math.floor(i / 2) * HEIGHT, 0, badge.photo === false))
+        four.forEach((badge, i) => drawBack(doc, places, bx + (1 - (i % 2)) * WIDTH, by + Math.floor(i / 2) * HEIGHT, 0, noPhotos(badge)))
       }
     }
   } else {
@@ -485,7 +452,7 @@ export function badgesPdf(badges, { layout = 'shop', title = 'IOL 2027 badges', 
     for (const badge of badges) {
       page()
       drawBadge(doc, badge, bleed, bleed, bleed, logo)
-      if (places) { page(); drawBack(doc, places, bleed, bleed, bleed, badge.photo === false) }
+      if (places) { page(); drawBack(doc, places, bleed, bleed, bleed, noPhotos(badge)) }
     }
   }
   doc.end()
