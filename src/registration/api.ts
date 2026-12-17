@@ -46,7 +46,7 @@ export type Member = {
   observerCategory: string | null; displayName: string; badgeName: string | null; officialName: string | null
   passportName?: string | null; passportNumber?: string | null; passportNationality: string | null; idDocument?: 'passport' | 'thai_id'; dateOfBirth?: string | null
   genderForRoomAllocation: string | null; examLanguage: string | null; tshirtSize: string | null; poloSize: string | null
-  foodAllergyNotes?: string | null; medicalAccessibilityNotes?: string | null; emergencyContact?: string | null
+  foodAllergyNotes?: string | null; medicalAccessibilityNotes?: string | null; emergencyContact?: string | null; emergencyContactPhone?: string | null
   roomTypePreference: string | null; email: string | null
   /** Set by the server from the guardian consent policy and the date of birth. */
   needsGuardianConsent?: boolean
