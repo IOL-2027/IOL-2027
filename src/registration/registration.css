@@ -733,8 +733,6 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-table small { overflow-wrap: break-word; }
 .reg-table select.reg-control { min-width: 170px; }
 .reg-table time, .reg-nowrap { white-space: nowrap; }
-/* Side-by-side fields line up on their inputs, whatever the length of their labels and hints. */
-@media (min-width: 641px) { .reg-grid { align-items: end; } }
 .reg-inline-btn { text-align: left; }
 /* Sign-in: on laptop screens up to 820px tall the form starts higher; at 1024 wide the guide gets an equal column. */
 @media (min-width: 901px) and (max-height: 820px) {
@@ -846,9 +844,15 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-card .reg-bank dd { flex-direction: column; align-items: flex-start; gap: 2px; max-width: none; text-align: left; }
 .reg-card-head + .reg-bank { margin-top: 0; padding-top: 0; border-top: 0; }
 .reg-nights:empty { min-height: 0; margin: 0 !important; }
-/* Fields side by side start on the same line, each label right above its own hint and input: a label kept next to
-   its input matters more than inputs lining up across a row. */
-@media (min-width: 641px) { .reg-grid { align-items: start; } }
+/* Fields side by side (17 Dec 2026): labels start on the same line, each hint stays right under its label, and the
+   inputs line up across the row whatever the length of the hints. The first input of each field takes the space left
+   over above it; :where keeps the flex layout from beating rules that hide a field. */
+@media (min-width: 641px) {
+  .reg-grid { align-items: stretch; }
+  :where(.reg-grid > .reg-field:not(.reg-field-wide)) { display: flex; flex-direction: column; }
+  .reg-grid > .reg-field:not(.reg-field-wide) > .reg-control:not(.reg-control ~ .reg-control) { margin-top: auto; }
+  .reg-grid > .reg-field:not(.reg-field-wide) > :has(+ .reg-control:not(.reg-control ~ .reg-control)) { margin-bottom: 10px; }
+}
 .reg-card .reg-nights { margin-top: 16px; }
 .reg-stay-why { margin-top: 18px; }
 .reg-step .reg-journey { margin-top: 2px; }
@@ -968,6 +972,8 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-team-box-leader small { font-size: 13px; color: var(--reg-muted); }
 /* Radio choices, one a line, as they are answers to a question. */
 .reg-radios { display: grid; gap: 8px; margin-top: 10px; justify-items: start; }
+/* Short answers (Yes / No) sit side by side. */
+.reg-radios.is-inline { display: flex; flex-wrap: wrap; }
 .reg-check.is-unavailable { cursor: not-allowed; color: var(--reg-muted); background: var(--reg-tint); }
 .reg-check.is-unavailable small { display: block; font-size: 12px; }
 .reg-check > span small { display: block; font-size: 12px; color: var(--reg-muted); }
@@ -981,6 +987,8 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-notices { display: grid; gap: 18px; }
 .reg-notice h4 { margin: 0 0 4px; font-size: 16px; }
 .reg-notice p { margin: 0 0 10px; line-height: 1.55; }
+.reg-notice-list { margin: 0 0 10px; padding-left: 22px; line-height: 1.55; }
+.reg-notice-list li + li { margin-top: 2px; }
 .reg-notice .reg-check { align-items: flex-start; padding: 10px 14px; border-radius: 14px; }
 .reg-notice .reg-check input { margin-top: 2px; flex: none; }
 /* A jury member's or volunteer's photo, moved and zoomed in its frame. */
@@ -1022,10 +1030,25 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-consent-status > span { flex: 1 1 280px; }
 .reg-consent-status svg { flex: none; margin-top: 2px; }
 .reg-consent-people { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
-.reg-consent-people li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--reg-border); }
+.reg-consent-people li { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(13em, auto); align-items: center; gap: 8px 20px; padding: 12px 0; border-top: 1px solid var(--reg-border); }
 .reg-consent-people li > span:first-child { display: grid; gap: 2px; min-width: 0; }
 .reg-consent-people small { font-size: 14px; color: var(--reg-muted); }
 .reg-consent-people a { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+/* Download on the left, the signed form on the right of the same row (testers' feedback, 14 Dec 2026). */
+.reg-consent-signed { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 12px; }
+.reg-consent-file { display: inline-flex; align-items: flex-start; gap: 6px; color: var(--reg-ok-text); font-size: 15px; font-weight: 600; }
+.reg-consent-file svg { flex: none; margin-top: 3px; }
+.reg-consent-file > span { display: grid; gap: 1px; min-width: 0; }
+.reg-consent-file small { max-width: 16em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
+.reg-consent-upload { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; cursor: pointer; }
+.reg-consent-upload.is-busy { opacity: .55; cursor: progress; }
+.reg-consent-upload:focus-within { outline: 3px solid var(--reg-focus); outline-offset: 3px; border-radius: 4px; }
+.reg-consent-count { margin: 0 0 6px; font-size: 15px; font-weight: 600; }
+@media (max-width: 640px) {
+  .reg-consent-people li { grid-template-columns: 1fr auto; }
+  .reg-consent-people li > span:first-child { grid-column: 1 / -1; }
+  .reg-consent-signed { justify-content: flex-start; }
+}
 .reg-consent-table { width: 100%; border-collapse: collapse; font-size: 15px; }
 .reg-consent-table th, .reg-consent-table td { padding: 12px 8px; border-top: 1px solid var(--reg-border); text-align: left; vertical-align: middle; }
 .reg-consent-table thead th { border-top: 0; font-size: 14px; font-weight: 600; color: var(--reg-muted); }
@@ -1201,3 +1224,13 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-home-foot dl > div:not(.is-event) dt { color: var(--reg-attn-text); font-weight: 600; }
 .reg-home-foot dl > div:not(.is-event) dd { font-size: 16px; }
 .reg-home-foot dl > div.is-event { padding: 10px 0; }
+
+/* People listed team by team (meeting of 15 Dec 2026): the team's name above its people. */
+.reg-record-group { display: block; margin: 14px 0 6px; padding: 0 15px; font-size: 13px; font-weight: 700; color: var(--reg-muted); }
+.reg-record-list li:first-child .reg-record-group { margin-top: 0; }
+
+/* The day of the transfer, above the proof's files (meeting of 15 Dec 2026). */
+.reg-proof-date { margin-bottom: 18px; }
+.reg-proof-date .reg-control { max-width: 240px; }
+/* A field an earlier answer has not opened yet (the diet list, until Yes). */
+.reg-is-hidden { display: none; }

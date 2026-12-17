@@ -104,13 +104,19 @@ function normalizeRole(role) {
   return value
 }
 
-// Food options people tick in People, several at once (IOL Board, 16 Nov 2026). A starting list until catering
-// confirms what they offer; "Other" asks for details in the food notes.
-const DIET_OPTIONS = ['No special diet', 'Vegetarian', 'Vegan', 'Halal', 'Kosher', 'No pork', 'No beef', 'Gluten-free', 'Lactose-free', 'Nut allergy', 'Seafood or shellfish allergy', 'Other']
+// Food options people tick in People, several at once (IOL Board, 16 Nov 2026). Since the testers' feedback of 14 Dec
+// 2026, only religious and vegetarian diets and real food allergies, so the list reads as needs rather than
+// preferences; an allergy asks for details in the food notes. Migration 021 moved the earlier options across.
+const DIET_OPTIONS = ['No special diet', 'Vegetarian', 'Vegan', 'Halal', 'Kosher', 'Nut allergy', 'Seafood or shellfish allergy', 'Other food allergy']
 // Airport pickup and drop-off are from these two airports only.
 const AIRPORTS = ['Suvarnabhumi Airport (BKK)', 'Don Mueang Airport (DMK)']
 // Flights are checked against a window around the programme (21 to 28 July 2027).
 const TRAVEL_WINDOW = { first: '2027-07-07', last: '2027-08-11' }
+/** The days of the organisers' airport transfers: arrivals on the first hotel night, departures the day after the last. */
+const transferDays = (event) => {
+  const after = new Date(`${event.hotelLastNight}T12:00:00Z`); after.setUTCDate(after.getUTCDate() + 1)
+  return { arrival: event.hotelFirstNight, departure: after.toISOString().slice(0, 10) }
+}
 const longDate = (iso) => new Date(`${iso}T12:00:00+07:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Bangkok' })
 /** True once the end of this day (Bangkok time) has passed. */
 const pastDay = (iso, now = new Date()) => now > new Date(`${iso}T23:59:59+07:00`)
@@ -501,14 +507,14 @@ app.patch('/api/registration/delegations/:delegationId', ...signedIn, delegation
   if ('needsAccommodation' in body && typeof body.needsAccommodation !== 'boolean') throw new HttpError(400, 'Say whether you need a hotel room.')
   // Team and observers sets the amount paid, so it is locked once the proof of payment is in (admins can still change it).
   if (['numberOfTeams', 'numberOfObservers', 'observerTeams', 'singleRooms'].some((key) => key in body) && !DELEGATION_ADMINS.includes(req.user.role) && await proofIsIn(requireDb(), req.params.delegationId)) {
-    throw new HttpError(409, 'Your proof of payment is uploaded, so Team and observers is locked: it sets the amount you paid. Email the organisers to change it.')
+    throw new HttpError(409, 'Your proof of payment has been uploaded, so Team and observers is locked: it sets the amount you paid. Email the organisers to change it.')
   }
   // Once submitted, what sets the fees is locked too: a jury member or volunteer with nothing to pay submits without a
   // proof, and a single room or an observer added afterwards would owe money nobody invoiced (recheck of 30 Nov 2026).
   if (current.registration_status !== 'draft' && !DELEGATION_ADMINS.includes(req.user.role)
     && (['numberOfTeams', 'numberOfObservers', 'observerTeams', 'singleRooms'].some((key) => key in body)
       || ('needsAccommodation' in body && body.needsAccommodation !== current.needs_accommodation))) {
-    throw new HttpError(409, `Your registration is submitted, so ${country ? 'Team and observers' : 'your room and observer choices'} can no longer change here. Email the organisers to change ${country ? 'it' : 'them'}.`)
+    throw new HttpError(409, `Your registration has been submitted, so ${country ? 'Team and observers' : 'your room and observer choices'} can no longer change here. Email the organisers to change ${country ? 'it' : 'them'}.`)
   }
   const { fees } = await loadSettings(requireDb())
   // Without a hotel room there is no single room to pay for.
@@ -682,7 +688,7 @@ app.put('/api/registration/delegations/:delegationId/invoice', ...signedIn, dele
     const values = [first.recipientName, first.recipientAddress, invoices.length, invoices.length > 1 ? JSON.stringify(invoices) : null, fees.total, fees.tier, first.recipientTin]
     // Locked once the proof of payment is in, as Team and observers is: saving recalculates the amount and the fee rate.
     if (!DELEGATION_ADMINS.includes(req.user.role) && await proofIsIn(client, delegation.id)) {
-      throw new HttpError(409, 'Your proof of payment is uploaded, so the invoice details are locked. Email the organisers to change them.')
+      throw new HttpError(409, 'Your proof of payment has been uploaded, so the invoice details are locked. Email the organisers to change them.')
     }
     const open = (await openPaymentQuery(client, delegation.id)).rows[0]
     let row
@@ -781,7 +787,7 @@ async function requirePeopleOpen(req, delegationId) {
   // jury members and volunteers, who pay nothing unless they bring an observer or ask for a single room.
   const early = await query('SELECT people_open_early, kind FROM delegations WHERE id = $1', [delegationId])
   if (early.rows[0]?.people_open_early || early.rows[0]?.kind !== 'country') return
-  if (!(await proofIsIn(requireDb(), delegationId))) throw new HttpError(409, 'People opens once proof of payment is uploaded.')
+  if (!(await proofIsIn(requireDb(), delegationId))) throw new HttpError(409, 'People opens once the proof of payment is uploaded.')
 }
 
 /** Whether a proof of payment is in: with Finance, confirmed, or returned by Finance to be completed. */
@@ -969,8 +975,11 @@ function cleanIdDocument(body, current = 'passport') {
   if ((body.idDocument ?? current) !== 'thai_id') return
   body.passportNationality = 'Thai'
   if (body.passportNumber) {
-    const digits = String(body.passportNumber).replace(/[\s-]/g, '')
-    if (!thaiIdValid(digits)) throw new HttpError(400, 'A Thai ID card number has 13 digits. Check it against the card.')
+    // Thai digits count too, and anything between the groups (spaces, dashes, dots) is dropped.
+    const digits = String(body.passportNumber).replace(/[\u0E50-\u0E59]/g, (d) => String(d.charCodeAt(0) - 0x0E50)).replace(/\D/g, '')
+    if (digits.length !== 13) throw new HttpError(400, `A Thai ID card number has 13 digits; this one has ${digits.length}. Check it against the card.`)
+    // 13 digits that fail the check digit were the confusing case in the testers' feedback (14 Dec 2026): say so.
+    if (!thaiIdValid(digits)) throw new HttpError(400, 'This is not a valid Thai ID card number: the last digit does not match the others. Check it against the card.')
     body.passportNumber = digits
   }
 }
@@ -1223,6 +1232,12 @@ app.post('/api/registration/delegations/:delegationId/consent-files', ...signedI
   const files = req.files ?? []
   if (!files.length) throw new HttpError(400, 'Choose the signed consent forms to upload.')
   checkFiles(files)
+  // A file for one person, uploaded on their row (testers' feedback, 14 Dec 2026), or forms for several people at once.
+  const memberId = optionalString(req.body.memberId)
+  if (memberId) {
+    if (!UUID.test(memberId) || !(await query('SELECT 1 FROM members WHERE id = $1 AND delegation_id = $2', [memberId, req.params.delegationId])).rowCount) throw new HttpError(400, 'That person belongs to another delegation.')
+    if (files.length > 1) throw new HttpError(400, 'Upload one file for each person, or put several forms in one PDF.')
+  }
   const already = (await query(`SELECT count(*)::int AS n FROM attachments WHERE delegation_id = $1 AND kind = 'consent_form'`, [req.params.delegationId])).rows[0].n
   if (already + files.length > MAX_CONSENT_FILES) throw new HttpError(400, `Up to ${MAX_CONSENT_FILES} files. Put several forms in one PDF, or remove files you no longer need.`)
   const stored = []
@@ -1231,13 +1246,13 @@ app.post('/api/registration/delegations/:delegationId/consent-files', ...signedI
     const rows = []
     for (const [i, file] of files.entries()) {
       rows.push((await client.query(
-        `INSERT INTO attachments (delegation_id, kind, original_filename, stored_path, mime_type, size_bytes, uploaded_by_account_id)
-         VALUES ($1, 'consent_form', $2, $3, $4, $5, $6)
+        `INSERT INTO attachments (delegation_id, member_id, kind, original_filename, stored_path, mime_type, size_bytes, uploaded_by_account_id)
+         VALUES ($1, $7, 'consent_form', $2, $3, $4, $5, $6)
          RETURNING id, delegation_id, member_id, kind, original_filename, mime_type, size_bytes, created_at`,
-        [req.params.delegationId, file.originalname, stored[i], file.mimetype, file.size, req.user.id],
+        [req.params.delegationId, file.originalname, stored[i], file.mimetype, file.size, req.user.id, memberId],
       )).rows[0])
     }
-    await insertAudit(client, { actorAccountId: req.user.id, delegationId: req.params.delegationId, eventType: 'consent_forms_uploaded', entityType: 'delegation', entityId: req.params.delegationId, details: { originalFilenames: files.map((f) => f.originalname) } })
+    await insertAudit(client, { actorAccountId: req.user.id, delegationId: req.params.delegationId, eventType: 'consent_forms_uploaded', entityType: 'delegation', entityId: req.params.delegationId, details: { originalFilenames: files.map((f) => f.originalname), ...(memberId ? { memberId } : {}) } })
     return rows
   })
   res.status(201).json({ attachments: camelizeRows(attachments) })
@@ -1251,7 +1266,7 @@ app.delete('/api/registration/attachments/:attachmentId/consent', ...signedIn, a
   await requirePeopleOpen(req, attachment.delegation_id)
   const d = (await query('SELECT registration_status FROM delegations WHERE id = $1', [attachment.delegation_id])).rows[0]
   const others = (await query(`SELECT count(*)::int AS n FROM attachments WHERE delegation_id = $1 AND kind = 'consent_form' AND id <> $2`, [attachment.delegation_id, attachment.id])).rows[0].n
-  if (d.registration_status !== 'draft' && !others) throw new HttpError(409, 'Your registration is submitted, so one file of signed forms must stay. Upload the right one first, then remove this one.')
+  if (d.registration_status !== 'draft' && !others) throw new HttpError(409, 'Your registration has been submitted, so one file of signed forms must stay. Upload the right one first, then remove this one.')
   // Signed forms carry personal data (often a minor's and a parent's), so a removed one leaves storage too (release check, 29 Nov 2026).
   await withTransaction(async (client) => {
     await client.query('DELETE FROM attachments WHERE id = $1', [attachment.id])
@@ -1323,6 +1338,16 @@ async function checkTrip(req, body, existing = null) {
   }
   if ('peopleIds' in body && (!Array.isArray(body.peopleIds) || body.peopleIds.some((id) => typeof id !== 'string' || !UUID.test(id)))) throw new HttpError(400, 'Tick the people on this trip.')
   if (date && (date < TRAVEL_WINDOW.first || date > TRAVEL_WINDOW.last)) throw new HttpError(400, `Enter a date between ${longDate(TRAVEL_WINDOW.first)} and ${longDate(TRAVEL_WINDOW.last)}. The Olympiad runs from 21 to 28 July 2027.`)
+  // The organisers' airport transfers run on one day each way (testers' feedback, 14 Dec 2026): pickup on the day the
+  // hotel nights start, drop-off the morning after the last night. Anyone travelling on another day makes their own way.
+  const direction = body.direction ? normalizeDirection(body.direction) : existing?.direction
+  const day = 'localDate' in body ? date : existing?.local_date
+  const transferDay = transferDays(event)[direction]
+  if (!isAdmin(req) && transport === 'organisers' && day && transferDay && day !== transferDay) {
+    throw new HttpError(400, direction === 'arrival'
+      ? `The organisers’ airport pickup runs on ${longDate(transferDay)} only. Arriving on another day? Choose your own transportation to the hotel.`
+      : `The organisers’ drop-off at the airport runs on ${longDate(transferDay)} only. Leaving on another day? Choose your own transportation to the airport.`)
+  }
   return transport
 }
 
@@ -1380,6 +1405,13 @@ app.post('/api/registration/delegations/:delegationId/payment-proof', ...signedI
   const files = req.files ?? []
   if (!files.length) throw new HttpError(400, 'Choose the proof of transfer to upload.')
   checkFiles(files)
+  // The day of the transfer, given with the proof's first files (meeting of 15 Dec 2026): it decides the fee tier.
+  const transferredOn = optionalString(req.body.transferredOn)
+  if (transferredOn) {
+    const day = new Date(`${transferredOn}T12:00:00+07:00`)
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(transferredOn) || Number.isNaN(day.getTime())) throw new HttpError(400, 'Enter the date of the transfer.')
+    if (day.getTime() > Date.now() + 36 * 60 * 60 * 1000) throw new HttpError(400, 'The date of the transfer cannot be in the future.')
+  }
   const stored = []
   for (const file of files) {
     const extension = path.extname(file.originalname).toLowerCase() || '.bin'
@@ -1387,9 +1419,11 @@ app.post('/api/registration/delegations/:delegationId/payment-proof', ...signedI
   }
   const response = await withTransaction(async (client) => {
     const open = (await openPaymentQuery(client, req.params.delegationId)).rows[0]
-    if (!open) throw new HttpError(409, 'Save the invoice details before uploading proof.')
-    // The fee is set by the day the proof is received: an early-bird invoice whose proof comes later is at the regular fee.
-    const payment = await catchUpFeeTier(client, open, (await loadSettings(client)).fees)
+    if (!open) throw new HttpError(409, 'Save the invoice details before uploading the proof.')
+    const fees = (await loadSettings(client)).fees
+    // The fee goes by the day of the transfer when it is given (Finance checks it against the bank statement), and
+    // otherwise by the day the proof is received.
+    const payment = transferredOn ? await feeTierByTransfer(client, open, fees, transferredOn, req.user.id) : await catchUpFeeTier(client, open, fees)
     const already = (await client.query('SELECT count(*)::int AS n FROM attachments WHERE payment_id = $1', [payment.id])).rows[0].n
     if (already + files.length > MAX_PROOF_FILES) throw new HttpError(400, `The proof can have up to ${MAX_PROOF_FILES} files. Remove ${already ? 'one you no longer need' : 'some'} first, or put several in one PDF.`)
     const attachments = []
@@ -1599,6 +1633,22 @@ async function catchUpFeeTier(db, payment, fees) {
   )).rows[0]
   if (updated) await insertAudit(db, { actorAccountId: null, delegationId: d.id, eventType: 'fee_tier_changed', entityType: 'payment', entityId: payment.id, details: { feeTier: 'normal', reason: 'proof not received by the last early-bird day' } })
   return updated ?? payment
+}
+
+/**
+ * Sets the fee tier by the day of the transfer (meeting of 15 Dec 2026): by the last early-bird day, the early bird
+ * fee, also when the proof comes later; after it, the regular fee. The day is kept for Finance to check.
+ */
+async function feeTierByTransfer(db, payment, fees, transferredOn, actorAccountId) {
+  const d = (await db.query('SELECT * FROM delegations WHERE id = $1', [payment.delegation_id])).rows[0]
+  // Only a country's fees have an early bird rate; a jury member's or volunteer's day is kept all the same.
+  const tier = (d.kind ?? 'country') === 'country' ? feeTier(fees, new Date(`${transferredOn}T12:00:00+07:00`)) : payment.fee_tier
+  const updated = (await db.query(
+    'UPDATE payments SET transferred_on = $1, fee_tier = $2, amount_due = $3, updated_at = now() WHERE id = $4 RETURNING *',
+    [transferredOn, tier, tier === payment.fee_tier ? payment.amount_due : delegationFees(fees, d, tier).total, payment.id],
+  )).rows[0]
+  if (tier !== payment.fee_tier) await insertAudit(db, { actorAccountId, delegationId: d.id, eventType: 'fee_tier_changed', entityType: 'payment', entityId: payment.id, details: { feeTier: tier, reason: `transferred on ${transferredOn}` } })
+  return updated
 }
 
 /** True when an unpaid invoice was split for a total that has since changed (more observers, a single room). */

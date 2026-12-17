@@ -87,7 +87,7 @@ export default function Invites() {
   }
   const setFeeRate = (invite: Invite, feeCategory: FeeCategory) => act(invite, async () => {
     await api(`/api/admin/invites/${invite.id}`, { method: 'PATCH', body: { feeCategory } })
-    return `${invite.countryTerritory}: fee rate is now ${feeCategoryLabel[feeCategory].toLowerCase()}.${invite.status === 'used' ? ' An invoice not paid yet is worked out again.' : ''}`
+    return `${invite.countryTerritory}: fee rate is now ${feeCategoryLabel[feeCategory].toLowerCase()}.${invite.status === 'used' ? ' Any unpaid invoice is recalculated.' : ''}`
   })
   const makeShared = (kind: 'jury' | 'volunteer') => act({} as Invite, async () => {
     const result = await api<{ invites: Invite[] }>('/api/admin/invites', { method: 'POST', body: { kind } })
@@ -96,7 +96,7 @@ export default function Invites() {
   // "Registration is open": every country's invitation not sent yet.
   const sendAll = () => act({} as Invite, async () => {
     const result = await api<{ due: number; sent: number; failed: string[] }>('/api/admin/invites/send-all', { method: 'POST' })
-    return !result.due ? 'Every country with a contact email has had its invitation already.'
+    return !result.due ? 'Every country with a contact email has already had its invitation.'
       : `${result.sent} of ${result.due} invitations emailed.${result.due > result.sent ? ' The rest are test addresses, or email is off on this server.' : ''}${result.failed.length ? ` Not sent: ${result.failed.join('; ')}.` : ''}`
   })
   const copy = (invite: Invite) => act(invite, async () => {

@@ -62,12 +62,12 @@ export function FeeSettingsPanel({ canEdit }: { canEdit: boolean }) {
           <div className="reg-grid reg-grid-3">
             <div className="reg-field">
               <label htmlFor="set-earlyBirdEnds">Early bird ends</label>
-              <p className="reg-hint" id="set-earlyBirdEnds-hint">Last day of the early-bird rate, Bangkok time.</p>
+              <p className="reg-hint" id="set-earlyBirdEnds-hint">Last day of the early bird rate, Bangkok time.</p>
               <input id="set-earlyBirdEnds" name="earlyBirdEnds" className="reg-control" type="date" defaultValue={fees.earlyBirdEnds} disabled={!canEdit} aria-describedby="set-earlyBirdEnds-hint" />
             </div>
             <div className="reg-field">
               <label htmlFor="set-registrationEnds">Registration ends</label>
-              <p className="reg-hint" id="set-registrationEnds-hint">Invoices at the normal rate are due on this day; early-bird ones when the early bird ends.</p>
+              <p className="reg-hint" id="set-registrationEnds-hint">Invoices at the regular rate are due on this day; early bird ones when the early bird period ends.</p>
               <input id="set-registrationEnds" name="registrationEnds" className="reg-control" type="date" defaultValue={fees.registrationEnds} disabled={!canEdit} aria-describedby="set-registrationEnds-hint" />
             </div>
             <NumberField name="observerFee" label="Observer fee (USD)" value={fees.observerFee ?? ''} hint="Each observer. Leave empty while the rate is not decided; invoices then say “rate to be confirmed”." disabled={!canEdit} />

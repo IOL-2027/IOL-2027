@@ -10,6 +10,8 @@ type PaymentRow = {
   status: string; invoiceRecipientName: string | null; invoiceRecipientAddress: string | null; invoiceCount: number; invoiceSplitNote: string | null
   invoiceSplits: { recipientName: string; amount: number }[] | null; feeCategory: string; singleRooms: { teamLeaders: boolean[]; observers: boolean[] } | null
   invoiceNumber: string | null; invoiceRecipientTin: string | null
+  /** The day of the transfer the representative gave with the proof: it set the fee tier, so check it on the statement. */
+  transferredOn?: string | null
   proofAttachmentId: string | null; proofFilename: string | null; proofMimeType: string | null
   /** Every file of the proof, oldest first. */
   proofFiles?: ProofFile[]
@@ -126,7 +128,7 @@ export default function Payments({ canReview }: { canReview: boolean }) {
                 <button type="button" className="reg-btn-link" onClick={() => openReceipt({
                   organisation: p.invoiceRecipientName ?? p.countryTerritory, country: p.countryTerritory, recipientAddress: p.invoiceRecipientAddress,
                   reference: p.paymentReference, receiptNumber: p.receiptNumber!, amountPaid: Number(p.amountDue), currency: p.currency,
-                  tierLabel: p.feeTier === 'early_bird' ? 'Early bird' : 'Normal', approvedAt: p.reviewedAt,
+                  tierLabel: p.feeTier === 'early_bird' ? 'Early bird' : 'Regular', approvedAt: p.reviewedAt,
                 })}><FileText size={16} aria-hidden="true" />Receipt {p.receiptNumber}</button>
               )}
               {!proofFilesOf(p).length && <span className="reg-muted">No proof uploaded yet{p.status === 'awaiting_proof' ? ` · invoice saved ${day(p.updatedAt)}` : ''}</span>}
@@ -134,6 +136,7 @@ export default function Payments({ canReview }: { canReview: boolean }) {
             {proofFilesOf(p).length > 0 && (
               <div className="reg-pay-proof">
                 <strong>{proofFilesOf(p).length === 1 ? 'Proof of transfer' : `Proof of transfer: ${proofFilesOf(p).length} files`}</strong>
+                {p.transferredOn && <p className="reg-muted">Transferred on {day(p.transferredOn)}, as given by the representative. It sets the rate: check it on the statement.</p>}
                 <ul>{proofFilesOf(p).map((file) => (
                   <li key={file.id}>
                     <span>{file.filename}<small>{day(file.createdAt)}</small></span>

@@ -16,12 +16,12 @@ const badgeRows = (where = 'TRUE', params = []) => query(
   `SELECT * FROM (
      SELECT bc.id, bc.public_id, bc.secret_hash, bc.status, bc.issued_at, bc.printed_at, bc.printed_fingerprint,
        'member' AS kind, m.id AS holder_id, m.display_name, m.badge_name, m.official_name, m.role,
-       CASE WHEN d.kind = 'country' THEN d.country_territory END AS place, d.id AS delegation_id, t.name AS team_name, NULL AS email
+       CASE WHEN d.kind = 'country' THEN d.country_territory END AS place, d.id AS delegation_id, t.name AS team_name, NULL AS email, m.photo_consent
      FROM badge_credentials bc JOIN members m ON m.id = bc.member_id JOIN delegations d ON d.id = m.delegation_id
      LEFT JOIN teams t ON t.id = m.team_id
      UNION ALL
      SELECT bc.id, bc.public_id, bc.secret_hash, bc.status, bc.issued_at, bc.printed_at, bc.printed_fingerprint,
-       'staff', s.id, s.full_name, s.badge_name, s.full_name, s.category, s.assignment, NULL, NULL, s.email
+       'staff', s.id, s.full_name, s.badge_name, s.full_name, s.category, s.assignment, NULL, NULL, s.email, NULL
      FROM badge_credentials bc JOIN event_staff s ON s.id = bc.staff_id
    ) b WHERE ${where}
    ORDER BY b.kind, b.place NULLS LAST, CASE b.role WHEN 'team_leader' THEN 0 WHEN 'contestant' THEN 1 WHEN 'observer' THEN 2 ELSE 3 END, b.display_name`,
