@@ -1670,7 +1670,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
                     </ul>
                   </div>}
                   <div className="reg-grid">
-                    <FieldControl idPrefix="welfare" field={{ label: welfareNoteLabel, value: d.welfareNote ?? '', kind: 'textarea', optional: true, help: 'Seen only by the organising team, and handled privately. Leave it blank if there is nothing to add.' }} />
+                    <FieldControl idPrefix="welfare" field={{ label: welfareNoteLabel, value: d.welfareNote ?? '', kind: 'textarea', optional: true, help: 'Leave it blank if there is nothing to add.' }} />
                   </div>
                   <p className="reg-hint reg-card-foot">The organisers will make every reasonable effort to accommodate requests, but cannot guarantee particular arrangements.</p>
                 </Card>

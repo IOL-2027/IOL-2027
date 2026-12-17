@@ -220,7 +220,7 @@ export default function Badges() {
   })
 
   return (
-    <Panel id="badges" title="Badges" intro="Lanyard badges for every delegation member and for staff, guides, volunteers and guests. Download a print file, send it to the print shop, then mark those badges as printed. A badge whose name, role, photo consent or QR changes afterwards comes back under Needs reprint. The small dot in the top corner is the photo consent: blue, may be photographed; orange, please do not photograph; no dot, not answered yet.">
+    <Panel id="badges" title="Badges" intro="Lanyard badges for every delegation member and for staff, guides, volunteers and guests. Download a print file, send it to the print shop, then mark those badges as printed. A badge whose name, role, photo consent or QR changes afterwards comes back under Needs reprint. Anyone who does not consent to photos has a red NO PHOTOS stripe down the edge of the badge, front and back; everyone else has none.">
       <Problem message={error} />
       {data && <>
         <div className="reg-switch reg-switch-small" role="group" aria-label="Whose badges">

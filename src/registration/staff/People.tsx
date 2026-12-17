@@ -13,7 +13,7 @@ type PersonRow = {
 }
 type WelfareRow = {
   id: string; displayName: string; role: string; countryTerritory: string; genderForRoomAllocation: string | null
-  foodAllergyNotes: string | null; medicalAccessibilityNotes: string | null; emergencyContact: string | null; roomTypePreference: string | null
+  foodAllergyNotes: string | null; medicalAccessibilityNotes: string | null; emergencyContact: string | null; emergencyContactPhone: string | null; roomTypePreference: string | null
 }
 
 const roleName = (role: string) => (role === 'team_leader' ? 'Team Leader' : role === 'jury' ? 'Jury member' : human(role))
@@ -148,7 +148,7 @@ export function Welfare() {
         <tbody>{rows.map((p) => (
           <tr key={p.id}>
             <th scope="row">{p.displayName}<small>{roleName(p.role)}</small></th><td>{p.countryTerritory}</td>
-            <td>{p.foodAllergyNotes ?? '—'}</td><td>{p.medicalAccessibilityNotes ?? '—'}</td><td>{p.emergencyContact ?? '—'}</td>
+            <td>{p.foodAllergyNotes ?? '—'}</td><td>{p.medicalAccessibilityNotes ?? '—'}</td><td>{p.emergencyContact ?? '—'}{p.emergencyContactPhone && <><br />{p.emergencyContactPhone}</>}</td>
             <td>{p.genderForRoomAllocation ?? 'Gender not given'}{p.roomTypePreference && <small>{p.roomTypePreference === 'single' ? 'Single room' : p.roomTypePreference === 'shared' ? 'Shares a twin room' : p.roomTypePreference}</small>}</td>
           </tr>
         ))}</tbody>
