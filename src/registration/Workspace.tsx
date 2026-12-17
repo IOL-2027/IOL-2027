@@ -242,6 +242,15 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     return () => watch.disconnect()
   })
 
+  // Whether everyone who can go on the open trip is ticked: "Tick everyone available" then offers to untick them
+  // (feedback of 17 Dec 2026). The boxes are not React state, so this reads them after each render and each change.
+  const [allTicked, setAllTicked] = useState(false)
+  const everyoneTicked = () => {
+    const boxes = [...(editorRef.current?.querySelectorAll<HTMLInputElement>('input[name="People on this trip"]:not(:disabled)') ?? [])]
+    return boxes.length > 0 && boxes.every((box) => box.checked)
+  }
+  useLayoutEffect(() => { const now = everyoneTicked(); setAllTicked((was) => (was === now ? was : now)) })
+
   // The emails this registration was sent, and those sent since its own account last opened the portal (29 Nov 2026).
   // The first load takes the news and marks it seen; it then stays on the page until closed.
   const [mailData, setMailData] = useState<EmailsData | null>(null)
@@ -720,6 +729,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     const boxes = editorRef.current?.querySelectorAll<HTMLInputElement>('input[name="People on this trip"]') ?? []
     boxes.forEach((box) => { if (!box.disabled) box.checked = match(box.value) })
     touch(tripId)
+    setAllTicked(everyoneTicked())
   }
 
   /** Saves one record from its form values. */
@@ -1366,10 +1376,13 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     const directionOf = (id: string) => (isNew(id) ? newTrips.find((t) => t.id === id)?.direction ?? id.split('-')[1] : data.travelRecords.find((t) => t.id === id)?.direction)
     const departure = directionOf(currentRecord.id) === 'departure'
     const arrivals = (records.travel ?? []).filter((r) => directionOf(r.id) === 'arrival')
+    // Small pill buttons, as they act on the boxes below rather than lead somewhere.
     return <>
-      <button type="button" className="reg-btn-link" onClick={() => tickPeople(currentRecord.id, () => true)}><CheckCheck size={16} aria-hidden="true" />Tick everyone available</button>
+      {allTicked
+        ? <button type="button" className="reg-btn reg-btn-secondary reg-btn-small" onClick={() => tickPeople(currentRecord.id, () => false)}><X size={16} aria-hidden="true" />Untick everyone</button>
+        : <button type="button" className="reg-btn reg-btn-secondary reg-btn-small" onClick={() => tickPeople(currentRecord.id, () => true)}><CheckCheck size={16} aria-hidden="true" />Tick everyone available</button>}
       {departure && arrivals.map((a) => (
-        <button key={a.id} type="button" className="reg-btn-link" onClick={() => tickPeople(currentRecord.id, (name) => namesOn(a.id).includes(name))}><Copy size={15} aria-hidden="true" />Same as {a.label.toLowerCase()}</button>
+        <button key={a.id} type="button" className="reg-btn reg-btn-secondary reg-btn-small" onClick={() => tickPeople(currentRecord.id, (name) => namesOn(a.id).includes(name))}><Copy size={15} aria-hidden="true" />Same as {a.label.toLowerCase()}</button>
       ))}
     </>
   })()
@@ -1420,6 +1433,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
             const target = e.target as unknown as HTMLInputElement
             if (target.type === 'file') return
             touch(currentRecord.id)
+            if (target.name === 'People on this trip') setAllTicked(everyoneTicked())
             if (activeId === 'people' && isNew(currentRecord.id)) followDisplayName(e.currentTarget, target)
             if (activeId === 'travel' && (target.name === transportLabel('arrival') || target.name === transportLabel('departure'))) {
               const own = target.value === transportChoices.arrival[1] || target.value === transportChoices.departure[1]

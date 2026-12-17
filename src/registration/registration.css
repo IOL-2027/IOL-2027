@@ -1154,8 +1154,8 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-fold > summary:focus-visible { outline: 3px solid var(--reg-focus); outline-offset: 2px; border-radius: var(--reg-radius-lg); }
 .reg-fold > .reg-cards, .reg-fold > .reg-track { margin-top: 16px; }
 /* Ticking people on a trip in one go. */
-.reg-tick-tools { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 8px 0 12px; }
-.reg-tick-tools .reg-btn-link { display: inline-flex; align-items: center; gap: 8px; }
+.reg-tick-tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }
+.reg-tick-tools .reg-btn { gap: 8px; }
 /* Hand-offs (29 Nov 2026): what happens when a step goes outside the portal, who has the ball, and the emails sent. */
 .reg-handoff { padding: clamp(20px, 2.6vw, 28px); border: 1px solid var(--reg-border); border-radius: var(--reg-radius-lg); background: var(--reg-surface); }
 .reg-handoff-kicker { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: var(--reg-fs-xs); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--reg-plum-text); }
