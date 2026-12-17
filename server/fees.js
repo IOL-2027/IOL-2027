@@ -93,8 +93,9 @@ export const defaultSettings = {
     hotelFirstNight: '2027-07-21',
     hotelLastNight: '2027-07-27',
     pickup: 'Times to be confirmed. We will add them here once the transport plan is ready.',
-    // Until the palace confirms the details (testers' feedback, 14 Dec 2026): a lounge suit or national dress for now.
-    dressCode: 'A member of the Thai royal family attends the opening ceremony. Each person wears one of three to the reception: business attire, national dress, or the IOL 2027 jacket, chosen for each person in People. Pictures of each, and the protocol, will be published here before registration opens.',
+    // Confirmed by the ceremonies team (feedback of 14 Dec 2026, v2): one of three. A notice for everyone, not a choice
+    // made per person in People (17 Dec 2026). Lines starting "- " show as a list.
+    dressCode: 'A member of the Thai royal family attends the opening ceremony. Everyone at the reception wears one of:\n- Business attire\n- National dress\n- The IOL 2027 jacket\nPictures of each, and the rest of the protocol, will be published here before registration opens.',
   },
   // The contacts on the back of every badge (format in badge-pdf.js parseBack). Numbers are from each place's own
   // website, October 2026; the hotel's still needs confirming with the hotel.

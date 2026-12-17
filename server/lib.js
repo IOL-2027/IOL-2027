@@ -109,9 +109,9 @@ export const requiredMemberColumns = {
     ['passport_nationality', 'passport nationality'], ['date_of_birth', 'date of birth'], ['gender_for_room_allocation', 'gender for room allocation'],
     ['tshirt_size', 'T-shirt size'], ['polo_size', 'polo shirt size'], ['emergency_contact', 'emergency contact'],
     ['medical_accessibility_notes', 'medical or accessibility notes']],
-  contestant: [['team_id', 'team assignment'], ['exam_language', 'individual contest language'], ['reception_dress', 'royal reception dress']],
-  team_leader: [['team_id', 'team assignment'], ['room_type_preference', 'single room'], ['reception_dress', 'royal reception dress']],
-  observer: [['email', 'email'], ['room_type_preference', 'single room'], ['reception_dress', 'royal reception dress']],
+  contestant: [['team_id', 'team assignment'], ['exam_language', 'individual contest language']],
+  team_leader: [['team_id', 'team assignment'], ['room_type_preference', 'single room']],
+  observer: [['email', 'email'], ['room_type_preference', 'single room']],
   jury: [['room_type_preference', 'single room']],
   volunteer: [],
 }
@@ -124,7 +124,6 @@ export function missingMemberDetails(member) {
     // With a Thai ID card instead of a passport (30 Nov 2026), the card's name and number are asked for.
     .map((label) => (member.id_document === 'thai_id' ? ({ 'passport name': 'name on Thai ID card', 'passport number': 'Thai ID card number' })[label] ?? label : label))
   // Food is ticked from a list; an allergy (or "Other", from before 14 Dec 2026) needs the details written in the food notes.
-  if (member.reception_dress === 'The IOL 2027 jacket' && !String(member.jacket_size ?? '').trim()) gaps.push('jacket size')
   const diet = member.diet ?? []
   if (!diet.length) gaps.push('food')
   else if (diet.some((d) => d === 'Other' || d.endsWith('allergy')) && !String(member.food_allergy_notes ?? '').trim()) gaps.push('food details')
