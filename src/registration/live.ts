@@ -51,7 +51,9 @@ const memberFieldDefs: MemberFieldDef[] = [
   { key: 'foodAllergyNotes', label: 'Food details', value: '', kind: 'textarea', optional: true, help: 'Opens when you tick an allergy: which foods, and how serious the reaction is.' },
   // Optional, left blank when there is nothing (feedback of 17 Dec 2026): typing "None" was a chore for most people.
   { key: 'medicalAccessibilityNotes', label: 'Medical or accessibility notes', value: '', kind: 'textarea', optional: true, help: 'Conditions, medicines or access needs the organisers should know about. Leave it blank if there are none.' },
-  { key: 'emergencyContact', label: 'Emergency contact', value: '', help: 'Name and phone number of someone we can reach during the event.' },
+  // Name and phone as two fields (meeting of 17 Dec 2026), side by side as a pair.
+  { key: 'emergencyContact', label: 'Emergency contact name', value: '', half: true, help: 'Someone we can reach during the event.' },
+  { key: 'emergencyContactPhone', label: 'Emergency contact phone', value: '', kind: 'tel', half: true, help: 'With the country code, for example +66 81 234 5678.' },
 ]
 
 /** Whose record this is: the account holder's own (a jury member or volunteer), or someone in the delegation. */

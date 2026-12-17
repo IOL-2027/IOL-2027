@@ -231,7 +231,7 @@ export function registerAdminRoutes(app, { signedIn }) {
   app.get('/api/admin/welfare', ...signedIn, requireRole('welfare_staff', 'registration_admin'), asyncHandler(async (req, res) => {
     const result = await query(
       `SELECT m.id, m.display_name, m.role, d.country_territory, m.gender_for_room_allocation, m.food_allergy_notes,
-         m.medical_accessibility_notes, m.emergency_contact, m.room_type_preference
+         m.medical_accessibility_notes, m.emergency_contact, m.emergency_contact_phone, m.room_type_preference
        FROM members m JOIN delegations d ON d.id = m.delegation_id ORDER BY d.country_territory, m.display_name`,
     )
     // The Team Leaders' room and welfare requests (Review and requests), one per country.
@@ -394,7 +394,7 @@ export function registerAdminRoutes(app, { signedIn }) {
         ['official_name', 'Official name'], ['id_document_text', 'ID document'], ['passport_name', 'Name on passport or ID card'], ['passport_number', 'Passport or ID card number'], ['passport_nationality', 'Nationality'],
         ['date_of_birth', 'Date of birth'], ['gender_for_room_allocation', 'Gender (rooming)'], ['exam_language', 'Individual contest language'], ['tshirt_size', 'T-shirt'],
         ['polo_size', 'Polo'], ['email', 'Email'], ['single_room', 'Single room'], ['diet_text', 'Food'], ['food_allergy_notes', 'Food details'],
-        ['medical_accessibility_notes', 'Medical or accessibility'], ['emergency_contact', 'Emergency contact'], ['photo_consent_text', 'Consents (signed form)'],
+        ['medical_accessibility_notes', 'Medical or accessibility'], ['emergency_contact', 'Emergency contact name'], ['emergency_contact_phone', 'Emergency contact phone'], ['photo_consent_text', 'Consents (signed form)'],
         ['needs_guardian_consent', 'Needs guardian consent'], ['has_guardian_consent', 'Guardian consent uploaded'], ['stage', 'Status'], ['missing_details', 'Missing details']],
       rows: async () => (await peopleRows()).map((row) => ({ ...row, id_document_text: row.id_document === 'thai_id' ? 'Thai ID card' : 'Passport', single_room: singleRoom(row), diet_text: dietText(row), photo_consent_text: yesNo(row.photo_consent) })),
     },
@@ -483,7 +483,7 @@ export function registerAdminRoutes(app, { signedIn }) {
     },
     welfare: {
       columns: [['country_territory', 'Country'], ['display_name', 'Person'], ['role', 'Role'], ['team_name', 'Team'], ['diet_text', 'Food'], ['food_allergy_notes', 'Food details'],
-        ['medical_accessibility_notes', 'Medical or accessibility'], ['emergency_contact', 'Emergency contact'], ['photo_consent_text', 'Consents (signed form)']],
+        ['medical_accessibility_notes', 'Medical or accessibility'], ['emergency_contact', 'Emergency contact name'], ['emergency_contact_phone', 'Emergency contact phone'], ['photo_consent_text', 'Consents (signed form)']],
       rows: async () => (await query(`${peopleBase} ORDER BY d.country_territory, ${memberOrder}, m.display_name`)).rows.map((row) => ({ ...row, diet_text: dietText(row), photo_consent_text: yesNo(row.photo_consent) })),
     },
     // Who sleeps where: for the accommodation and welfare teams planning rooms.

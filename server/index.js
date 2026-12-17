@@ -777,6 +777,7 @@ const memberFields = {
   foodAllergyNotes: 'food_allergy_notes',
   medicalAccessibilityNotes: 'medical_accessibility_notes',
   emergencyContact: 'emergency_contact',
+  emergencyContactPhone: 'emergency_contact_phone',
   roomTypePreference: 'room_type_preference',
   email: 'email',
   mobileWhatsapp: 'mobile_whatsapp',
@@ -938,7 +939,7 @@ const MEMBER_TEXT = {
   displayName: ['Display name', 200], badgeName: ['Badge name', 60], officialName: ['Official name', 200], passportName: ['Passport or ID card name', 200],
   passportNumber: ['Passport or ID card number', 40], passportNationality: ['Passport nationality', 100], observerCategory: ['Observer category', 100],
   genderForRoomAllocation: ['Gender for room allocation', 100], examLanguage: ['Contest language', 100], tshirtSize: ['T-shirt size', 10], poloSize: ['Polo shirt size', 10],
-  foodAllergyNotes: ['Food details', 2000], medicalAccessibilityNotes: ['Medical or accessibility notes', 4000], emergencyContact: ['Emergency contact', 500],
+  foodAllergyNotes: ['Food details', 2000], medicalAccessibilityNotes: ['Medical or accessibility notes', 4000], emergencyContact: ['Emergency contact name', 500], emergencyContactPhone: ['Emergency contact phone', 40],
   email: ['Email', 254], mobileWhatsapp: ['Mobile or WhatsApp', 60],
 }
 const MEMBER_CHOICES = {
@@ -955,6 +956,10 @@ function cleanMemberFields(body) {
     if (body[key] && MEMBER_CHOICES[key] && !MEMBER_CHOICES[key].includes(body[key])) throw new HttpError(400, `${label}: choose one from the list.`)
   }
   if (body.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email)) throw new HttpError(400, 'Email: enter an address like name@example.org.')
+  // A phone number someone can call from Thailand: digits, with spaces, dashes, brackets or a leading + (17 Dec 2026).
+  if (body.emergencyContactPhone && (!/^[0-9 ()+.-]+$/.test(body.emergencyContactPhone) || body.emergencyContactPhone.replace(/\D/g, '').length < 7)) {
+    throw new HttpError(400, 'Emergency contact phone: enter the number with its country code, for example +66 81 234 5678.')
+  }
   if ('dateOfBirth' in body && body.dateOfBirth !== null && body.dateOfBirth !== '') {
     const day = body.dateOfBirth
     const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' })
