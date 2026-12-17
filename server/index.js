@@ -1233,6 +1233,8 @@ app.put('/api/registration/delegations/:delegationId/consents', ...signedIn, del
     }
     await insertAudit(client, { actorAccountId: req.user.id, delegationId: req.params.delegationId, eventType: 'consents_saved', entityType: 'delegation', entityId: req.params.delegationId, details: { answers: answers.length } })
   })
+  // A badge that was waiting for its tick is made now; the Team Leader's update email follows in the morning run.
+  await sendBadgesIfSettled(req.params.delegationId).catch((e) => console.error(e.message))
   res.json({ members: camelizeRows((await query('SELECT id, photo_consent FROM members WHERE delegation_id = $1', [req.params.delegationId])).rows) })
 }))
 
