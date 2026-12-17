@@ -49,6 +49,9 @@ No gradients, no glows, no coloured side stripes on cards. Cards are flat, with 
   details"; the form returns only when asked for.
 - **Choose, then send.** Files for the proof of payment are listed as "not sent yet" with their own Send button, which
   says what sending locks. Choosing a file never sends it.
+- **Buttons that fill boxes are small pills, under the group's heading.** In Travel, "Tick everyone available" turns
+  into "Untick everyone" once all who can go are ticked, so the shortcut also undoes itself; departures add "Same as
+  arrival". Underlined links are for going somewhere or opening something, not for changing answers.
 - **Still needed is a set of links.** Each missing item in a record takes the cursor to that field.
 - **Undo instead of "Are you sure?".** Removing a person or a trip takes them off the list at once, with a note and
   Undo for 7 seconds; the server delete happens after that, or when the person moves on.
