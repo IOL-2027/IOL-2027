@@ -954,6 +954,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   const savePayment = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (paymentDone) { go(nextOf('payment')); return }
+    if (needsSetupFirst) { open('setup'); return }
     run(async () => {
       if ((!payment || dirty.invoice) && !proofIn && !(await saveInvoice())) return
       setInvoiceOpen(false)
@@ -1061,6 +1062,8 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     ? payment.invoiceSplits.map((s, i) => ({ href: `/api/registration/delegations/${d.id}/invoice?part=${i + 1}`, number: `${payment.invoiceNumber}-${i + 1}`, payer: s.recipientName, amount: Number(s.amount) }))
     : [{ href: `/api/registration/delegations/${d.id}/invoice`, number: payment.invoiceNumber ?? '', payer: payment.invoiceRecipientName ?? d.countryTerritory, amount: Number(payment.amountDue) }]
   // The invoice details once saved, shown short (UX overhaul, 17 Dec 2026); "Change the invoice details" opens the form.
+  // The invoice waits for the first step, whose answers set the amount (feedback of 17 Dec 2026); the server says so too.
+  const needsSetupFirst = !payment && !steps.has('setup') && !staff
   const invoiceSummary = Boolean(payment) && !invoiceOpen && !dirty.invoice && !Object.keys(fieldErrors).some((k) => k.startsWith('invoice'))
   const invoiceFacts = !payment ? [] : payment.invoiceSplits?.length
     ? payment.invoiceSplits.map((s, i) => ({ label: `Invoice ${i + 1}`, value: `${s.recipientName} · ${usd(Number(s.amount))}`, help: [s.recipientTin && `TIN ${s.recipientTin}`, s.recipientAddress].filter(Boolean).join(' · ') || undefined }))
@@ -1667,7 +1670,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
                     </ul>
                   </div>}
                   <div className="reg-grid">
-                    <FieldControl idPrefix="welfare" field={{ label: welfareNoteLabel, value: d.welfareNote ?? '', kind: 'textarea', optional: true, help: 'Seen only by the organising team, and handled privately.' }} />
+                    <FieldControl idPrefix="welfare" field={{ label: welfareNoteLabel, value: d.welfareNote ?? '', kind: 'textarea', optional: true, help: 'Seen only by the organising team, and handled privately. Leave it blank if there is nothing to add.' }} />
                   </div>
                   <p className="reg-hint reg-card-foot">The organisers will make every reasonable effort to accommodate requests, but cannot guarantee particular arrangements.</p>
                 </Card>
@@ -1738,7 +1741,10 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
                 <Card id="pay-invoice" number={1} done={Boolean(payment) && !dirty.invoice} title="Invoice details" intro="Who the invoice is made out to. Saving them gives you the invoice, and a payment reference to put on the transfer. Invoices cannot be split after you transfer."
                   status={dirty.invoice ? <Chip tone="attention">Unsaved changes</Chip> : payment ? <Chip tone="ok">Saved</Chip> : <Chip tone="later">Not saved yet</Chip>}>
                   {proofIn && <p className="reg-hint reg-card-lead"><Lock size={14} aria-hidden="true" /> Locked, because your proof of payment has been uploaded. To change the invoice details, email the organisers.</p>}
-                  {invoiceSummary ? <>
+                  {needsSetupFirst ? <>
+                    <p className="reg-muted reg-card-empty">The amount depends on your answers in {setupTitle}. Save that step first, then come back for the invoice.</p>
+                    <button type="button" className="reg-btn-link" onClick={() => open('setup')}>Go to {setupTitle}<ArrowRight size={16} aria-hidden="true" /></button>
+                  </> : invoiceSummary ? <>
                     <Facts compact items={invoiceFacts} />
                     {!proofIn && <button type="button" className="reg-btn-link" onClick={() => { setInvoiceOpen(true); window.requestAnimationFrame(() => document.getElementById('invoice-0-name')?.focus()) }}>Change the invoice details</button>}
                     {!proofIn && <span className="reg-saved" role="status">{savedNote === 'Invoice details saved.' && <><Check size={15} strokeWidth={3} aria-hidden="true" />{savedNote}</>}</span>}

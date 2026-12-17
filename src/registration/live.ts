@@ -49,7 +49,8 @@ const memberFieldDefs: MemberFieldDef[] = [
   { key: 'hasDiet', label: DIET_ANSWER, value: '', kind: 'radio', options: ['No', 'Yes'], help: 'Religious or vegetarian diets and food allergies only. We will do our best to cater for these needs, but cannot cater for likes and dislikes.' },
   { key: 'diet', label: DIET_LIST, value: '', kind: 'checkboxes', help: 'Tick all that apply.' },
   { key: 'foodAllergyNotes', label: 'Food details', value: '', kind: 'textarea', optional: true, help: 'Opens when you tick an allergy: which foods, and how serious the reaction is.' },
-  { key: 'medicalAccessibilityNotes', label: 'Medical or accessibility notes', value: '', kind: 'textarea', help: 'Conditions, medicines or access needs the organisers should know about. Write “None” if there is nothing.' },
+  // Optional, left blank when there is nothing (feedback of 17 Dec 2026): typing "None" was a chore for most people.
+  { key: 'medicalAccessibilityNotes', label: 'Medical or accessibility notes', value: '', kind: 'textarea', optional: true, help: 'Conditions, medicines or access needs the organisers should know about. Leave it blank if there are none.' },
   { key: 'emergencyContact', label: 'Emergency contact', value: '', help: 'Name and phone number of someone we can reach during the event.' },
 ]
 
@@ -148,7 +149,8 @@ export function personRecord(member: Member, data: DelegationData): PortalRecord
   // syncSingleRooms), so the record shows the answer instead of asking again.
   const setupStep = (data.delegation.kind ?? 'country') === 'country' ? 'Team and observers' : 'Name and room'
   const room = member.role === 'contestant' ? []
-    : [{ label: 'Single room', value: member.roomTypePreference === 'single' ? 'Yes' : member.roomTypePreference === 'shared' ? 'No, shares a twin room' : 'Not chosen yet', help: `Chosen in ${setupStep}. Change it there.` }]
+    : [{ label: 'Single room', value: member.roomTypePreference === 'single' ? 'Yes' : member.roomTypePreference === 'shared' ? 'No, shares a twin room' : 'Not chosen yet',
+      help: member.roomTypePreference ? `Chosen in ${setupStep}. Change it there.` : `Choose it in ${setupStep}.` }]
   const role = member.role === 'team_leader'
     ? [{ label: 'Role', value: `Team Leader${team ? `, ${team.name}` : ''}`, help: 'Team Leaders are named in Team and observers. Change them there.' }]
     : []

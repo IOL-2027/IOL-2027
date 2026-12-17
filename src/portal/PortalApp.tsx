@@ -8,6 +8,14 @@ import { PageHead } from '../registration/ui'
 import CheckIn from './CheckIn'
 import mark from './iol2027-mark-light.png'
 
+// A date or time box opens its calendar or clock from a click anywhere in it, not only on the small icon (feedback of
+// 17 Dec 2026). Typing a date still works. One listener covers every page of the portal, the organisers' pages too.
+document.addEventListener('click', (event) => {
+  const box = event.target
+  if (!(box instanceof HTMLInputElement) || !['date', 'time', 'datetime-local', 'month', 'week'].includes(box.type) || box.disabled || box.readOnly) return
+  try { box.showPicker() } catch { /* not offered by this browser, or already open: the icon still works */ }
+})
+
 function Closed() {
   return (
     <div className="reg-page">
