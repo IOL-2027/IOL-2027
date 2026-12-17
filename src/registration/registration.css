@@ -733,8 +733,6 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-table small { overflow-wrap: break-word; }
 .reg-table select.reg-control { min-width: 170px; }
 .reg-table time, .reg-nowrap { white-space: nowrap; }
-/* Side-by-side fields line up on their inputs, whatever the length of their labels and hints. */
-@media (min-width: 641px) { .reg-grid { align-items: end; } }
 .reg-inline-btn { text-align: left; }
 /* Sign-in: on laptop screens up to 820px tall the form starts higher; at 1024 wide the guide gets an equal column. */
 @media (min-width: 901px) and (max-height: 820px) {
@@ -846,9 +844,15 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-card .reg-bank dd { flex-direction: column; align-items: flex-start; gap: 2px; max-width: none; text-align: left; }
 .reg-card-head + .reg-bank { margin-top: 0; padding-top: 0; border-top: 0; }
 .reg-nights:empty { min-height: 0; margin: 0 !important; }
-/* Fields side by side start on the same line, each label right above its own hint and input: a label kept next to
-   its input matters more than inputs lining up across a row. */
-@media (min-width: 641px) { .reg-grid { align-items: start; } }
+/* Fields side by side (17 Dec 2026): labels start on the same line, each hint stays right under its label, and the
+   inputs line up across the row whatever the length of the hints. The first input of each field takes the space left
+   over above it; :where keeps the flex layout from beating rules that hide a field. */
+@media (min-width: 641px) {
+  .reg-grid { align-items: stretch; }
+  :where(.reg-grid > .reg-field:not(.reg-field-wide)) { display: flex; flex-direction: column; }
+  .reg-grid > .reg-field:not(.reg-field-wide) > .reg-control:not(.reg-control ~ .reg-control) { margin-top: auto; }
+  .reg-grid > .reg-field:not(.reg-field-wide) > :has(+ .reg-control:not(.reg-control ~ .reg-control)) { margin-bottom: 10px; }
+}
 .reg-card .reg-nights { margin-top: 16px; }
 .reg-stay-why { margin-top: 18px; }
 .reg-step .reg-journey { margin-top: 2px; }
@@ -968,6 +972,8 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-team-box-leader small { font-size: 13px; color: var(--reg-muted); }
 /* Radio choices, one a line, as they are answers to a question. */
 .reg-radios { display: grid; gap: 8px; margin-top: 10px; justify-items: start; }
+/* Short answers (Yes / No) sit side by side. */
+.reg-radios.is-inline { display: flex; flex-wrap: wrap; }
 .reg-check.is-unavailable { cursor: not-allowed; color: var(--reg-muted); background: var(--reg-tint); }
 .reg-check.is-unavailable small { display: block; font-size: 12px; }
 .reg-check > span small { display: block; font-size: 12px; color: var(--reg-muted); }
@@ -981,6 +987,8 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-notices { display: grid; gap: 18px; }
 .reg-notice h4 { margin: 0 0 4px; font-size: 16px; }
 .reg-notice p { margin: 0 0 10px; line-height: 1.55; }
+.reg-notice-list { margin: 0 0 10px; padding-left: 22px; line-height: 1.55; }
+.reg-notice-list li + li { margin-top: 2px; }
 .reg-notice .reg-check { align-items: flex-start; padding: 10px 14px; border-radius: 14px; }
 .reg-notice .reg-check input { margin-top: 2px; flex: none; }
 /* A jury member's or volunteer's photo, moved and zoomed in its frame. */
@@ -1224,3 +1232,5 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 /* The day of the transfer, above the proof's files (meeting of 15 Dec 2026). */
 .reg-proof-date { margin-bottom: 18px; }
 .reg-proof-date .reg-control { max-width: 240px; }
+/* A field an earlier answer has not opened yet (the diet list, until Yes). */
+.reg-is-hidden { display: none; }

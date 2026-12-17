@@ -227,7 +227,7 @@ export function EventSettingsPanel({ canEdit }: { canEdit: boolean }) {
           </div>
           <div className="reg-field reg-field-wide">
             <label htmlFor="ev-dress">Royal reception: dress code and protocol</label>
-            <p className="reg-hint" id="ev-dress-hint">Shown on Submit, where everyone ticks that they have read it.</p>
+            <p className="reg-hint" id="ev-dress-hint">Shown on Submit, where everyone ticks that they have read it. Each line is a paragraph; start a line with “- ” for a list.</p>
             <textarea id="ev-dress" name="dressCode" className="reg-control" rows={5} defaultValue={ev.dressCode} disabled={!canEdit} aria-describedby="ev-dress-hint" />
           </div>
           {canEdit && <>

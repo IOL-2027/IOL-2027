@@ -6,7 +6,7 @@ import { api, ApiError, type DelegationData, type DelegationKind, type EmailsDat
 import { mail, personFieldGroups, sections, type Field, type PortalRecord, type Section, type SectionId } from './portalData'
 import { ConsentStep, consentDone, consentFiles, consentUnanswered } from './ConsentStep'
 import { ReviewSummary } from './ReviewStep'
-import { consentFor, JACKET, listNames, needsFoodDetails, personFields, sameNameAs, personPayload, personRecord, photoFor, teamRecord, transferDays, transportChoices, transportLabel, tripComplete, tripPayload, tripRecord } from './live'
+import { consentFor, DIET_ANSWER, DIET_LIST, dietOf, listNames, needsFoodDetails, personFields, sameNameAs, personPayload, personRecord, photoFor, teamRecord, transferDays, transportChoices, transportLabel, tripComplete, tripPayload, tripRecord } from './live'
 import { FeeTable, InvoiceDetails, SelfSetup, TeamSetup, UnsavedNote, invoiceProblems, readInvoices, usd, type SetupBody } from './SetupForms'
 import { openReceipt } from './invoice'
 import { PhotoField } from './PhotoField'
@@ -52,8 +52,8 @@ function withDraft(record: PortalRecord, entries: Draft | undefined, people: boo
   if (!entries) return record
   const form = formOf(entries)
   const fields = record.fields.map((f) => {
-    if (f.label === 'Food details') return { ...f, disabled: !needsFoodDetails(form.getAll('Food').map(String)), value: form.has(f.label) ? String(form.get(f.label)) : f.value }
-    if (f.label === 'Jacket size') return { ...f, disabled: String(form.get('Royal reception dress') ?? '') !== JACKET, value: form.has(f.label) ? String(form.get(f.label)) : f.value }
+    if (f.label === 'Food details') return { ...f, hidden: form.get(DIET_ANSWER) !== 'Yes', disabled: !needsFoodDetails(dietOf(form)), value: form.has(f.label) ? String(form.get(f.label)) : f.value }
+    if (f.label === DIET_LIST) return { ...f, hidden: form.get(DIET_ANSWER) !== 'Yes', value: form.getAll(f.label).map(String).join(', ') }
     if (f.disabled) return f
     if (f.kind === 'checkboxes') return { ...f, value: form.getAll(f.label).map(String).join(', ') }
     if (f.kind === 'radio') return { ...f, value: String(form.get(f.label) ?? f.value) }
@@ -127,6 +127,21 @@ const peopleInOrder = (data: DelegationData) => data.members.map((member) => {
 const owesFor = (data: DelegationData) => (data.delegation.kind ?? 'country') === 'country' || data.fees.total > 0
   || data.payments.some((p) => ['awaiting_review', 'approved'].includes(p.status))
 /** Parts of a step folded away once they are done with (Payment's parts 1 to 3 once the proof is in), to open again on demand. */
+/** A notice the organisers write in Dates and notices: each line a paragraph, lines starting "- " a list. */
+function NoticeText({ text }: { text: string }) {
+  const blocks: ({ list: false; line: string } | { list: true; items: string[] })[] = []
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim()
+    if (!line) continue
+    const item = /^[-•]\s+(.*)$/.exec(line)
+    const last = blocks[blocks.length - 1]
+    if (item && last?.list) last.items.push(item[1])
+    else if (item) blocks.push({ list: true, items: [item[1]] })
+    else blocks.push({ list: false, line })
+  }
+  return <>{blocks.map((b, i) => (b.list ? <ul key={i} className="reg-notice-list">{b.items.map((t) => <li key={t}>{t}</li>)}</ul> : <p key={i}>{b.line}</p>))}</>
+}
+
 function Fold({ folded, summary, children }: { folded: boolean; summary: string; children: ReactNode }) {
   return folded ? <details className="reg-fold"><summary>{summary}</summary><div className="reg-cards">{children}</div></details> : <>{children}</>
 }
@@ -514,15 +529,17 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
         number.value = number.dataset[to] ?? ''
       }
     }
-    // Choosing the jacket opens its size; another choice greys it out again.
-    if (target instanceof HTMLSelectElement && target.name === 'Royal reception dress' && target.form) {
-      const size = target.form.querySelector<HTMLSelectElement>('select[name="Jacket size"]')
-      if (size) size.disabled = target.value !== JACKET
-    }
-    // Ticking "Other" or an allergy opens the food details box; unticking them all greys it out again.
-    if (target instanceof HTMLInputElement && target.name === 'Food' && target.form) {
-      const box = target.form.querySelector<HTMLTextAreaElement>('textarea[name="Food details"]')
-      if (box) box.disabled = !needsFoodDetails([...target.form.querySelectorAll<HTMLInputElement>('input[name="Food"]:checked')].map((i) => i.value))
+    // Food: Yes opens the list and the details box, No closes them and unticks the list. Ticking an allergy opens the
+    // details box; unticking them all greys it out again.
+    if (target instanceof HTMLInputElement && (target.name === DIET_ANSWER || target.name === DIET_LIST) && target.form) {
+      const form = target.form
+      const yes = form.querySelector<HTMLInputElement>(`input[name="${DIET_ANSWER}"][value="Yes"]`)?.checked ?? false
+      const boxes = [...form.querySelectorAll<HTMLInputElement>(`input[name="${DIET_LIST}"]`)]
+      if (!yes) boxes.forEach((b) => { b.checked = false })
+      const details = form.querySelector<HTMLTextAreaElement>('textarea[name="Food details"]')
+      boxes[0]?.closest('.reg-field')?.classList.toggle('reg-is-hidden', !yes)
+      details?.closest('.reg-field')?.classList.toggle('reg-is-hidden', !yes)
+      if (details) details.disabled = !needsFoodDetails(boxes.filter((b) => b.checked).map((b) => b.value))
     }
   }
   const clean = (...keys: string[]) => setDirty((now) => {
@@ -1041,12 +1058,12 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
       <div className="reg-notices">
         <div className="reg-notice">
           <h4>Royal reception: dress code and protocol</h4>
-          <p>{ev.dressCode}</p>
+          <NoticeText text={ev.dressCode} />
           {submitted
             ? <p className="reg-hint"><Check size={14} strokeWidth={3} aria-hidden="true" /> Confirmed{d.dressCodeAcknowledgedAt ? ` on ${dayOf(d.dressCodeAcknowledgedAt)}` : ''}.</p>
             : <label className="reg-check"><input type="checkbox" id="ack-dress-code" checked={acks.dressCode} onChange={(e) => { setAcks((a) => ({ ...a, dressCode: e.target.checked })); setSectionError(null) }} />
               <span>{dressPending
-                ? (country ? 'I will read the dress code and protocol once they are published here, and make sure everyone in my delegation follows them.' : 'I will read the dress code and protocol once they are published here, and follow them.')
+                ? (country ? 'I have read the dress code, will read the protocol once it is published here, and will make sure everyone in my delegation follows them.' : 'I have read the dress code, will read the protocol once it is published here, and will follow them.')
                 : (country ? 'I have read the dress code and protocol, and will make sure everyone in my delegation follows them.' : 'I have read the dress code and protocol, and will follow them.')}</span></label>}
         </div>
         <div className="reg-notice">
@@ -1528,14 +1545,14 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
 
                 <Card id="pay-amount" title="Amount to transfer" status={country ? <Chip tone="later">{data.fees.tierLabel} rate</Chip> : undefined}>
                   <FeeTable lines={data.fees.lines} total={data.fees.total} pending={data.fees.observersPending} />
-                  <dl className="reg-ref">
+                  {(payment || !(country && data.fees.tier === 'early_bird')) && <dl className="reg-ref">
                     {!(country && data.fees.tier === 'early_bird') && <div><dt>{country ? 'Last day to transfer' : 'Due date'}</dt><dd>{longDate(country ? ev.registrationEnds : data.fees.dueDate)}</dd></div>}
                     {payment?.invoiceNumber && <div><dt>Invoice number</dt><dd>{payment.invoiceNumber}</dd></div>}
-                    <div><dt>Payment reference</dt><dd>{payment ? <>
+                    {payment && <div><dt>Payment reference</dt><dd>
                       <span className="reg-code">{payment.paymentReference}</span>
                       {copyButton('payment reference', payment.paymentReference)}
-                    </> : <span className="reg-muted">Not yet: you get one when you save the invoice details in part 1</span>}</dd></div>
-                  </dl>
+                    </dd></div>}
+                  </dl>}
                   <span className="reg-visually-hidden" role="status">{copied ? `${copied} copied` : ''}</span>
                   {(!payment || payment.status === 'awaiting_proof') && data.fees.tier === 'early_bird' && (
                     <p className="reg-hint reg-card-foot">The early bird rate goes by the date of your transfer: a transfer made by {longDate(ev.earlyBirdEnds)} keeps it, even if the proof is uploaded later. Fees are in US dollars, so exchange rates do not change the amount.</p>
@@ -1543,7 +1560,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
                 </Card>
 
                 <Fold folded={proofIn} summary="Invoice details, bank account and transfer rules">
-                <Card id="pay-invoice" number={1} done={Boolean(payment) && !dirty.invoice} title="Invoice details" intro="Who the invoice is made out to. Invoices cannot be split after you transfer."
+                <Card id="pay-invoice" number={1} done={Boolean(payment) && !dirty.invoice} title="Invoice details" intro="Who the invoice is made out to. Saving them gives you the invoice, and a payment reference to put on the transfer. Invoices cannot be split after you transfer."
                   status={dirty.invoice ? <Chip tone="attention">Unsaved changes</Chip> : payment ? <Chip tone="ok">Saved</Chip> : <Chip tone="later">Not saved yet</Chip>}>
                   {proofIn && <p className="reg-hint reg-card-lead"><Lock size={14} aria-hidden="true" /> Locked, because your proof of payment has been uploaded. To change the invoice details, email the organisers.</p>}
                   <InvoiceDetails key={payment?.id ?? 'new'} data={data} payment={payment} disabled={proofIn} errors={fieldErrors} onTouched={() => markDirty('invoice')} />
@@ -1579,9 +1596,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
                       <div><dt>Bank</dt><dd>{data.bank.bankName}{data.bank.bankAddress && <small>{data.bank.bankAddress}</small>}</dd></div>
                       <div><dt>Account number</dt><dd><span className="reg-inline"><span className="reg-code">{data.bank.accountNumber}</span>{copyButton('account number', data.bank.accountNumber)}</span></dd></div>
                       <div><dt>SWIFT code</dt><dd><span className="reg-inline"><span className="reg-code">{data.bank.swiftCode}</span>{copyButton('SWIFT code', data.bank.swiftCode)}</span></dd></div>
-                      <div><dt>Payment reference</dt><dd>{payment
-                        ? <><span className="reg-inline"><span className="reg-code">{payment.paymentReference}</span>{copyButton('payment reference ', payment.paymentReference)}</span><small>Put it in the transfer description, so your payment can be matched.</small></>
-                        : <span className="reg-muted">Not yet: you get one when you save part 1</span>}</dd></div>
+                      {payment && <div><dt>Payment reference</dt><dd><span className="reg-inline"><span className="reg-code">{payment.paymentReference}</span>{copyButton('payment reference ', payment.paymentReference)}</span><small>Put it in the transfer description, so your payment can be matched.</small></dd></div>}
                     </dl>
                     : <p className="reg-aside"><Info size={18} aria-hidden="true" />The account name, number and SWIFT code appear here, and on the invoice, once they are confirmed.</p>}
                   <h4 className="reg-card-subhead">Charges and exchange rates</h4>

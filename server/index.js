@@ -107,10 +107,6 @@ function normalizeRole(role) {
 // Food options people tick in People, several at once (IOL Board, 16 Nov 2026). Since the testers' feedback of 14 Dec
 // 2026, only religious and vegetarian diets and real food allergies, so the list reads as needs rather than
 // preferences; an allergy asks for details in the food notes. Migration 021 moved the earlier options across.
-// What each person wears to the royal reception (meeting of 15 Dec 2026): one of three. Mirrored in server/lib.js and
-// src/registration/portalData.ts.
-const RECEPTION_JACKET = 'The IOL 2027 jacket'
-const RECEPTION_DRESS = ['Business attire', 'National dress', RECEPTION_JACKET]
 const DIET_OPTIONS = ['No special diet', 'Vegetarian', 'Vegan', 'Halal', 'Kosher', 'Nut allergy', 'Seafood or shellfish allergy', 'Other food allergy']
 // Airport pickup and drop-off are from these two airports only.
 const AIRPORTS = ['Suvarnabhumi Airport (BKK)', 'Don Mueang Airport (DMK)']
@@ -773,8 +769,6 @@ const memberFields = {
   examLanguage: 'exam_language',
   tshirtSize: 'tshirt_size',
   poloSize: 'polo_size',
-  receptionDress: 'reception_dress',
-  jacketSize: 'jacket_size',
   foodAllergyNotes: 'food_allergy_notes',
   medicalAccessibilityNotes: 'medical_accessibility_notes',
   emergencyContact: 'emergency_contact',
@@ -939,14 +933,12 @@ const MEMBER_TEXT = {
   displayName: ['Display name', 200], badgeName: ['Badge name', 60], officialName: ['Official name', 200], passportName: ['Passport or ID card name', 200],
   passportNumber: ['Passport or ID card number', 40], passportNationality: ['Passport nationality', 100], observerCategory: ['Observer category', 100],
   genderForRoomAllocation: ['Gender for room allocation', 100], examLanguage: ['Contest language', 100], tshirtSize: ['T-shirt size', 10], poloSize: ['Polo shirt size', 10],
-  receptionDress: ['Royal reception dress', 100], jacketSize: ['Jacket size', 10],
   foodAllergyNotes: ['Food details', 2000], medicalAccessibilityNotes: ['Medical or accessibility notes', 4000], emergencyContact: ['Emergency contact', 500],
   email: ['Email', 254], mobileWhatsapp: ['Mobile or WhatsApp', 60],
 }
 const MEMBER_CHOICES = {
   genderForRoomAllocation: ['Female', 'Male', 'Non-binary', 'Prefer to discuss with the organisers'],
   tshirtSize: ['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL'], poloSize: ['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL'],
-  receptionDress: RECEPTION_DRESS, jacketSize: ['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL'],
 }
 function cleanMemberFields(body) {
   for (const [key, [label, max]] of Object.entries(MEMBER_TEXT)) {
@@ -957,8 +949,6 @@ function cleanMemberFields(body) {
     if (body[key].length > max) throw new HttpError(400, `${label}: at most ${max} characters.`)
     if (body[key] && MEMBER_CHOICES[key] && !MEMBER_CHOICES[key].includes(body[key])) throw new HttpError(400, `${label}: choose one from the list.`)
   }
-  // A jacket size only goes with the jacket.
-  if (body.receptionDress && body.receptionDress !== RECEPTION_JACKET) body.jacketSize = null
   if (body.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email)) throw new HttpError(400, 'Email: enter an address like name@example.org.')
   if ('dateOfBirth' in body && body.dateOfBirth !== null && body.dateOfBirth !== '') {
     const day = body.dateOfBirth

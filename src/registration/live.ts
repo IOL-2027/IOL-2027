@@ -9,10 +9,16 @@ export const roleToLabel: Record<MemberRole, string> = { contestant: 'Contestant
 const labelToRole: Record<string, MemberRole> = { Contestant: 'contestant', Observer: 'observer' }
 
 
-type MemberFieldDef = Field & { key: keyof Member; roles?: MemberRole[] }
+/** `hasDiet` is the Yes/No question before the diet list; it has no column of its own (People, 17 Dec 2026). */
+type MemberFieldDef = Field & { key: keyof Member | 'hasDiet'; roles?: MemberRole[] }
 
 /** The one tick of the Thai national field. */
 export const THAI_ID = 'I am a Thai national and will use my Thai ID card instead of a passport'
+
+/** The food question, its list and the answer "No" stands for (the server keeps it as a diet of its own). */
+export const DIET_ANSWER = 'Special diet or food allergy'
+export const DIET_LIST = 'Diet and allergies'
+export const NO_DIET = 'No special diet'
 
 /** Every person field, which member column it maps to, and which roles see it. */
 const memberFieldDefs: MemberFieldDef[] = [
@@ -34,11 +40,11 @@ const memberFieldDefs: MemberFieldDef[] = [
   { key: 'genderForRoomAllocation', label: 'Gender for room allocation', value: '', kind: 'select', help: 'Used only for rooming and safeguarding.' },
   { key: 'tshirtSize', label: 'T-shirt size', value: '', kind: 'select', help: shirtHelp },
   { key: 'poloSize', label: 'Polo shirt size', value: '', kind: 'select', help: shirtHelp },
-  { key: 'receptionDress', label: 'Royal reception dress', value: '', kind: 'select', roles: ['contestant', 'team_leader', 'observer'], help: 'Business attire, national dress, or the IOL 2027 jacket.' },
-  { key: 'jacketSize', label: 'Jacket size', value: '', kind: 'select', roles: ['contestant', 'team_leader', 'observer'], help: 'Opens when you choose the jacket.' },
   // Needs, not preferences (testers' feedback, 14 Dec 2026; meeting of 15 Dec 2026): religious and vegetarian diets,
-  // and food allergies, with a best-effort promise.
-  { key: 'diet', label: 'Food', value: '', kind: 'checkboxes', help: 'Religious or vegetarian diets and food allergies only. We will do our best to cater for these needs, but cannot cater for likes and dislikes.' },
+  // and food allergies, with a best-effort promise. Yes or No first, so most people answer with one click and the list
+  // only opens for those who need it (17 Dec 2026).
+  { key: 'hasDiet', label: DIET_ANSWER, value: '', kind: 'radio', options: ['No', 'Yes'], help: 'Religious or vegetarian diets and food allergies only. We will do our best to cater for these needs, but cannot cater for likes and dislikes.' },
+  { key: 'diet', label: DIET_LIST, value: '', kind: 'checkboxes', help: 'Tick all that apply.' },
   { key: 'foodAllergyNotes', label: 'Food details', value: '', kind: 'textarea', optional: true, help: 'Opens when you tick an allergy: which foods, and how serious the reaction is.' },
   { key: 'medicalAccessibilityNotes', label: 'Medical or accessibility notes', value: '', kind: 'textarea', help: 'Conditions, medicines or access needs the organisers should know about. Write “None” if there is nothing.' },
   { key: 'emergencyContact', label: 'Emergency contact', value: '', help: 'Name and phone number of someone we can reach during the event.' },
@@ -58,7 +64,7 @@ function memberDefs(role: MemberRole, data: DelegationData) {
     .filter((def) => (!def.roles || def.roles.includes(role)) && !(def.key === 'role' && (!country || role === 'team_leader' || isSelf(role))))
     .map((def): MemberFieldDef => {
       if (def.key === 'examLanguage') return { ...def, disabled: data.event.languagesLocked, help: languageHelp(data, 'The language of their individual contest paper. Not in the list? Email the organisers.') }
-      if (def.key === 'diet') return { ...def, options: data.options.diets }
+      if (def.key === 'diet') return { ...def, options: data.options.diets.filter((d) => d !== NO_DIET) }
       if (def.key === 'dateOfBirth' && role !== 'contestant') return { ...def, help: undefined }
       return def
     })
@@ -66,18 +72,20 @@ function memberDefs(role: MemberRole, data: DelegationData) {
 
 export function personFields(member: Partial<Member> & { role: MemberRole }, data: DelegationData): Field[] {
   return memberDefs(member.role, data).map((def) => {
-    let value = String(member[def.key] ?? '')
+    const diet = member.diet ?? []
+    const hasNeeds = diet.some((d) => d !== NO_DIET)
+    let value = def.key === 'hasDiet' ? (!diet.length ? '' : hasNeeds ? 'Yes' : 'No') : String(member[def.key] ?? '')
     if (def.key === 'role') value = roleToLabel[member.role]
     if (def.key === 'teamId') value = data.teams.find((t) => t.id === member.teamId)?.name ?? ''
-    if (def.key === 'diet') value = (member.diet ?? []).join(', ')
+    if (def.key === 'diet') value = diet.filter((d) => d !== NO_DIET).join(', ')
     if (def.key === 'idDocument') value = member.idDocument === 'thai_id' ? THAI_ID : ''
     const options = def.key === 'teamId' ? data.teams.map((t) => t.name) : def.key === 'role' ? ['Contestant', 'Observer', 'Team Leader']
       : def.key === 'examLanguage' ? languageOptions(value) : def.options
     const { key: _key, roles: _roles, ...field } = def
     // The food details box stays greyed out until "Other" or an allergy is ticked (meeting of 24 Nov 2026), so nothing
     // stray is typed there; Workspace opens it as the boxes are ticked.
-    if (def.key === 'foodAllergyNotes') return { ...field, value, options, disabled: !needsFoodDetails(member.diet ?? []) }
-    if (def.key === 'jacketSize') return { ...field, value, options, disabled: member.receptionDress !== JACKET }
+    if (def.key === 'foodAllergyNotes') return { ...field, value, options, hidden: !hasNeeds, disabled: !needsFoodDetails(diet) }
+    if (def.key === 'diet') return { ...field, value, options, hidden: !hasNeeds }
     return { ...field, value, options }
   })
 }
@@ -85,17 +93,19 @@ export function personFields(member: Partial<Member> & { role: MemberRole }, dat
 /** Required details that are still empty, as the server checks them (server/lib.js missingMemberDetails). */
 export function missingPersonFields(member: Partial<Member> & { role: MemberRole }, data: DelegationData) {
   const gaps = memberDefs(member.role, data)
-    .filter((def) => !def.optional && def.key !== 'diet' && def.key !== 'jacketSize' && !(def.hideWhenThai && member.idDocument === 'thai_id') && !String(member[def.key] ?? '').trim())
+    .filter((def) => !def.optional && def.key !== 'diet' && def.key !== 'hasDiet' && !(def.hideWhenThai && member.idDocument === 'thai_id') && !String(member[def.key] ?? '').trim())
     .map((def) => (member.idDocument === 'thai_id' && def.thai ? def.thai.label : def.label))
-  if (member.receptionDress === JACKET && !member.jacketSize && memberDefs(member.role, data).some((def) => def.key === 'jacketSize')) gaps.push('Jacket size')
   const diet = member.diet ?? []
-  if (!diet.length) gaps.push('Food')
+  if (!diet.length) gaps.push(DIET_ANSWER)
   else if (needsFoodDetails(diet) && !String(member.foodAllergyNotes ?? '').trim()) gaps.push('Food details')
   return gaps
 }
 
-/** The reception choice that needs a size. */
-export const JACKET = 'The IOL 2027 jacket'
+/** The diet a person form gives: "No special diet" for No, what is ticked for Yes, nothing if not answered. */
+export function dietOf(form: FormData) {
+  const answer = String(form.get(DIET_ANSWER) ?? '')
+  return answer === 'No' ? [NO_DIET] : answer === 'Yes' ? form.getAll(DIET_LIST).map(String) : []
+}
 
 /** A food allergy needs a few words in Food details ("Other" too, on records from before 14 Dec 2026). */
 export const needsFoodDetails = (diet: string[]) => diet.some((d) => d === 'Other' || d.endsWith('allergy'))
@@ -159,11 +169,11 @@ export function personPayload(form: FormData, role: MemberRole, data: Delegation
   const payload: Record<string, string | string[] | boolean | null> = {}
   for (const def of memberDefs(role, data)) {
     if (def.disabled) continue
-    if (def.key === 'diet') { payload.diet = form.getAll(def.label).map(String); continue }
+    if (def.key === 'hasDiet') continue
+    if (def.key === 'diet') { payload.diet = dietOf(form); continue }
     if (def.key === 'idDocument') { payload.idDocument = form.getAll(def.label).length ? 'thai_id' : 'passport'; continue }
     // Food details only go with "Other" or an allergy; with neither, anything left there is cleared.
-    if (def.key === 'foodAllergyNotes' && !needsFoodDetails(form.getAll('Food').map(String))) { payload.foodAllergyNotes = null; continue }
-    if (def.key === 'jacketSize' && String(form.get('Royal reception dress') ?? '') !== JACKET) { payload.jacketSize = null; continue }
+    if (def.key === 'foodAllergyNotes' && !needsFoodDetails(dietOf(form))) { payload.foodAllergyNotes = null; continue }
     const raw = String(form.get(def.label) ?? '').trim()
     if (def.key === 'role') { if (raw) payload.role = labelToRole[raw] ?? role; continue }
     if (def.key === 'teamId') { payload.teamId = data.teams.find((t) => t.name === raw)?.id ?? null; continue }

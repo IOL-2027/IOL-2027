@@ -171,16 +171,10 @@ check('food must come from the list (400)', (await tl.patch(`/api/registration/m
 check('“No special diet” stands alone (400)', (await tl.patch(`/api/registration/members/${thaiLeaders[0].id}`, { diet: ['No special diet', 'Vegan'] })).status === 400)
 // Needs, not preferences (testers' feedback, 14 Dec 2026): the options that were dropped are refused, a food allergy is taken.
 check('a dropped food option (No pork) is refused (400)', (await tl.patch(`/api/registration/members/${thaiLeaders[0].id}`, { diet: ['No pork'] })).status === 400)
-// The royal reception (meeting of 15 Dec 2026): the jacket asks for its size, and another choice clears it.
-const jacket = await tl.patch(`/api/registration/members/${thaiLeaders[0].id}`, { receptionDress: 'The IOL 2027 jacket', jacketSize: null })
-const jacketGaps = (await tl.post(`/api/registration/delegations/${thaiId}/submit`, { acknowledgeDressCode: true, acknowledgeInsurance: true })).json?.missing ?? []
-check('the jacket without a size leaves the size missing', jacket.status === 200 && jacketGaps.some((m) => m.endsWith('jacket size') || m.includes('jacket size,')), JSON.stringify(jacketGaps))
-const suit = await tl.patch(`/api/registration/members/${thaiLeaders[0].id}`, { receptionDress: 'Business attire', jacketSize: 'L' })
-check('business attire clears a jacket size', suit.status === 200 && suit.json.member.jacketSize === null, JSON.stringify(suit.json.member?.jacketSize))
 const allergy = await tl.patch(`/api/registration/members/${thaiLeaders[0].id}`, { diet: ['Halal', 'Nut allergy'], foodAllergyNotes: 'Peanuts: severe' })
 check('a food allergy with details saves', allergy.status === 200, JSON.stringify(allergy.json))
 const snapshot = (await tl.get(`/api/registration/delegations/${thaiId}`)).json
-const details = { badgeName: 'Test', officialName: 'Test Person', passportName: 'TEST PERSON', passportNumber: 'T1234567', passportNationality: 'Thai', dateOfBirth: '2008-01-01', genderForRoomAllocation: 'Male', tshirtSize: 'M', poloSize: 'M', receptionDress: 'Business attire', emergencyContact: 'Test Contact +66 80 000 0000', diet: ['No special diet'], medicalAccessibilityNotes: 'None' }
+const details = { badgeName: 'Test', officialName: 'Test Person', passportName: 'TEST PERSON', passportNumber: 'T1234567', passportNationality: 'Thai', dateOfBirth: '2008-01-01', genderForRoomAllocation: 'Male', tshirtSize: 'M', poloSize: 'M', emergencyContact: 'Test Contact +66 80 000 0000', diet: ['No special diet'], medicalAccessibilityNotes: 'None' }
 for (const m of snapshot.members) await tl.patch(`/api/registration/members/${m.id}`, { ...details, ...(m.role === 'contestant' ? { teamId: m.teamId ?? snapshot.teams[0].id, examLanguage: 'English' } : {}) })
 for (const t of snapshot.teams) await tl.patch(`/api/registration/teams/${t.id}`, { contestLanguage: t.contestLanguage ?? 'English' })
 const early = await tl.post(`/api/registration/delegations/${thaiId}/submit`, { acknowledgeDressCode: true, acknowledgeInsurance: true })
@@ -347,7 +341,6 @@ const guest = noRole.json.member.id
 const oddInput = [
   ['a date of birth written 31/12/2000', { dateOfBirth: '31/12/2000' }], ['a date of birth that does not exist (30 Feb)', { dateOfBirth: '2001-02-30' }],
   ['a date of birth in the future', { dateOfBirth: '2031-01-01' }], ['a T-shirt size not on the list', { tshirtSize: 'XXXXXXL' }],
-  ['a reception dress not one of the three', { receptionDress: 'Swimwear' }],
   ['an email without @', { email: 'not-an-email' }], ['a badge name of 500 characters', { badgeName: 'x'.repeat(500) }], ['a badge name given as a list', { badgeName: ['a'] }],
 ]
 for (const [label, body] of oddInput) {
