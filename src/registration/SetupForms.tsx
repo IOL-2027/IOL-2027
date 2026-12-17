@@ -25,23 +25,32 @@ function useFocusAfter() {
   return setTarget
 }
 
-/** A select whose value the form reacts to (FieldControl's are read only when the form is sent). */
-function LiveSelect({ id, label, value, options, help, error, onChange, disabled, placeholder }: {
-  id: string; label: string; value: string; options: string[]; help?: string; error?: string; onChange: (value: string) => void; disabled?: boolean; placeholder?: string
+/**
+ * A question with a few answers, all in view as radio buttons, that the form reacts to: the number of teams and each
+ * single room (UX overhaul, 17 Dec 2026: these were dropdowns of two answers).
+ */
+function Choice({ id, label, value, options, help, error, onChange, disabled }: {
+  id: string; label: string; value: string; options: { value: string; label: string }[]; help?: string; error?: string; onChange: (value: string) => void; disabled?: boolean
 }) {
+  const inline = options.length <= 3 && options.every((o) => o.label.length <= 24)
   return (
-    <div className={`reg-field${error ? ' has-error' : ''}`}>
-      <label htmlFor={id}>{label}</label>
+    <fieldset className={`reg-field reg-field-wide${error ? ' has-error' : ''}`} disabled={disabled}
+      aria-describedby={[help && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined}>
+      <legend>{label}</legend>
       {help && <p className="reg-hint" id={`${id}-hint`}>{help}</p>}
       {error && <p className="reg-error" id={`${id}-error`}><CircleAlert size={16} aria-hidden="true" />{error}</p>}
-      <select id={id} name={label} className="reg-control" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}
-        aria-describedby={[help && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined} aria-invalid={error ? true : undefined}>
-        {placeholder !== undefined && <option value="">{placeholder}</option>}
-        {options.map((option) => <option key={option} value={option}>{option}</option>)}
-      </select>
-    </div>
+      <div className={`reg-radios${inline ? ' is-inline' : ''}`}>
+        {options.map((o, i) => (
+          <label key={o.value} className="reg-check">
+            <input type="radio" id={i === 0 ? id : undefined} name={id} value={o.value} checked={value === o.value} aria-invalid={error ? true : undefined} onChange={() => onChange(o.value)} />
+            <span>{o.label}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
   )
 }
+const yesNo = singleAnswers.map((answer) => ({ value: answer, label: answer }))
 
 export type FeeLine = { key: string; label: string; detail: string; amount: number | null }
 
@@ -257,7 +266,7 @@ export function TeamSetup({ data, locked, busy, error, dirty, onTouched, onSave,
         <Card id="setup-numbers" title="Teams"
           intro={`Each team has four contestants and a Team Leader, whose place is included in the team fee.${perTeam ? ` A team may also bring ${perTeam === 1 ? 'an observer' : `up to ${perTeam} observers`}, for example a parent or someone from your national olympiad.` : ''} You name the contestants and observers later, in People.`}>
           <div className="reg-grid">
-            <LiveSelect id="setup-number-of-teams" label="Number of teams" value={String(teams)} options={oneTeamOnly ? ['1'] : ['1', '2']} onChange={(v) => setTeams(Number(v))} disabled={locked}
+            <Choice id="setup-number-of-teams" label="Number of teams" value={String(teams)} options={(oneTeamOnly ? ['1'] : ['1', '2']).map((n) => ({ value: n, label: n === '1' ? '1 team' : '2 teams' }))} onChange={(v) => setTeams(Number(v))} disabled={locked}
               help={oneTeamOnly ? 'A country or territory that is not accredited registers one team.' : 'One or two. Only accredited countries and territories may bring a second team, which costs more than the first.'} />
           </div>
           <ul className="reg-team-boxes" aria-label="Your teams">
@@ -311,7 +320,7 @@ export function TeamSetup({ data, locked, busy, error, dirty, onTouched, onSave,
 
         <Card id="setup-rooms" title="Single rooms" intro={`Team Leaders and observers share twin rooms. Anyone who would rather have a room to themselves can ask for a single room, at ${usd(rules.singleRoomFee)} more. We will do our best to ensure that contestants share with a teammate of the same gender, but this cannot be guaranteed.`}>
           <div className="reg-grid">
-            {rooms.map((r) => <LiveSelect key={r.id} id={r.id} label={r.label} value={r.value} options={singleAnswers} placeholder="Choose…" error={errors[r.id]} onChange={(v) => { r.set(v); onTouched(); clearError(r.id) }} disabled={locked} />)}
+            {rooms.map((r) => <Choice key={r.id} id={r.id} label={r.label} value={r.value} options={yesNo} error={errors[r.id]} onChange={(v) => { r.set(v); onTouched(); clearError(r.id) }} disabled={locked} />)}
           </div>
         </Card>
 
@@ -419,7 +428,7 @@ export function SelfSetup({ data, locked, submitted = false, busy, error, dirty,
           </fieldset>
           {needsRoom && (
             <div className="reg-grid">
-              <LiveSelect id="self-single" label="Single room" value={single} options={singleAnswers} placeholder="Choose…" error={errors['self-single']} disabled={locked}
+              <Choice id="self-single" label="Single room" value={single} options={yesNo} error={errors['self-single']} disabled={locked}
                 help={`${jury ? 'Jury members share twin rooms' : 'Volunteers share twin rooms with another volunteer'}. A room to yourself costs ${usd(rules.singleRoomFee)}.`}
                 onChange={(v) => { setSingle(v); touch('self-single') }} />
             </div>
@@ -435,7 +444,7 @@ export function SelfSetup({ data, locked, submitted = false, busy, error, dirty,
             </label>
             {observer && (
               <div className="reg-grid">
-                <LiveSelect id="self-observer-room" label="Observer’s single room" value={observerRoom} options={singleAnswers} placeholder="Choose…" error={errors['self-observer-room']} disabled={locked}
+                <Choice id="self-observer-room" label="Observer’s single room" value={observerRoom} options={yesNo} error={errors['self-observer-room']} disabled={locked}
                   help={`Observers share twin rooms unless they ask for a single room, at ${usd(rules.singleRoomFee)}.`} onChange={(v) => { setObserverRoom(v); touch('self-observer-room') }} />
               </div>
             )}
@@ -531,7 +540,7 @@ export function InvoiceDetails({ data, payment, disabled, errors, onTouched }: {
     focusAfter('invoice-add')
   }
 
-  const field = (i: number, inv: InvoiceDraft, part: InvoicePart, label: string, extra: { optional?: boolean; help?: string; wide?: boolean } = {}) => {
+  const field = (i: number, inv: InvoiceDraft, part: InvoicePart, label: string, extra: { optional?: boolean; help?: string; wide?: boolean; half?: boolean } = {}) => {
     const name = `invoice-${i}-${part}`
     const error = errors[name]
     const common = {
@@ -540,7 +549,7 @@ export function InvoiceDetails({ data, payment, disabled, errors, onTouched }: {
       'aria-describedby': [extra.help && `${name}-hint`, error && `${name}-error`].filter(Boolean).join(' ') || undefined, 'aria-invalid': error ? true : undefined,
     }
     return (
-      <div key={part} className={`reg-field${extra.wide ? ' reg-field-wide' : ''}${error ? ' has-error' : ''}`}>
+      <div key={part} className={`reg-field${extra.wide ? ' reg-field-wide' : ''}${extra.half ? ' reg-field-half' : ''}${error ? ' has-error' : ''}`}>
         <label htmlFor={name}>{label}{extra.optional && <span className="reg-optional"> (optional)</span>}</label>
         {extra.help && <p className="reg-hint" id={`${name}-hint`}>{extra.help}</p>}
         {error && <p className="reg-error" id={`${name}-error`}><CircleAlert size={16} aria-hidden="true" />{error}</p>}
@@ -567,8 +576,8 @@ export function InvoiceDetails({ data, payment, disabled, errors, onTouched }: {
           )}
           <div className="reg-grid">
             {split ? [
-              field(i, inv, 'name', 'Invoice recipient name', { help: 'The organisation that pays this part.' }),
-              field(i, inv, 'amount', 'Amount (USD)', { help: 'Whole dollars, or dollars and cents.' }),
+              field(i, inv, 'name', 'Invoice recipient name', { half: true, help: 'The organisation that pays this part.' }),
+              field(i, inv, 'amount', 'Amount (USD)', { half: true, help: 'Whole dollars, or dollars and cents.' }),
               field(i, inv, 'tin', 'Tax identification number (TIN)', { optional: true }),
               field(i, inv, 'address', 'Invoice recipient address', { optional: true }),
             ] : [
