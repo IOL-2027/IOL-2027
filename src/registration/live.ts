@@ -3,7 +3,10 @@ import type { Attachment, DelegationData, Member, MemberRole, Team, TravelRecord
 import { contestLanguages, type Field, type PortalRecord } from './portalData'
 import { longDate } from './ui'
 
-const shirtHelp = 'Chest: XS 80 cm · S 85 · M 90 · L 95 · XL 100 · 2XL 106 · 3XL 112'
+// The size chart sits in the options themselves ("M · chest 90 cm"), so nobody has to read it off a hint.
+const shirtChest: Record<string, number> = { XS: 80, S: 85, M: 90, L: 95, XL: 100, '2XL': 106, '3XL': 112 }
+const shirtLabels = Object.fromEntries(Object.entries(shirtChest).map(([size, cm]) => [size, `${size} · chest ${cm} cm`]))
+const shirtHelp = 'Each size shows its chest measurement.'
 
 export const roleToLabel: Record<MemberRole, string> = { contestant: 'Contestant', observer: 'Observer', team_leader: 'Team Leader', jury: 'Jury member', volunteer: 'Volunteer' }
 const labelToRole: Record<string, MemberRole> = { Contestant: 'contestant', Observer: 'observer' }
@@ -32,22 +35,25 @@ const memberFieldDefs: MemberFieldDef[] = [
   { key: 'officialName', label: 'Official name', value: '', help: 'As it should appear on certificates, in Latin letters (or Thai, Chinese, Japanese or Korean).' },
   // Thai nationals may use their Thai ID card instead (the professor, 30 Nov 2026): the same columns, other labels.
   { key: 'idDocument', label: 'Thai national', value: '', kind: 'checkboxes', optional: true, options: [THAI_ID] },
-  { key: 'passportName', label: 'Passport name', value: '', help: 'Exactly as printed in the passport.', thai: { label: 'Name on Thai ID card', help: 'In English, exactly as printed on the card.' } },
-  { key: 'passportNumber', label: 'Passport number', value: '', thai: { label: 'Thai ID card number', help: 'The 13 digits on the card.' } },
+  { key: 'passportName', label: 'Passport name', value: '', half: true, help: 'Exactly as printed in the passport.', thai: { label: 'Name on Thai ID card', help: 'In English, exactly as printed on the card.' } },
+  { key: 'passportNumber', label: 'Passport number', value: '', half: true, thai: { label: 'Thai ID card number', help: 'The 13 digits on the card.' } },
   { key: 'passportNationality', label: 'Passport nationality', value: '', hideWhenThai: true },
   { key: 'dateOfBirth', label: 'Date of birth', value: '', kind: 'date', help: 'Confirms contestant eligibility, and decides which consent form they need: if they are under 18 on 21 July 2027, a parent or guardian signs.' },
   { key: 'examLanguage', label: 'Individual contest language', value: '', kind: 'select', roles: ['contestant'] },
   { key: 'genderForRoomAllocation', label: 'Gender for room allocation', value: '', kind: 'select', help: 'Used only for rooming and safeguarding.' },
-  { key: 'tshirtSize', label: 'T-shirt size', value: '', kind: 'select', help: shirtHelp },
-  { key: 'poloSize', label: 'Polo shirt size', value: '', kind: 'select', help: shirtHelp },
+  { key: 'tshirtSize', label: 'T-shirt size', value: '', kind: 'select', half: true, optionLabels: shirtLabels, help: shirtHelp },
+  { key: 'poloSize', label: 'Polo shirt size', value: '', kind: 'select', half: true, optionLabels: shirtLabels, help: shirtHelp },
   // Needs, not preferences (testers' feedback, 14 Dec 2026; meeting of 15 Dec 2026): religious and vegetarian diets,
   // and food allergies, with a best-effort promise. Yes or No first, so most people answer with one click and the list
   // only opens for those who need it (17 Dec 2026).
   { key: 'hasDiet', label: DIET_ANSWER, value: '', kind: 'radio', options: ['No', 'Yes'], help: 'Religious or vegetarian diets and food allergies only. We will do our best to cater for these needs, but cannot cater for likes and dislikes.' },
   { key: 'diet', label: DIET_LIST, value: '', kind: 'checkboxes', help: 'Tick all that apply.' },
   { key: 'foodAllergyNotes', label: 'Food details', value: '', kind: 'textarea', optional: true, help: 'Opens when you tick an allergy: which foods, and how serious the reaction is.' },
-  { key: 'medicalAccessibilityNotes', label: 'Medical or accessibility notes', value: '', kind: 'textarea', help: 'Conditions, medicines or access needs the organisers should know about. Write “None” if there is nothing.' },
-  { key: 'emergencyContact', label: 'Emergency contact', value: '', help: 'Name and phone number of someone we can reach during the event.' },
+  // Optional, left blank when there is nothing (feedback of 17 Dec 2026): typing "None" was a chore for most people.
+  { key: 'medicalAccessibilityNotes', label: 'Medical or accessibility notes', value: '', kind: 'textarea', optional: true, help: 'Conditions, medicines or access needs the organisers should know about. Leave it blank if there are none.' },
+  // Name and phone as two fields (meeting of 17 Dec 2026), side by side as a pair.
+  { key: 'emergencyContact', label: 'Emergency contact name', value: '', half: true, help: 'Someone we can reach during the event.' },
+  { key: 'emergencyContactPhone', label: 'Emergency contact phone', value: '', kind: 'tel', half: true, help: 'With the country code, for example +66 81 234 5678.' },
 ]
 
 /** Whose record this is: the account holder's own (a jury member or volunteer), or someone in the delegation. */
@@ -145,7 +151,8 @@ export function personRecord(member: Member, data: DelegationData): PortalRecord
   // syncSingleRooms), so the record shows the answer instead of asking again.
   const setupStep = (data.delegation.kind ?? 'country') === 'country' ? 'Team and observers' : 'Name and room'
   const room = member.role === 'contestant' ? []
-    : [{ label: 'Single room', value: member.roomTypePreference === 'single' ? 'Yes' : member.roomTypePreference === 'shared' ? 'No, shares a twin room' : 'Not chosen yet', help: `Chosen in ${setupStep}. Change it there.` }]
+    : [{ label: 'Single room', value: member.roomTypePreference === 'single' ? 'Yes' : member.roomTypePreference === 'shared' ? 'No, shares a twin room' : 'Not chosen yet',
+      help: member.roomTypePreference ? `Chosen in ${setupStep}. Change it there.` : `Choose it in ${setupStep}.` }]
   const role = member.role === 'team_leader'
     ? [{ label: 'Role', value: `Team Leader${team ? `, ${team.name}` : ''}`, help: 'Team Leaders are named in Team and observers. Change them there.' }]
     : []
@@ -267,13 +274,14 @@ export function tripRecord(direction: 'arrival' | 'departure', trip: TravelRecor
         help: direction === 'arrival'
           ? `The organisers meet flights at Suvarnabhumi (BKK) and Don Mueang (DMK) on ${longDate(transferDay)} only, at several times through the day. Arriving on another day? Choose your own way.`
           : `The organisers take everyone to Suvarnabhumi (BKK) and Don Mueang (DMK) on ${longDate(transferDay)} only, at several times through the day. Leaving on another day? Choose your own way.` },
-      { label: 'Date', value: own ? trip?.localDate ?? '' : transferDay, kind: 'date', min: options.travelWindow.first, max: options.travelWindow.last, disabled: event.travelLocked || !own,
-        help: own ? `The day you ${direction === 'arrival' ? 'reach the hotel' : 'leave the hotel'}.` : `Fixed: the organisers’ ${direction === 'arrival' ? 'pickup' : 'drop-off'} runs on this day only.` },
+      // The airport and the flight first, then the date and time side by side (UX overhaul, 17 Dec 2026).
       ...(own ? [] : [
         { label: airportLabel(direction), value: trip?.travelPoint && options.airports.includes(trip.travelPoint) ? trip.travelPoint : '', kind: 'select' as const, options: options.airports, disabled: event.travelLocked },
         { label: 'Flight number', value: trip?.flightServiceNumber ?? '', disabled: event.travelLocked, help: 'For example TG 661.' },
       ]),
-      { label: 'Time', value: trip?.localTime?.slice(0, 5) ?? '', kind: 'time', disabled: event.travelLocked,
+      { label: 'Date', value: own ? trip?.localDate ?? '' : transferDay, kind: 'date', half: true, min: options.travelWindow.first, max: options.travelWindow.last, disabled: event.travelLocked || !own,
+        help: own ? `The day you ${direction === 'arrival' ? 'reach the hotel' : 'leave the hotel'}.` : `Fixed: the organisers’ ${direction === 'arrival' ? 'pickup' : 'drop-off'} runs on this day only.` },
+      { label: 'Time', value: trip?.localTime?.slice(0, 5) ?? '', kind: 'time', half: true, disabled: event.travelLocked,
         help: own ? `About when you ${direction === 'arrival' ? 'reach the hotel' : 'leave the hotel'}, Bangkok time.` : `Bangkok local time when the flight ${direction === 'arrival' ? 'lands' : 'leaves'}.` },
       { label: 'People on this trip', value: chosen.join(', '), kind: 'checkboxes', options: members.map((m) => m.displayName), unavailable, disabled: event.travelLocked,
         help: 'Everyone travelling together. Anyone on a different flight goes on a trip of their own.' },

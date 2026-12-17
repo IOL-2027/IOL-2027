@@ -75,7 +75,7 @@ const japanMember = (await S.admin.get(`/api/registration/delegations/${japanId}
 check('TL cannot edit another country\'s person (404)', (await tl.patch(`/api/registration/members/${japanMember.id}`, { displayName: 'hijack' })).status === 404)
 const fin = await S.finance.get(`/api/registration/delegations/${thaiId}`)
 check('Finance reads delegation', fin.status === 200)
-check('Finance does NOT see passport, DOB, food, medical, emergency', fin.json.members.every((m) => !('passportNumber' in m) && !('dateOfBirth' in m) && !('foodAllergyNotes' in m) && !('medicalAccessibilityNotes' in m) && !('emergencyContact' in m)))
+check('Finance does NOT see passport, DOB, food, medical, emergency', fin.json.members.every((m) => !('passportNumber' in m) && !('dateOfBirth' in m) && !('foodAllergyNotes' in m) && !('medicalAccessibilityNotes' in m) && !('emergencyContact' in m) && !('emergencyContactPhone' in m)))
 const wel = await S.welfare.get(`/api/registration/delegations/${thaiId}`)
 check('Welfare sees food/medical but NOT passport', wel.json.members.some((m) => 'foodAllergyNotes' in m) && wel.json.members.every((m) => !('passportNumber' in m)))
 check('Welfare cannot edit (404)', (await S.welfare.patch(`/api/registration/delegations/${thaiId}`, { numberOfObservers: 1 })).status === 404)
@@ -174,7 +174,7 @@ check('a dropped food option (No pork) is refused (400)', (await tl.patch(`/api/
 const allergy = await tl.patch(`/api/registration/members/${thaiLeaders[0].id}`, { diet: ['Halal', 'Nut allergy'], foodAllergyNotes: 'Peanuts: severe' })
 check('a food allergy with details saves', allergy.status === 200, JSON.stringify(allergy.json))
 const snapshot = (await tl.get(`/api/registration/delegations/${thaiId}`)).json
-const details = { badgeName: 'Test', officialName: 'Test Person', passportName: 'TEST PERSON', passportNumber: 'T1234567', passportNationality: 'Thai', dateOfBirth: '2008-01-01', genderForRoomAllocation: 'Male', tshirtSize: 'M', poloSize: 'M', emergencyContact: 'Test Contact +66 80 000 0000', diet: ['No special diet'], medicalAccessibilityNotes: 'None' }
+const details = { badgeName: 'Test', officialName: 'Test Person', passportName: 'TEST PERSON', passportNumber: 'T1234567', passportNationality: 'Thai', dateOfBirth: '2008-01-01', genderForRoomAllocation: 'Male', tshirtSize: 'M', poloSize: 'M', emergencyContact: 'Test Contact', emergencyContactPhone: '+66 80 000 0000', diet: ['No special diet'], medicalAccessibilityNotes: 'None' }
 for (const m of snapshot.members) await tl.patch(`/api/registration/members/${m.id}`, { ...details, ...(m.role === 'contestant' ? { teamId: m.teamId ?? snapshot.teams[0].id, examLanguage: 'English' } : {}) })
 for (const t of snapshot.teams) await tl.patch(`/api/registration/teams/${t.id}`, { contestLanguage: t.contestLanguage ?? 'English' })
 const early = await tl.post(`/api/registration/delegations/${thaiId}/submit`, { acknowledgeDressCode: true, acknowledgeInsurance: true })
@@ -355,6 +355,8 @@ const ownTrip = await juror3.c.post(`/api/registration/delegations/${juror3.id}/
 check('a trip time of 25:99 is refused (400)', ownTrip.status === 400 && /hours and minutes/.test(ownTrip.json?.error ?? ''), JSON.stringify([ownTrip.status, ownTrip.json]))
 // A jury member who saves an invoice for an observer, then drops the observer: the open invoice follows to 0 and nothing
 // is owed any more (release check, 29 Nov 2026).
+const invoiceTooSoon = await juror2.c.put(`/api/registration/delegations/${juror2.id}/invoice`, { recipientName: 'Ben Juror', invoiceCount: 1 })
+check('invoice before Name and room is saved -> 409', invoiceTooSoon.status === 409 && /Name and room/.test(invoiceTooSoon.json?.error ?? ''), `${invoiceTooSoon.status} ${JSON.stringify(invoiceTooSoon.json)}`)
 await juror2.c.patch(`/api/registration/delegations/${juror2.id}`, { nationalRepresentativeName: 'Ben Juror', needsAccommodation: true, numberOfObservers: 1, observerTeams: [0], singleRooms: { teamLeaders: [false], observers: [false] }, completedSteps: ['start', 'setup'] })
 const j2Invoice = await juror2.c.put(`/api/registration/delegations/${juror2.id}/invoice`, { recipientName: 'Ben Juror', invoiceCount: 1 })
 check('a jury member with an observer saves an invoice', j2Invoice.status === 200 || j2Invoice.status === 201, JSON.stringify(j2Invoice.json))
@@ -556,7 +558,8 @@ check('after the People deadline a representative cannot change a person (409)',
 check('after the People deadline a representative cannot add a person (409)', (await tl.post(`/api/registration/delegations/${thaiId}/members`, { displayName: 'Too Late', role: 'observer' })).status === 409)
 check('after the People deadline an organiser still can (200)', (await S.admin.patch(`/api/registration/members/${lateMember.id}`, { badgeName: lateMember.badgeName || 'Late' })).status === 200)
 check('People deadline restored', (await S.admin.put('/api/admin/settings/event', eventNow)).status === 200)
-check('before the deadline the representative can change a person again', (await tl.patch(`/api/registration/members/${lateMember.id}`, { emergencyContact: 'Parent +66 80 000 0001' })).status === 200)
+check('an emergency phone without enough digits is refused (400)', (await tl.patch(`/api/registration/members/${lateMember.id}`, { emergencyContactPhone: 'call mum' })).status === 400)
+check('before the deadline the representative can change a person again', (await tl.patch(`/api/registration/members/${lateMember.id}`, { emergencyContact: 'Parent', emergencyContactPhone: '+66 80 000 0001' })).status === 200)
 
 // Website content (3 Dec 2026): content editors keep the homepage slides and the gallery; the public site reads them.
 const jpeg = (width, height) => new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x00, 0x00, 0xff, 0xc0, 0x00, 0x11, 0x08, height >> 8, height & 255, width >> 8, width & 255, 0x03, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1, 0xff, 0xd9])

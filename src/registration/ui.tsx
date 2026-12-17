@@ -4,9 +4,6 @@ import { Check, CircleAlert, Clock, Eye, EyeOff, Hourglass, LogOut } from 'lucid
 import { ApiError, type User } from './api'
 import { mail, selectOptions, type Field } from './portalData'
 
-// Until launch the portal runs on test data that may be reset; its build (VITE_TEST_ENVIRONMENT) and local development say so.
-export const testEnvironment = import.meta.env.VITE_TEST_ENVIRONMENT === 'true' || /^(localhost|127\.0\.0\.1)$/.test(window.location.hostname)
-
 export const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
 export const formatDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })
 /** "12 May 2027": deadlines are given as dates, not as days left (the professor, 17 Nov 2026). */
@@ -14,7 +11,15 @@ export const longDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDat
 export const daysBetween = (from: string, to: string) => Math.round((new Date(`${to}T00:00:00`).getTime() - new Date(`${from}T00:00:00`).getTime()) / 86400000)
 export const messageOf = (error: unknown) => (error instanceof ApiError ? error.message : 'Something went wrong. Please try again.')
 
-type FieldProps = { field: Field; idPrefix: string; error?: string; wide?: boolean; disabled?: boolean }
+/** `tools`: buttons that fill a group of choices at once, shown under its heading (the travel step's people). */
+type FieldProps = { field: Field; idPrefix: string; error?: string; wide?: boolean; disabled?: boolean; tools?: ReactNode }
+
+/**
+ * Choices follow one rule (UX overhaul, 17 Dec 2026): up to five options show as radio buttons, all in view; more
+ * than five as a dropdown. Short answers sit side by side.
+ */
+export const asRadios = (field: Field, options: string[]) => field.kind === 'radio' || (field.kind === 'select' && !field.other && options.length > 0 && options.length <= 5)
+const inlineChoices = (options: string[]) => options.every((o) => o.length <= 12) || (options.length <= 3 && options.every((o) => o.length <= 24))
 
 /**
  * A select with "Other", which then asks which in words. The form sends one value under the field's label: the
@@ -39,7 +44,7 @@ function SelectWithOther({ field, id, options, common }: { field: Field; id: str
   </>
 }
 
-export function FieldControl({ field, idPrefix, error, wide, disabled }: FieldProps) {
+export function FieldControl({ field, idPrefix, error, wide, disabled, tools }: FieldProps) {
   const id = `${idPrefix}-${slug(field.label)}`
   const hintId = field.help || field.thai?.help ? `${id}-hint` : undefined
   const errorId = error ? `${id}-error` : undefined
@@ -47,25 +52,28 @@ export function FieldControl({ field, idPrefix, error, wide, disabled }: FieldPr
   const kind = field.kind ?? 'text'
   const options = field.options ?? selectOptions[field.label] ?? []
   const isWide = wide || kind === 'textarea' || kind === 'checkboxes'
+  const shown = (option: string) => field.optionLabels?.[option] ?? option
 
   const off = disabled || field.disabled
-  if (kind === 'checkboxes' || kind === 'radio') {
+  const radios = asRadios(field, options)
+  if (kind === 'checkboxes' || radios) {
     // Checkbox values are kept comma-separated in field.value; a radio's is the one chosen.
-    const chosen = kind === 'radio' ? [field.value] : field.value.split(',').map((v) => v.trim()).filter(Boolean)
+    const chosen = radios ? [field.value] : field.value.split(',').map((v) => v.trim()).filter(Boolean)
     return (
-      <fieldset className={`reg-field reg-field-wide${error ? ' has-error' : ''}${field.hidden ? ' reg-is-hidden' : ''}`} aria-describedby={describedBy} disabled={off}>
+      <fieldset id={`${id}-group`} className={`reg-field reg-field-wide${error ? ' has-error' : ''}${field.hidden ? ' reg-is-hidden' : ''}`} aria-describedby={describedBy} disabled={off}>
         <legend>{field.label}{field.optional && <span className="reg-optional"> (optional)</span>}</legend>
         {field.help && <p className="reg-hint" id={hintId}>{field.help}</p>}
         {error && <p className="reg-error" id={errorId}><CircleAlert size={16} aria-hidden="true" />{error}</p>}
+        {tools && options.length > 0 && <div className="reg-tick-tools">{tools}</div>}
         {options.length ? (
-          <div className={kind === 'radio' ? `reg-radios${options.every((o) => o.length <= 12) ? ' is-inline' : ''}` : 'reg-checks'}>
-            {options.map((option) => {
+          <div className={radios ? `reg-radios${inlineChoices(options.map(shown)) ? ' is-inline' : ''}` : 'reg-checks'}>
+            {options.map((option, i) => {
               const why = field.unavailable?.[option]
               return (
                 <label key={option} className={`reg-check${why ? ' is-unavailable' : ''}`}>
-                  <input type={kind === 'radio' ? 'radio' : 'checkbox'} name={field.label} value={option} defaultChecked={chosen.includes(option)} disabled={Boolean(why)}
+                  <input id={i === 0 ? id : undefined} type={radios ? 'radio' : 'checkbox'} name={field.label} value={option} defaultChecked={chosen.includes(option)} disabled={Boolean(why)}
                     aria-invalid={error ? true : undefined} />
-                  <span>{option}{why && <small>{why}</small>}</span>
+                  <span>{shown(option)}{why && <small>{why}</small>}</span>
                 </label>
               )
             })}
@@ -75,13 +83,15 @@ export function FieldControl({ field, idPrefix, error, wide, disabled }: FieldPr
     )
   }
 
+  // Names, numbers and codes are not words: no spelling underlines, and no autofill with the signed-in person's own
+  // details, since these forms are mostly about other people.
   const common = {
     id, name: field.label, defaultValue: field.value, disabled: off,
     'aria-describedby': describedBy, 'aria-invalid': error ? true : undefined,
-    className: 'reg-control',
+    className: 'reg-control', autoComplete: 'off', spellCheck: kind === 'textarea' ? undefined : false,
   }
   return (
-    <div className={`reg-field${isWide ? ' reg-field-wide' : ''}${error ? ' has-error' : ''}${field.hideWhenThai ? ' reg-hide-thai' : ''}${field.hidden ? ' reg-is-hidden' : ''}`}>
+    <div className={`reg-field${isWide ? ' reg-field-wide' : ''}${field.half ? ' reg-field-half' : ''}${error ? ' has-error' : ''}${field.hideWhenThai ? ' reg-hide-thai' : ''}${field.hidden ? ' reg-is-hidden' : ''}`}>
       {/* A passport field reads differently for someone using a Thai ID card; the form's class decides which shows. */}
       <label htmlFor={id}>{field.thai ? <><span className="reg-when-passport">{field.label}</span><span className="reg-when-thai">{field.thai.label}</span></> : field.label}{field.optional && <span className="reg-optional"> (optional)</span>}</label>
       {(field.help || field.thai?.help) && <p className="reg-hint" id={hintId ?? `${id}-hint`}>{field.thai ? <><span className="reg-when-passport">{field.help}</span><span className="reg-when-thai">{field.thai.help}</span></> : field.help}</p>}
@@ -92,7 +102,7 @@ export function FieldControl({ field, idPrefix, error, wide, disabled }: FieldPr
         <select {...common}>
           <option value="">Choose…</option>
           {/* An option that cannot be chosen here shows greyed out, with why. */}
-          {options.map((option) => <option key={option} value={option} disabled={Boolean(field.unavailable?.[option])}>{field.unavailable?.[option] ? `${option} (${field.unavailable[option]})` : option}</option>)}
+          {options.map((option) => <option key={option} value={option} disabled={Boolean(field.unavailable?.[option])}>{field.unavailable?.[option] ? `${shown(option)} (${field.unavailable[option]})` : shown(option)}</option>)}
         </select>
       ) : kind === 'textarea' ? (
         <textarea {...common} rows={3} />
@@ -214,10 +224,9 @@ export const unsavedWork = { current: false }
 /** Who is signed in and the way out, at the top right of the page header. */
 export function SessionBar({ user, onSignOut }: { user?: User | null; onSignOut?: () => void }) {
   const signOut = () => { if (!unsavedWork.current || window.confirm('Your changes are not saved yet. Sign out anyway?')) onSignOut?.() }
-  if (!testEnvironment && !user) return null
+  if (!user) return null
   return (
     <div className="reg-head-session">
-      {testEnvironment && <span className="reg-test-chip">Test environment · data may be reset</span>}
       {user && <span className="reg-head-who">Signed in as <strong>{user.fullName || user.email}</strong></span>}
       {user && onSignOut && <button type="button" className="reg-head-signout" onClick={signOut}><LogOut size={15} aria-hidden="true" />Sign out</button>}
     </div>

@@ -16,6 +16,11 @@ export type Field = {
   disabled?: boolean
   /** Not shown until an earlier answer opens it (the diet list, after Yes). */
   hidden?: boolean
+  /** Half the row, beside its partner (passport name and number, date and time, the two shirt sizes). Other fields
+   *  in a form that pairs fields take the whole row (UX overhaul, 17 Dec 2026). */
+  half?: boolean
+  /** What each option shows, when it says more than its value ("M · chest 90 cm"). */
+  optionLabels?: Record<string, string>
   /** Earliest and latest dates a date field takes. */
   min?: string
   max?: string
@@ -118,7 +123,7 @@ export const personFieldGroups: { legend: string; note?: string; labels: string[
   { legend: 'Passport or Thai ID card', note: 'Only used to match travel and hotel records. Thai nationals without a passport can give their Thai ID card instead.', labels: ['Thai national', 'Passport name', 'Passport number', 'Passport nationality', 'Date of birth'] },
   { legend: 'Contest and stay', labels: ['Individual contest language', 'Gender for room allocation', 'T-shirt size', 'Polo shirt size', 'T-shirt style'] },
   { legend: 'Food', note: 'Seen only by the organising team and the caterers.', labels: ['Special diet or food allergy', 'Diet and allergies', 'Food details'] },
-  { legend: 'Welfare and safety', note: 'Seen only by the organising team, to keep everyone safe.', labels: ['Medical or accessibility notes', 'Emergency contact'] },
+  { legend: 'Welfare and safety', note: 'Seen only by the organising team, to keep everyone safe.', labels: ['Medical or accessibility notes', 'Emergency contact name', 'Emergency contact phone'] },
 ]
 
 export const sections: Section[] = [
