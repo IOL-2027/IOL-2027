@@ -88,7 +88,6 @@
 .reg-head-eyebrow { margin: 0; font-size: var(--reg-fs-xs); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--orange); }
 .reg-head-session { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; font-size: var(--reg-fs-sm); color: var(--reg-on-dark-muted); }
 .reg-head-who strong { color: var(--cream); }
-.reg-test-chip { padding: 2px 8px; border: 1px dashed rgba(243, 238, 228, .38); border-radius: var(--reg-radius-xs); font-size: var(--reg-fs-xs); font-weight: 600; }
 .reg-head-signout { display: inline-flex; align-items: center; gap: 8px; min-height: var(--reg-control-sm); padding: 0 16px; border: 1px solid rgba(243, 238, 228, .3); border-radius: 999px; background: none; color: var(--cream); font: 600 var(--reg-fs-sm)/1 'Manrope', sans-serif; cursor: pointer; transition: background-color var(--reg-fast) ease; }
 .reg-head-signout:hover { background: var(--reg-on-dark-tint); }
 .reg-head-main { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 24px 56px; margin-top: 32px; }
@@ -1155,7 +1154,7 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-fold > summary:focus-visible { outline: 3px solid var(--reg-focus); outline-offset: 2px; border-radius: var(--reg-radius-lg); }
 .reg-fold > .reg-cards, .reg-fold > .reg-track { margin-top: 16px; }
 /* Ticking people on a trip in one go. */
-.reg-tick-tools { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 4px 0 16px; }
+.reg-tick-tools { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 8px 0 12px; }
 .reg-tick-tools .reg-btn-link { display: inline-flex; align-items: center; gap: 8px; }
 /* Hand-offs (29 Nov 2026): what happens when a step goes outside the portal, who has the ball, and the emails sent. */
 .reg-handoff { padding: clamp(20px, 2.6vw, 28px); border: 1px solid var(--reg-border); border-radius: var(--reg-radius-lg); background: var(--reg-surface); }
