@@ -558,6 +558,18 @@ check('after the People deadline a representative cannot change a person (409)',
 check('after the People deadline a representative cannot add a person (409)', (await tl.post(`/api/registration/delegations/${thaiId}/members`, { displayName: 'Too Late', role: 'observer' })).status === 409)
 check('after the People deadline an organiser still can (200)', (await S.admin.patch(`/api/registration/members/${lateMember.id}`, { badgeName: lateMember.badgeName || 'Late' })).status === 200)
 check('People deadline restored', (await S.admin.put('/api/admin/settings/event', eventNow)).status === 200)
+
+// A person swapped in after the badges went out gets a badge only once their photo consent is ticked (18 Dec 2026).
+const thaiObserver = (await tl.get(`/api/registration/delegations/${thaiId}`)).json.members.find((m) => m.role === 'observer')
+check('a person can be removed after submitting', (await tl.req('DELETE', `/api/registration/members/${thaiObserver.id}`)).status === 204)
+const swap = await tl.post(`/api/registration/delegations/${thaiId}/members`, { displayName: 'Late Swap', role: 'observer' })
+check('and someone else added in their place, before the deadline (201)', swap.status === 201, JSON.stringify([swap.status, swap.json]))
+const swapId = swap.json?.member?.id
+for (const direction of ['arrival', 'departure']) await tl.post(`/api/registration/delegations/${thaiId}/travel`, { direction, transport: 'own', travelPoint: 'Suvarnabhumi Airport (BKK)', localDate: direction === 'arrival' ? '2027-07-21' : '2027-07-28', localTime: '12:00', peopleIds: [swapId] })
+const badgeFor = async () => (await S.admin.get('/api/admin/badges')).json.badges.some((b) => b.holderId === swapId)
+check('no badge for them before the consent tick', !(await badgeFor()))
+check('their consent tick is saved', (await tl.put(`/api/registration/delegations/${thaiId}/consents`, { answers: [{ memberId: swapId, consents: false }] })).status === 200)
+check('their badge is made once it is ticked', await badgeFor())
 check('an emergency phone without enough digits is refused (400)', (await tl.patch(`/api/registration/members/${lateMember.id}`, { emergencyContactPhone: 'call mum' })).status === 400)
 check('before the deadline the representative can change a person again', (await tl.patch(`/api/registration/members/${lateMember.id}`, { emergencyContact: 'Parent', emergencyContactPhone: '+66 80 000 0001' })).status === 200)
 
