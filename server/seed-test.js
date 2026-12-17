@@ -4,6 +4,7 @@
 import 'dotenv/config'
 import pg from 'pg'
 import { checkPasswordRules, hashPassword } from './auth.js'
+import { addTestCountryCodes, addTestLogins } from './test-country-codes.js'
 
 const password = process.env.TEST_ACCOUNT_PASSWORD
 if (!process.env.DATABASE_URL) { console.error('DATABASE_URL is not set.'); process.exit(1) }
@@ -25,18 +26,18 @@ const staff = [
 
 const delegations = [
   {
-    code: 'IOL2027-THA-TEST', country: 'Thailand (TEST)', org: 'National Linguistics Olympiad Thailand',
+    code: 'IOL2027-THA-SEED', country: 'Thailand (TEST)', org: 'National Linguistics Olympiad Thailand',
     leader: ['tl.thailand@iol2027.test', 'Dr. Ananya Somchai'], teams: ['Thailand A', 'Thailand B'], codes: ['THA-A', 'THA-B'],
     contestLanguage: ['English', null],
     people: [
-      { name: 'Narin Chaiwat', team: 0, gender: 'Male', dob: '2009-02-12', passport: 'AA1234567', passportName: 'CHAIWAT NARIN', shirt: 'M', diet: ['Seafood or shellfish allergy'], food: 'No shellfish; mild reaction', medical: 'No special requirements', emergency: 'Somchai Chaiwat, +66 82 111 2233' },
+      { name: 'Narin Chaiwat', team: 0, gender: 'Male', dob: '2009-02-12', passport: 'AA1234567', passportName: 'CHAIWAT NARIN', shirt: 'M', diet: ['Seafood or shellfish allergy'], food: 'Shellfish; mild reaction', medical: 'No special requirements', emergency: 'Somchai Chaiwat, +66 82 111 2233' },
       { name: 'Mali Phan', team: 0, gender: 'Female', dob: null, passport: 'AA7654321', passportName: 'PHAN MALI', shirt: 'S', diet: ['Vegetarian'], food: null, medical: 'No special requirements', emergency: 'Nok Phan, +66 82 222 3344' },
-      { name: 'Kiet Rattanakul', team: 0, gender: 'Male', dob: '2009-06-03', passport: 'AA2468101', passportName: 'RATTANAKUL KIET', shirt: 'M', diet: ['No pork'], food: null, medical: 'Carries an inhaler', emergency: 'Arun Rattanakul, +66 82 333 4455' },
+      { name: 'Kiet Rattanakul', team: 0, gender: 'Male', dob: '2009-06-03', passport: 'AA2468101', passportName: 'RATTANAKUL KIET', shirt: 'M', diet: ['Halal'], food: null, medical: 'Carries an inhaler', emergency: 'Arun Rattanakul, +66 82 333 4455' },
     ],
     participant: ['participant.thailand@iol2027.test', 'Narin Chaiwat'],
   },
   {
-    code: 'IOL2027-JPN-TEST', country: 'Japan (TEST)', org: 'Japan Linguistics Olympiad',
+    code: 'IOL2027-JPN-SEED', country: 'Japan (TEST)', org: 'Japan Linguistics Olympiad',
     leader: ['tl.japan@iol2027.test', 'Prof. Haruki Sato'], teams: ['Japan A'], codes: ['JAP-A'], contestLanguage: ['English'],
     people: [
       { name: 'Yui Tanaka', team: 0, gender: 'Female', dob: '2008-09-30', passport: 'TK0012345', passportName: 'TANAKA YUI', shirt: 'S', diet: ['No special diet'], food: null, medical: 'No special requirements', emergency: 'Kenji Tanaka, +81 90 1234 5678' },
@@ -129,6 +130,10 @@ try {
   for (let i = 1; i <= 8; i++) {
     await db.query(`INSERT INTO invite_codes (code, country_territory, accredited_organisation, status, reusable) VALUES ($1, $2, 'Test organisation', 'active', true)`, [`IOL2027-REV-000${i}`, `Reviewland ${i} (TEST)`])
   }
+  // Twenty-three more, each a real country with its own fee rate, to check the prices (IOL team, 4 and 12 Dec 2026),
+  // and three representatives already signed up for three other countries.
+  await addTestCountryCodes(db)
+  await addTestLogins(db, hash)
   // The jury's and the volunteers' shared codes, as the organisers will hand them out (IOL Board, 16 Nov 2026): each
   // use creates another account.
   await db.query(`INSERT INTO invite_codes (code, country_territory, status, kind, shared, max_teams) VALUES ('IOL2027-JUR-TEST', 'IOL 2027 jury (TEST)', 'active', 'jury', true, 1), ('IOL2027-VOL-TEST', 'IOL 2027 volunteers (TEST)', 'active', 'volunteer', true, 1)`)
@@ -152,7 +157,7 @@ try {
   await db.query(`INSERT INTO teams (delegation_id, name, code, status) VALUES ($1, 'Demoland A', 'DEM-A', 'draft')`, [demoDelegation.id])
   await db.query('COMMIT')
   const count = (await db.query(`SELECT count(*)::int AS n FROM accounts WHERE email LIKE '%@iol2027.test'`)).rows[0].n
-  console.log(`test data ready: ${count} @iol2027.test accounts, 3 delegations (demo leader ${demo.email}), 2 unused invite codes, the reusable IOL2027-TST-LOOP and IOL2027-REV-0001 to -0008, and the shared IOL2027-JUR-TEST and IOL2027-VOL-TEST`)
+  console.log(`test data ready: ${count} @iol2027.test accounts, 3 delegations (demo leader ${demo.email}), 2 unused invite codes, the reusable IOL2027-TST-LOOP and IOL2027-REV-0001 to -0008, 23 country codes (IOL2027-THA-TEST and so on), 3 signed-up representatives (bulgaria@, hungary@ and argentina@iol2027.test), and the shared IOL2027-JUR-TEST and IOL2027-VOL-TEST`)
 } catch (error) {
   await db.query('ROLLBACK')
   throw error

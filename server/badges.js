@@ -72,6 +72,9 @@ export function badgeContent(row) {
   const content = {
     kind: row.kind, name, fullName, place: row.place, role: roleLabels[row.role] ?? row.role,
     detail: row.role === 'contestant' && row.team_name ? `Team ${row.team_name}` : null,
+    // The photo consent answer, shown as a small dot (meeting of 15 Dec 2026); left out until answered, so a badge
+    // printed before then is not marked out of date for nothing.
+    ...(typeof row.photo_consent === 'boolean' ? { photo: row.photo_consent } : {}),
   }
   const fingerprint = crypto.createHash('sha256').update(JSON.stringify([row.public_id, content])).digest('hex').slice(0, 24)
   return { content, fingerprint }
@@ -179,7 +182,7 @@ export async function badgeBlockers(delegationId) {
 // Delegation members with a badge, in the order the email lists them.
 const memberBadges = (db, delegationId) => db.query(
   `SELECT bc.id, bc.member_id, bc.public_id, bc.secret_hash, 'member' AS kind, m.display_name, m.badge_name, m.official_name, m.role,
-     CASE WHEN d.kind = 'country' THEN d.country_territory END AS place, t.name AS team_name
+     CASE WHEN d.kind = 'country' THEN d.country_territory END AS place, t.name AS team_name, m.photo_consent
    FROM badge_credentials bc JOIN members m ON m.id = bc.member_id JOIN delegations d ON d.id = m.delegation_id LEFT JOIN teams t ON t.id = m.team_id
    WHERE m.delegation_id = $1 AND bc.status = 'active'
    ORDER BY CASE m.role WHEN 'team_leader' THEN 0 WHEN 'contestant' THEN 1 ELSE 2 END, t.name NULLS LAST, m.display_name`,

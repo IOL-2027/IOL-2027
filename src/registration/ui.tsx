@@ -53,12 +53,12 @@ export function FieldControl({ field, idPrefix, error, wide, disabled }: FieldPr
     // Checkbox values are kept comma-separated in field.value; a radio's is the one chosen.
     const chosen = kind === 'radio' ? [field.value] : field.value.split(',').map((v) => v.trim()).filter(Boolean)
     return (
-      <fieldset className={`reg-field reg-field-wide${error ? ' has-error' : ''}`} aria-describedby={describedBy} disabled={off}>
+      <fieldset className={`reg-field reg-field-wide${error ? ' has-error' : ''}${field.hidden ? ' reg-is-hidden' : ''}`} aria-describedby={describedBy} disabled={off}>
         <legend>{field.label}{field.optional && <span className="reg-optional"> (optional)</span>}</legend>
         {field.help && <p className="reg-hint" id={hintId}>{field.help}</p>}
         {error && <p className="reg-error" id={errorId}><CircleAlert size={16} aria-hidden="true" />{error}</p>}
         {options.length ? (
-          <div className={kind === 'radio' ? 'reg-radios' : 'reg-checks'}>
+          <div className={kind === 'radio' ? `reg-radios${options.every((o) => o.length <= 12) ? ' is-inline' : ''}` : 'reg-checks'}>
             {options.map((option) => {
               const why = field.unavailable?.[option]
               return (
@@ -81,7 +81,7 @@ export function FieldControl({ field, idPrefix, error, wide, disabled }: FieldPr
     className: 'reg-control',
   }
   return (
-    <div className={`reg-field${isWide ? ' reg-field-wide' : ''}${error ? ' has-error' : ''}${field.hideWhenThai ? ' reg-hide-thai' : ''}`}>
+    <div className={`reg-field${isWide ? ' reg-field-wide' : ''}${error ? ' has-error' : ''}${field.hideWhenThai ? ' reg-hide-thai' : ''}${field.hidden ? ' reg-is-hidden' : ''}`}>
       {/* A passport field reads differently for someone using a Thai ID card; the form's class decides which shows. */}
       <label htmlFor={id}>{field.thai ? <><span className="reg-when-passport">{field.label}</span><span className="reg-when-thai">{field.thai.label}</span></> : field.label}{field.optional && <span className="reg-optional"> (optional)</span>}</label>
       {(field.help || field.thai?.help) && <p className="reg-hint" id={hintId ?? `${id}-hint`}>{field.thai ? <><span className="reg-when-passport">{field.help}</span><span className="reg-when-thai">{field.thai.help}</span></> : field.help}</p>}
@@ -91,7 +91,8 @@ export function FieldControl({ field, idPrefix, error, wide, disabled }: FieldPr
       ) : kind === 'select' ? (
         <select {...common}>
           <option value="">Choose…</option>
-          {options.map((option) => <option key={option} value={option}>{option}</option>)}
+          {/* An option that cannot be chosen here shows greyed out, with why. */}
+          {options.map((option) => <option key={option} value={option} disabled={Boolean(field.unavailable?.[option])}>{field.unavailable?.[option] ? `${option} (${field.unavailable[option]})` : option}</option>)}
         </select>
       ) : kind === 'textarea' ? (
         <textarea {...common} rows={3} />

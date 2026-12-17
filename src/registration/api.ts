@@ -62,6 +62,8 @@ export type Payment = {
   paymentReference: string; amountDue: string; invoiceCount: number; invoiceSplitNote: string | null; invoiceSplits: InvoiceSplit[] | null
   invoiceRecipientName: string | null; invoiceRecipientAddress: string | null; invoiceRecipientTin: string | null; invoiceNumber: string | null
   reviewNote: string | null; proofAttachmentId: string | null; feeTier: string; currency: string
+  /** The day of the bank transfer, given with the proof (from 15 Dec 2026). */
+  transferredOn?: string | null
   receiptNumber: string | null; reviewedAt: string | null
 }
 export type Delegation = {

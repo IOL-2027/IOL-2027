@@ -105,7 +105,7 @@ async function reminders(now) {
   const already = async (purpose, id) => (await query('SELECT 1 FROM email_deliveries WHERE purpose = $1 AND delegation_id = $2 LIMIT 1', [purpose, id])).rowCount > 0
   const paid = async (id) => (await query(`SELECT 1 FROM payments WHERE delegation_id = $1 AND status IN ('awaiting_review', 'approved') LIMIT 1`, [id])).rowCount > 0
   const rules = [
-    { key: 'reminder_early_bird', deadline: fees.earlyBirdEnds, title: 'The early bird rate ends soon', lead: 'To keep the early bird rate, upload your proof of payment by', step: 'payment',
+    { key: 'reminder_early_bird', deadline: fees.earlyBirdEnds, title: 'The early bird rate ends soon', lead: 'To keep the early bird rate, transfer the fees by', step: 'payment',
       items: async (d) => ((d.kind === 'country' || delegationFees(fees, d).total > 0) && !(await paid(d.id)) ? ['Transfer the fees and upload the bank’s proof of transfer'] : []) },
     { key: 'reminder_registration_end', deadline: fees.registrationEnds, title: 'Registration closes soon', lead: 'Please finish and submit your registration by', step: 'submit',
       items: async (d) => (d.registration_status === 'draft' ? (await missingFor(d.id)).missing : []) },

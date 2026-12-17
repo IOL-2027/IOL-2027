@@ -110,9 +110,14 @@ check('invoice saved, amount computed by server from the fee table', inv.status 
 check('the invoice is numbered like IOL2027/23', /^IOL2027\/\d+$/.test(inv.json.payment?.invoiceNumber ?? ''), JSON.stringify(inv.json.payment))
 const invPdf = await tl.get(`/api/registration/delegations/${thaiId}/invoice`)
 check('the invoice downloads as a PDF', invPdf.status === 200 && invPdf.headers.get('content-type') === 'application/pdf' && invPdf.text.startsWith('%PDF'), invPdf.status)
-const form = new FormData(); form.append('proof', new Blob(['%PDF-1.4 test proof'], { type: 'application/pdf' }), 'transfer.pdf')
+// The day of the transfer comes with the proof and sets the fee tier (meeting of 15 Dec 2026); not a day to come.
+const future = new FormData(); future.append('transferredOn', '2099-01-01'); future.append('proof', new Blob(['%PDF-1.4 test proof'], { type: 'application/pdf' }), 'transfer.pdf')
+check('a transfer date in the future is refused (400)', (await tl.post(`/api/registration/delegations/${thaiId}/payment-proof`, undefined, { form: future })).status === 400)
+const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10)
+const form = new FormData(); form.append('transferredOn', yesterday); form.append('proof', new Blob(['%PDF-1.4 test proof'], { type: 'application/pdf' }), 'transfer.pdf')
 const proof = await tl.post(`/api/registration/delegations/${thaiId}/payment-proof`, undefined, { form })
 check('proof upload -> awaiting_review', proof.status === 201 && proof.json.payment.status === 'awaiting_review', JSON.stringify(proof.json))
+check('the transfer date is kept, and a transfer before the early bird end keeps that rate', proof.json.payment.transferredOn === yesterday && proof.json.payment.feeTier === 'early_bird', JSON.stringify(proof.json.payment))
 const bad = new FormData(); bad.append('proof', new Blob(['x'], { type: 'text/plain' }), 'x.txt')
 check('non-PDF/JPG/PNG proof rejected', (await tl.post(`/api/registration/delegations/${thaiId}/payment-proof`, undefined, { form: bad })).status === 400)
 const added = await tl.post(`/api/registration/delegations/${thaiId}/members`, { role: 'contestant', displayName: 'Arun Songsiri', dateOfBirth: '2008-11-18' })
@@ -122,6 +127,7 @@ check('invoice details locked once the proof is in (409)', (await tl.put(`/api/r
 check('other delegation fields still save after the proof', (await tl.patch(`/api/registration/delegations/${thaiId}`, { welfareNote: 'None' })).status === 200)
 // Finance returns the proof: People stays open, and a new proof can be uploaded.
 const queued = (await S.finance.get('/api/admin/payments?status=awaiting_review')).json.payments.find((p) => p.delegationId === thaiId)
+check('Finance sees the transfer date', queued?.transferredOn === yesterday, JSON.stringify(queued))
 const returned = await S.finance.post(`/api/admin/payments/${queued.id}/reject`, { note: 'The amount is short.' })
 check('Finance returns the proof', returned.status === 200 && returned.json.payment.status === 'rejected', JSON.stringify(returned.json))
 check('People stays open after a returned proof', (await tl.patch(`/api/registration/members/${added.json.member.id}`, { badgeName: 'Arun' })).status === 200)
@@ -163,6 +169,10 @@ for (const name of ['Ploy Srisuk', 'Tawan Boonmee', 'Fah Chaiyo', 'Krit Wongsa']
 check('a fifth contestant in a team is refused (400)', (await tl.post(`/api/registration/delegations/${thaiId}/members`, { role: 'contestant', displayName: 'Too Many', teamId: teamB })).status === 400)
 check('food must come from the list (400)', (await tl.patch(`/api/registration/members/${thaiLeaders[0].id}`, { diet: ['Pizza only'] })).status === 400)
 check('“No special diet” stands alone (400)', (await tl.patch(`/api/registration/members/${thaiLeaders[0].id}`, { diet: ['No special diet', 'Vegan'] })).status === 400)
+// Needs, not preferences (testers' feedback, 14 Dec 2026): the options that were dropped are refused, a food allergy is taken.
+check('a dropped food option (No pork) is refused (400)', (await tl.patch(`/api/registration/members/${thaiLeaders[0].id}`, { diet: ['No pork'] })).status === 400)
+const allergy = await tl.patch(`/api/registration/members/${thaiLeaders[0].id}`, { diet: ['Halal', 'Nut allergy'], foodAllergyNotes: 'Peanuts: severe' })
+check('a food allergy with details saves', allergy.status === 200, JSON.stringify(allergy.json))
 const snapshot = (await tl.get(`/api/registration/delegations/${thaiId}`)).json
 const details = { badgeName: 'Test', officialName: 'Test Person', passportName: 'TEST PERSON', passportNumber: 'T1234567', passportNationality: 'Thai', dateOfBirth: '2008-01-01', genderForRoomAllocation: 'Male', tshirtSize: 'M', poloSize: 'M', emergencyContact: 'Test Contact +66 80 000 0000', diet: ['No special diet'], medicalAccessibilityNotes: 'None' }
 for (const m of snapshot.members) await tl.patch(`/api/registration/members/${m.id}`, { ...details, ...(m.role === 'contestant' ? { teamId: m.teamId ?? snapshot.teams[0].id, examLanguage: 'English' } : {}) })
@@ -178,6 +188,17 @@ signed.append('files', new Blob(['%PDF-1.4 signed forms'], { type: 'application/
 signed.append('files', new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], { type: 'image/jpeg' }), 'one-more.jpg')
 const upSigned = await tl.post(`/api/registration/delegations/${thaiId}/consent-files`, undefined, { form: signed })
 check('signed consent forms upload, several at once', upSigned.status === 201 && upSigned.json.attachments.length === 2, JSON.stringify(upSigned.json))
+// One person's signed form, uploaded on their row (testers' feedback, 14 Dec 2026).
+const oneForm = new FormData()
+oneForm.append('memberId', thaiLeaders[0].id)
+oneForm.append('files', new Blob(['%PDF-1.4 one signed form'], { type: 'application/pdf' }), 'leader-signed.pdf')
+const upOne = await tl.post(`/api/registration/delegations/${thaiId}/consent-files`, undefined, { form: oneForm })
+check('one person’s signed form uploads on their row', upOne.status === 201 && upOne.json.attachments[0]?.memberId === thaiLeaders[0].id, JSON.stringify(upOne.json))
+const notOurs = new FormData()
+notOurs.append('memberId', '00000000-0000-4000-8000-000000000000')
+notOurs.append('files', new Blob(['%PDF-1.4 x'], { type: 'application/pdf' }), 'x.pdf')
+check('a signed form for someone outside the delegation is refused (400)', (await tl.post(`/api/registration/delegations/${thaiId}/consent-files`, undefined, { form: notOurs })).status === 400)
+await tl.req('DELETE', `/api/registration/attachments/${upOne.json.attachments[0]?.id}/consent`)
 // Run against a local API (files on disk in server/uploads), the removed form's file goes too.
 const consentFilesOnDisk = () => { try { return fs.readdirSync(`server/uploads/${thaiId}`).filter((f) => f.startsWith('consent-')).length } catch { return null } }
 const onDiskBefore = consentFilesOnDisk()
@@ -191,6 +212,9 @@ check('each person’s consent is ticked', answers.status === 200 && answers.jso
 // --- travel: the two airports, dates around the programme, one arrival per person
 const trip = (body) => tl.post(`/api/registration/delegations/${thaiId}/travel`, { direction: 'arrival', ...body })
 check('pickup only from BKK or DMK (400)', (await trip({ travelPoint: 'Bangkok railway station', localDate: '2027-07-21' })).status === 400)
+// The organisers' transfers run on 21 July (arrivals) and 28 July (departures) only (testers' feedback, 14 Dec 2026).
+const offDay = await trip({ travelPoint: 'Suvarnabhumi Airport (BKK)', flightServiceNumber: 'TG 661', localDate: '2027-07-20', localTime: '09:30' })
+check('an airport pickup on 20 July is refused (400)', offDay.status === 400 && /21 July 2027 only/.test(offDay.json?.error ?? ''), JSON.stringify(offDay.json))
 check('a date far from the Olympiad is refused (400)', (await trip({ travelPoint: 'Suvarnabhumi Airport (BKK)', localDate: '2026-12-03' })).status === 400)
 const firstArrival = await trip({ travelPoint: 'Suvarnabhumi Airport (BKK)', flightServiceNumber: 'TG 661', localDate: '2027-07-21', localTime: '09:30', peopleIds: [thaiLeaders[0].id] })
 check('an arrival at BKK saves', firstArrival.status === 201 && firstArrival.json.travelRecord.transport === 'organisers', JSON.stringify(firstArrival.json))
@@ -230,7 +254,7 @@ check('approving twice -> 409', (await S.finance.post(`/api/admin/payments/${pay
 // --- sign-up with an invite code
 const signup = new Client()
 check('invite verify (unused code)', (await signup.post('/api/registration/invite/verify', { code: 'iol2027-tst-0001' })).status === 200)
-const usedCode = await signup.post('/api/registration/invite/verify', { code: 'IOL2027-THA-TEST' })
+const usedCode = await signup.post('/api/registration/invite/verify', { code: 'IOL2027-THA-SEED' })
 check('used invite code -> 409, sign in instead', usedCode.status === 409 && usedCode.json.codeUsed === true && usedCode.json.accountHint === 't•••••@iol2027.test')
 check('unknown invite code -> 404', (await signup.post('/api/registration/invite/verify', { code: 'IOL2027-ZZZ-0000' })).status === 404)
 check('sign-up with an existing email -> 409 (takeover fixed)', (await signup.post('/api/registration/team-leader-account', { inviteCode: 'IOL2027-TST-0001', email: 'tl.thailand@iol2027.test', password: 'attacker-password-1' })).status === 409)
@@ -297,7 +321,10 @@ check('a jury member’s person with no role given is saved as their observer', 
 // Thai nationals may give a Thai ID card instead of a passport (the professor, 30 Nov 2026).
 const juryOwn = (await juror3.c.get(`/api/registration/delegations/${juror3.id}`)).json.members.find((m) => m.role === 'jury')
 const makeThaiId = (first12) => first12 + ((11 - ([...first12].reduce((s, c, i) => s + Number(c) * (13 - i), 0) % 11)) % 10)
-check('a Thai ID card number with a wrong check digit is refused (400)', (await juror3.c.patch(`/api/registration/members/${juryOwn.id}`, { idDocument: 'thai_id', passportNumber: '1234567890123' })).status === 400)
+const badCheck = await juror3.c.patch(`/api/registration/members/${juryOwn.id}`, { idDocument: 'thai_id', passportNumber: '1234567890123' })
+check('a Thai ID card number with a wrong check digit is refused, saying so (400)', badCheck.status === 400 && /last digit/.test(badCheck.json?.error ?? ''), JSON.stringify(badCheck.json))
+const short = await juror3.c.patch(`/api/registration/members/${juryOwn.id}`, { idDocument: 'thai_id', passportNumber: '123456789012' })
+check('a Thai ID card number of 12 digits is refused, with the count (400)', short.status === 400 && /has 12/.test(short.json?.error ?? ''), JSON.stringify(short.json))
 const goodId = makeThaiId('110170023070')
 const withId = await juror3.c.patch(`/api/registration/members/${juryOwn.id}`, { idDocument: 'thai_id', passportName: 'CARA JUROR', passportNumber: `${goodId.slice(0, 1)} ${goodId.slice(1, 5)} ${goodId.slice(5)}`, passportNationality: 'Laos' })
 const cara = (await juror3.c.get(`/api/registration/delegations/${juror3.id}`)).json.members.find((m) => m.role === 'jury')
@@ -422,7 +449,7 @@ check('sending without a contact email -> 400', (await S.admin.post(`/api/admin/
 check('a new code verifies for sign-up', (await new Client().post('/api/registration/invite/verify', { code: testopia.code })).status === 200)
 check('revoking a code', (await S.admin.patch(`/api/admin/invites/${testopia.id}`, { status: 'revoked' })).json?.invite?.status === 'revoked')
 check('a revoked code no longer verifies', (await new Client().post('/api/registration/invite/verify', { code: testopia.code })).status === 404)
-const usedInvite = (await S.admin.get('/api/admin/invites')).json.invites.find((i) => i.code === 'IOL2027-THA-TEST')
+const usedInvite = (await S.admin.get('/api/admin/invites')).json.invites.find((i) => i.code === 'IOL2027-THA-SEED')
 check('a used code cannot be changed (409)', (await S.admin.patch(`/api/admin/invites/${usedInvite.id}`, { status: 'revoked' })).status === 409)
 
 // --- organiser settings: fees and guardian consent
