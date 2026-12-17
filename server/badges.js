@@ -72,7 +72,7 @@ export function badgeContent(row) {
   const content = {
     kind: row.kind, name, fullName, place: row.place, role: roleLabels[row.role] ?? row.role,
     detail: row.role === 'contestant' && row.team_name ? `Team ${row.team_name}` : null,
-    // The photo consent answer, shown as a small dot (meeting of 15 Dec 2026); left out until answered, so a badge
+    // The photo consent answer, shown as a red strip (meetings of 15 and 17 Dec 2026); left out until answered, so a badge
     // printed before then is not marked out of date for nothing.
     ...(typeof row.photo_consent === 'boolean' ? { photo: row.photo_consent } : {}),
   }

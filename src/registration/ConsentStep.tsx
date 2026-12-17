@@ -153,7 +153,7 @@ export function ConsentStep({ data, busy, country, error, onUpload, onRemove, on
               </ul>
             )}
             {/* What a "no" means at the event (meeting of 17 Dec 2026). */}
-            <p>{self ? 'If you do not consent, your badge has' : 'Anyone who does not consent has'} a red “NO PHOTOS” stripe down the edge of {self ? 'it' : 'their badge'}, so photographers know to leave {self ? 'you' : 'them'} out.</p>
+            <p>{self ? 'If you do not consent, your badge has' : 'Anyone who does not consent has'} a red strip along the bottom of {self ? 'it' : 'their badge'} (and along the top of the back), so our photographers know to leave {self ? 'you' : 'them'} out.</p>
           </div>
           <table className="reg-consent-table">
             <thead><tr><th scope="col">Participant</th><th scope="col">{self ? 'I consent' : 'Consents'}</th><th scope="col">{self ? 'I do not consent' : 'Does not consent'}</th></tr></thead>
