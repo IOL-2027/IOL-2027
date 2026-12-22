@@ -64,6 +64,11 @@ export const DIET_ANSWER = 'Special diet or food allergy'
 export const DIET_LIST = 'Diet and allergies'
 export const NO_DIET = 'No special diet'
 
+/** The name every person gives; the display and badge names are the same unless ticked otherwise. */
+export const OFFICIAL_NAME = 'Official name'
+/** The name of the box under a display or badge name, in the form. */
+export const ownNameKey = (label: string) => `${label} is different`
+
 /** Every person field, which member column it maps to, and which roles see it. */
 const memberFieldDefs: MemberFieldDef[] = [
   // Team Leaders are added here too, after the payment, as some countries do not know them earlier (IOL Board, 21 Dec
@@ -71,10 +76,11 @@ const memberFieldDefs: MemberFieldDef[] = [
   { key: 'role', label: 'Role', value: '', kind: 'select', roles: ['contestant', 'observer', 'team_leader'], help: 'Contestant, observer or Team Leader. Each team has one Team Leader.' },
   { key: 'teamId', label: 'Team assignment', value: '', kind: 'select', roles: ['contestant', 'team_leader'], help: 'Each team has four contestants.' },
   // No email for observers (IOL Board, 21 Dec 2026): the organisers write to the national representative only.
-  { key: 'displayName', label: 'Display name', value: '', help: 'May appear on the IOL website and in the official programme.' },
-  // "Usually a first or preferred name" went (IOL Board, 21 Dec 2026): it read as advice on what to write.
-  { key: 'badgeName', label: 'Badge name', value: '', help: 'Printed large on the lanyard badge, in Latin letters (or Thai, Chinese, Japanese or Korean).' },
-  { key: 'officialName', label: 'Official name', value: '', help: 'As it should appear on certificates, in Latin letters (or Thai, Chinese, Japanese or Korean).' },
+  // One name to type (meeting of 22 Dec 2026): the official name. The display and badge names copy it, greyed out,
+  // unless their box is ticked. "Usually a first or preferred name" went (IOL Board, 21 Dec 2026).
+  { key: 'officialName', label: OFFICIAL_NAME, value: '', help: 'As it should appear on certificates, in Latin letters (or Thai, Chinese, Japanese or Korean).' },
+  { key: 'displayName', label: 'Display name', value: '', half: true, help: 'May appear on the IOL website and in the official programme.', follows: { field: OFFICIAL_NAME, tick: 'Use a different display name' } },
+  { key: 'badgeName', label: 'Badge name', value: '', half: true, help: 'Printed large on the lanyard badge, in Latin letters (or Thai, Chinese, Japanese or Korean).', follows: { field: OFFICIAL_NAME, tick: 'Use a different badge name' } },
   // Thai nationals may use their Thai ID card instead (the professor, 30 Nov 2026): the same columns, other labels.
   { key: 'idDocument', label: 'Thai national', value: '', kind: 'checkboxes', optional: true, options: [THAI_ID] },
   { key: 'passportName', label: 'Passport name', value: '', half: true, help: 'Exactly as printed in the passport.', thai: { label: 'Name on Thai ID card', help: 'In English, exactly as printed on the card.' } },
@@ -85,7 +91,7 @@ const memberFieldDefs: MemberFieldDef[] = [
   { key: 'mobileWhatsapp', label: 'Phone (WhatsApp)', value: '', kind: 'tel', roles: ['team_leader', 'observer', 'jury', 'volunteer'], help: 'With the country code, for example +66 81 234 5678. Used to add them to the IOL 2027 WhatsApp groups.' },
   { key: 'examLanguage', label: 'Individual contest language', value: '', kind: 'select', roles: ['contestant'] },
   // Right after the language, as in RegSy (IOL Board, 21 Dec 2026): Yes or No, then what they need.
-  { key: 'contestAccessNeeds', label: ACCESS_ANSWER, value: '', kind: 'radio', options: ['No', 'Yes'], roles: ['contestant'], help: 'For the Jury, who prepare the contest rooms and papers.' },
+  { key: 'contestAccessNeeds', label: ACCESS_ANSWER, value: '', kind: 'radio', options: ['No', 'Yes'], roles: ['contestant'] },
   { key: 'contestAccessNotes', label: ACCESS_DETAILS, value: '', kind: 'textarea', roles: ['contestant'], help: 'What the student needs during the contests.' },
   { key: 'genderForRoomAllocation', label: 'Gender for room allocation', value: '', kind: 'select', help: genderHelp, helpList: genderHelpList },
   { key: 'tshirtSize', label: 'T-shirt size', value: '', kind: 'select', half: true, optionLabels: shirtLabels, help: shirtHelp },
@@ -102,7 +108,7 @@ const memberFieldDefs: MemberFieldDef[] = [
 ]
 
 /** Whose record this is: the account holder's own (a jury member or volunteer), or someone in the delegation. */
-const isSelf = (role: MemberRole) => role === 'jury' || role === 'volunteer'
+export const isSelf = (role: MemberRole) => role === 'jury' || role === 'volunteer'
 const languageHelp = (data: DelegationData, what: string) => (data.event.languagesLocked
   ? `Contest languages could be changed until ${longDate(data.event.languageLock)}. To change it now, email the organisers.`
   : `${what} You can change it until ${longDate(data.event.languageLock)}.`)
@@ -145,6 +151,12 @@ export function personFields(member: Partial<Member> & { role: MemberRole }, dat
     const options = def.key === 'teamId' ? data.teams.map((t) => t.name) : def.key === 'role' ? ['Contestant', 'Observer', 'Team Leader']
       : def.key === 'examLanguage' ? languageOptions(value) : def.options
     const { key: _key, roles: _roles, ...field } = def
+    // Same as the official name, or, on a record with no official name yet, the same as its display name.
+    if (field.follows) {
+      const same = member.officialName || member.displayName || ''
+      const own = Boolean(value) && value !== same
+      return { ...field, value: own ? value : same, follows: { ...field.follows, own } }
+    }
     if (def.key === 'role' && allLed && member.role !== 'team_leader') return { ...field, value, options, unavailable: { 'Team Leader': 'each team has its Team Leader' } }
     if (def.key === 'teamId' && member.role === 'team_leader') return { ...field, value, options, unavailable: taken }
     // The food details box stays greyed out until "Other" or an allergy is ticked (meeting of 24 Nov 2026), so nothing
@@ -159,7 +171,7 @@ export function personFields(member: Partial<Member> & { role: MemberRole }, dat
 /** Required details that are still empty, as the server checks them (server/lib.js missingMemberDetails). */
 export function missingPersonFields(member: Partial<Member> & { role: MemberRole }, data: DelegationData) {
   const gaps = memberDefs(member.role, data, isOwnLeader(member, data))
-    .filter((def) => !def.optional && def.key !== 'diet' && def.key !== 'hasDiet' && def.key !== 'contestAccessNotes' && !(def.hideWhenThai && member.idDocument === 'thai_id') && !String(member[def.key] ?? '').trim())
+    .filter((def) => !def.optional && !def.follows && def.key !== 'diet' && def.key !== 'hasDiet' && def.key !== 'contestAccessNotes' && !(def.hideWhenThai && member.idDocument === 'thai_id') && !String(member[def.key] ?? '').trim())
     .map((def) => (member.idDocument === 'thai_id' && def.thai ? def.thai.label : def.key === 'contestAccessNeeds' ? 'Contest accessibility' : def.label))
   const diet = member.diet ?? []
   if (!diet.length) gaps.push(DIET_ANSWER)

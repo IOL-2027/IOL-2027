@@ -110,7 +110,8 @@ export function buildUpdate(body, fieldMap) {
  * contestants, whether they have accessibility requirements for the contests.
  */
 export const requiredMemberColumns = {
-  all: [['badge_name', 'badge name'], ['official_name', 'official name'], ['passport_name', 'passport name'], ['passport_number', 'passport number'],
+  // One name is asked, the official name (meeting of 22 Dec 2026); the badge has the same one unless they choose another.
+  all: [['official_name', 'official name'], ['passport_name', 'passport name'], ['passport_number', 'passport number'],
     ['passport_nationality', 'passport nationality'], ['date_of_birth', 'date of birth'], ['gender_for_room_allocation', 'gender for room allocation'],
     ['tshirt_size', 'T-shirt size'], ['polo_size', 'polo shirt size']],
   contestant: [['team_id', 'team assignment'], ['exam_language', 'individual contest language'], ['contest_access_needs', 'contest accessibility requirements']],

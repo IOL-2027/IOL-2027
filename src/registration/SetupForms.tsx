@@ -263,7 +263,7 @@ export function TeamSetup({ data, locked, busy, error, dirty, staff = false, onT
         </Card>
 
         <Card id="setup-numbers" title="Teams"
-          intro={`Each team has four contestants and a Team Leader, whose place is included in the team fee.${perTeam ? ` A team may also bring ${perTeam === 1 ? 'an observer' : `up to ${perTeam} observers`}, for example a parent or someone from your national olympiad.` : ''} You name the Team Leaders, contestants and observers later, in People, after the payment.`}>
+          intro={`Each team has four contestants and a Team Leader, whose place is included in the team fee.${perTeam ? ` A team may also bring ${perTeam === 1 ? 'an observer' : `up to ${perTeam} observers`}, for example a parent or someone from your national olympiad.` : ''}`}>
           <div className="reg-grid">
             <Choice id="setup-number-of-teams" label="Number of teams" value={String(teams)} options={(oneTeamOnly ? ['1'] : ['1', '2']).map((n) => ({ value: n, label: n === '1' ? '1 team' : '2 teams' }))} onChange={(v) => setTeams(Number(v))} disabled={locked}
               help={oneTeamOnly ? 'A country or territory that is not accredited registers one team.' : 'One or two. Only accredited countries and territories may bring a second team, which costs more than the first.'} />
@@ -278,15 +278,16 @@ export function TeamSetup({ data, locked, busy, error, dirty, staff = false, onT
                     <h4>{names[t]}</h4>
                     <span>{usd(rules.teamFees[t] ?? 0)}</span>
                   </div>
-                  <p className="reg-team-box-who">{off ? 'Choose 2 teams above to register a second team.' : 'Four contestants and their Team Leader'}</p>
-                  {!off && (t === repTeam
-                    ? <p className="reg-team-box-leader"><span>Team Leader</span><strong>{repName.trim() || 'You'}</strong><small>You, the national representative, as chosen under Main contact above.</small></p>
-                    : <p className="reg-team-box-leader"><span>Team Leader</span><strong>{leaderName(t) || 'Named later, in People'}</strong><small>{leaderName(t) ? 'Added in People.' : 'After the payment, once you know who it is. Each team has its own Team Leader, who travels with the team.'}</small></p>)}
-                  {!off && mine.length > 0 && (
-                    <ul className="reg-team-box-observers">
+                  {/* Roles only (meeting of 22 Dec 2026): this step is about places and fees, and names are for People. A Team
+                      Leader already known (the representative, or one added in People) shows with their name. */}
+                  {off ? <p className="reg-team-box-who">Choose 2 teams above to register a second team.</p> : (
+                    <ul className="reg-team-box-places">
+                      <li><span><strong>Four contestants</strong></span><span>Included</span></li>
+                      <li><span><strong>Team Leader</strong>{leaderName(t) && <small>{leaderName(t)}{t === repTeam ? ', national representative' : ''}</small>}</span><span>Included</span></li>
                       {mine.map((o) => (
                         <li key={o.key}>
-                          <span><strong>{observerName(o, false)}</strong><small>{observerFee} · named later, in People</small></span>
+                          <span><strong>{observerName(o, false)}</strong></span>
+                          <span>{observerFee}</span>
                           {!locked && (
                             <button type="button" id={`setup-observer-${o.key}-remove`} className="reg-btn-link reg-btn-remove" onClick={() => removeObserver(o)}>
                               Remove<span className="reg-visually-hidden"> the {observerName(o, false).toLowerCase()} of {names[t]}</span>
@@ -305,6 +306,10 @@ export function TeamSetup({ data, locked, busy, error, dirty, staff = false, onT
               )
             })}
           </ul>
+          {/* Where the names go, once, under the teams rather than in every box (meeting of 22 Dec 2026). */}
+          <p className="reg-hint reg-card-foot">{locked
+            ? 'The names of the Team Leaders, contestants and observers are to be provided in the People section.'
+            : 'The names of the Team Leaders, contestants and observers are to be provided in the People section, once the proof of payment has been uploaded.'}</p>
           {/* One observer per team; more are agreed by email, case by case, and added by the organisers (IOL Board, 21 Dec 2026). */}
           {staff
             ? <p className="reg-hint reg-card-foot">As an organiser, you can add more than {perTeam === 1 ? 'one observer' : `${perTeam} observers`} to a team, as agreed with the country by email.</p>
@@ -439,7 +444,7 @@ export function SelfSetup({ data, locked, submitted = false, busy, error, dirty,
 
         {jury && (
           <Card id="self-observer" title="Observer"
-            intro={`You may bring one observer, for example a family member, at ${rules.observerFee === null ? 'the observer fee (to be confirmed)' : usd(rules.observerFee)}. You name them later, in Your details.`}>
+            intro={`You may bring one observer, for example a family member, at ${rules.observerFee === null ? 'the observer fee (to be confirmed)' : usd(rules.observerFee)}. Their name is to be provided in the Your details section.`}>
             <label className="reg-check">
               <input type="checkbox" checked={observer} disabled={locked} onChange={(e) => { setObserver(e.target.checked); touch('self-observer-room') }} />
               <span>I am bringing an observer</span>

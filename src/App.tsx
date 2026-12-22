@@ -630,7 +630,7 @@ const registrationJourney: { phase: string; steps: { title: string; detail: stri
     { title: 'Country account', detail: 'The national representative creates the country’s account with the code and verifies their email address.' },
   ] },
   { phase: 'In the portal', steps: [
-    { title: 'Team and observers', detail: 'How many teams (up to two for an accredited country or territory, one for any other) and how many observers, which set the fees, and the national representative’s name. The Team Leaders are named later, in People.', tag: 'Sets the fees' },
+    { title: 'Team and observers', detail: 'How many teams (up to two for an accredited country or territory, one for any other) and how many observers, which set the fees, and the national representative’s name. The names of the Team Leaders are to be provided in People, after the payment.', tag: 'Sets the fees' },
     { title: 'Payment', detail: 'Give the invoice details, transfer the full amount, then upload the bank’s proof of transfer. Finance checks it and issues an e-receipt. If you cannot pay by bank transfer, email iol2027.th@gmail.com.', tag: 'Bank transfer only' },
     { title: 'Teams', detail: 'Choose each team’s working language for the team contest.' },
     { title: 'People', detail: 'Each Team Leader’s, contestant’s and observer’s details: names, passport details, a WhatsApp phone number for Team Leaders and observers, each contestant’s contest language and any accessibility requirements for the contests, shirt sizes, food, and any medical notes. It can be filled in over several sittings.', tag: 'Opens after proof of payment' },
@@ -714,7 +714,7 @@ function Transportation() {
       <article><span>DMK</span><h3>Don Mueang International Airport</h3><p>Bangkok’s older airport, used by many regional and low-cost airlines.</p><p className="transport-service"><Check size={16} aria-hidden="true" />Pick-up and drop-off provided</p></article>
       <article className="transport-flights"><h3>Share your flights</h3><p>National representatives add everyone’s flights in the registration portal once they are booked. The organising team plans the pick-ups from them. Arriving after 21 July may mean missing the opening ceremony.</p><a className="text-link" href="/registration/how-to-register">How to register <ArrowRight size={15} /></a></article>
     </section>
-    <section className="transport-timetable wrap"><div><p className="transport-status">Times to be confirmed</p><h2>Airport pick-up timetable</h2><p>Pick-up runs on 21 July 2027 and drop-off on 28 July 2027, at several times through each day. The exact times will be published here once the transport plan is confirmed.</p></div>
+    <section className="transport-timetable wrap"><div><p className="transport-status">21 and 28 July 2027</p><h2>Airport pick-up timetable</h2><p>Pick-up runs on 21 July 2027 and drop-off on 28 July 2027, at several times through each day. The exact times will be sent by email once the transport plan is confirmed.</p></div>
       <ul>{['Pick-up windows', 'Airport meeting points', 'Who to contact on arrival', 'Coach departure times'].map((item) => <li key={item}><Clock size={16} aria-hidden="true" />{item}</li>)}</ul>
     </section>
     <section className="transport-walk wrap"><RoutePanel /></section></>

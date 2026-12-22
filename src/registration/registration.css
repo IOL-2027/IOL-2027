@@ -907,13 +907,14 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-team-box-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 16px; width: 100%; }
 .reg-team-box-head > span { font-size: var(--reg-fs-md); font-weight: 700; font-variant-numeric: tabular-nums; }
 .reg-team-box-who { margin: 4px 0 0; font-size: var(--reg-fs-sm); line-height: 1.45; color: var(--reg-muted); }
-.reg-team-box-observers { width: 100%; margin: 16px 0 0; padding: 0; list-style: none; }
-.reg-team-box-observers li { display: flex; align-items: center; gap: 4px 16px; padding-top: 8px; border-top: 1px solid var(--reg-border); }
-.reg-team-box-observers li > span { display: grid; gap: 1px; }
-.reg-team-box-observers strong { font-size: var(--reg-fs-md); }
-.reg-team-box-observers small { font-size: var(--reg-fs-xs); color: var(--reg-muted); }
+.reg-team-box-places { width: 100%; margin: 12px 0 0; padding: 0; list-style: none; }
+.reg-team-box-places li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; min-height: 44px; padding: 8px 0; border-top: 1px solid var(--reg-border); }
+.reg-team-box-places li > span { font-size: var(--reg-fs-sm); color: var(--reg-muted); font-variant-numeric: tabular-nums; }
+.reg-team-box-places li > span:first-child { display: grid; gap: 1px; flex: 1; min-width: 0; color: var(--ink); }
+.reg-team-box-places strong { font-size: var(--reg-fs-md); }
+.reg-team-box-places small { font-size: var(--reg-fs-xs); color: var(--reg-muted); overflow-wrap: anywhere; }
 .reg-team-box > .reg-add-link { margin-top: 8px; }
-.reg-team-box-observers + .reg-add-link { margin-top: 0; }
+.reg-team-box-places + .reg-add-link { margin-top: 0; }
 
 /* Payment, once the proof is in: uploaded, Finance's check, confirmed, down a line like the overview. */
 .reg-progress { margin: 0; padding: 0; list-style: none; }
@@ -984,10 +985,6 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-team-box.is-off { background: var(--reg-tint); border-style: dashed; }
 .reg-team-box.is-off .reg-team-box-head, .reg-team-box.is-off .reg-field { opacity: .55; }
 .reg-team-box .reg-field { width: 100%; margin: 12px 0 8px; }
-.reg-team-box-leader { display: grid; gap: 2px; width: 100%; margin: 12px 0 8px; }
-.reg-team-box-leader span { font-size: var(--reg-fs-sm); font-weight: 700; }
-.reg-team-box-leader strong { font-size: var(--reg-fs-md); }
-.reg-team-box-leader small { font-size: var(--reg-fs-xs); color: var(--reg-muted); }
 /* Radio choices, one a line, as they are answers to a question. */
 .reg-radios { display: grid; gap: 8px; margin-top: 8px; justify-items: start; }
 /* Short answers (Yes / No) sit side by side. */
@@ -1250,12 +1247,27 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-journey .reg-date { white-space: nowrap; }
 
 /* People listed team by team (meeting of 15 Dec 2026): the team's name above its people. */
-.reg-record-group { display: block; margin: 16px 0 8px; padding: 0 16px; font-size: var(--reg-fs-xs); font-weight: 700; color: var(--reg-muted); }
+.reg-record-group { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 6px; padding: 8px 16px; border-radius: var(--reg-radius); background: var(--reg-tint-strong); font-size: var(--reg-fs-sm); font-weight: 700; color: var(--ink); }
+.reg-record-group > small { font-size: var(--reg-fs-xs); font-weight: 700; font-variant-numeric: tabular-nums; }
+/* A colour for each team, on its heading and down the side of its people (meeting of 22 Dec 2026). */
+.reg-record-group.is-team-1 { background: var(--plum); color: #fff; }
+.reg-record-group.is-team-2 { background: #eda363; color: var(--ink); }
+.reg-in-group { padding: 4px 0 0 8px; margin-top: -4px; border-left: 3px solid var(--reg-border); }
+.reg-in-group:has(.reg-record-group) { margin-top: 16px; padding-top: 0; }
+.reg-record-list li.reg-in-group:first-child { margin-top: 0; }
+.reg-in-group.is-team-1 { border-left-color: var(--plum); }
+.reg-in-group.is-team-2 { border-left-color: #eda363; }
 .reg-record-list li:first-child .reg-record-group { margin-top: 0; }
 
 /* The day of the transfer, above the proof's files (meeting of 15 Dec 2026). */
 .reg-proof-date { margin-bottom: 16px; }
 .reg-proof-date .reg-control { max-width: 240px; }
+.reg-check + .reg-grid { margin-top: 24px; }
+/* A display or badge name that copies the official name until its box is ticked (meeting of 22 Dec 2026). */
+.reg-field .reg-control[readonly] { background: var(--reg-tint-strong); color: var(--reg-muted); border-style: dashed; cursor: default; }
+.reg-field > label.reg-follow-tick { display: flex; align-items: center; gap: 10px; min-height: 36px; margin: 4px 0 0; font-size: var(--reg-fs-sm); font-weight: 500; line-height: 1.3; cursor: pointer; }
+.reg-follow-tick input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--plum); }
+@media (pointer: coarse) { .reg-field > label.reg-follow-tick { min-height: 44px; } }
 /* A field an earlier answer has not opened yet (the diet list, until Yes). */
 .reg-is-hidden { display: none; }
 

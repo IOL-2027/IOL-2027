@@ -112,6 +112,26 @@ async function contestRows() {
   })))
 }
 
+/**
+ * The jury, for the Jury coordinator (meeting of 22 Dec 2026): each jury member who has signed up and the observer they
+ * bring. Names and where the registration stands only: no passports, health, contacts or payments.
+ */
+async function juryOverview() {
+  const [delegations, people] = await Promise.all([
+    query(`SELECT id, national_representative_name, registration_status, submitted_at, number_of_observers FROM delegations WHERE kind = 'jury' AND registration_status <> 'cancelled' ORDER BY national_representative_name NULLS LAST, created_at`),
+    query(`SELECT m.id, m.delegation_id, m.role, m.display_name, m.official_name FROM members m JOIN delegations d ON d.id = m.delegation_id WHERE d.kind = 'jury' AND m.role IN ('jury', 'observer') ORDER BY m.created_at`),
+  ])
+  return delegations.rows.map((d) => {
+    const mine = people.rows.filter((m) => m.delegation_id === d.id)
+    const self = mine.find((m) => m.role === 'jury')
+    return {
+      id: d.id, name: self?.display_name || d.national_representative_name || null, officialName: self?.official_name || null,
+      registrationStatus: d.registration_status, submittedAt: d.submitted_at, observersChosen: d.number_of_observers ?? 0,
+      observers: mine.filter((m) => m.role === 'observer').map((m) => ({ id: m.id, name: m.display_name })),
+    }
+  })
+}
+
 /* ------------------------------------------------------------------ */
 /* Invitation codes                                                    */
 /* ------------------------------------------------------------------ */
@@ -173,6 +193,11 @@ export function registerAdminRoutes(app, { signedIn }) {
   // The Jury coordinator's page: countries, contest languages and contest accessibility requirements.
   app.get('/api/admin/contest', ...signedIn, requireRole('jury_coordinator', 'registration_admin'), asyncHandler(async (_req, res) => {
     res.json({ countries: await contestOverview() })
+  }))
+
+  // The jury and their observers, in a tab of their own beside the Contest page.
+  app.get('/api/admin/jury', ...signedIn, requireRole('jury_coordinator', 'registration_admin'), asyncHandler(async (_req, res) => {
+    res.json({ jury: await juryOverview() })
   }))
 
   app.get('/api/admin/delegations', ...signedIn, requireRole('registration_admin', 'finance_admin', 'welfare_staff'), asyncHandler(async (_req, res) => {
@@ -555,9 +580,17 @@ export function registerAdminRoutes(app, { signedIn }) {
         ['with_access_needs', 'Contestants with accessibility requirements']],
       rows: async () => contestRows(),
     },
+    // One row per jury member, for the Jury coordinator (meeting of 22 Dec 2026).
+    jury: {
+      columns: [['name', 'Jury member'], ['official_name', 'Official name'], ['registration_status', 'Registration'], ['observer', 'Observer']],
+      rows: async () => (await juryOverview()).map((j) => ({
+        name: j.name ?? '', official_name: j.officialName ?? '', registration_status: j.registrationStatus,
+        observer: j.observers.map((o) => o.name).join('; ') || (j.observersChosen ? 'Not named yet' : 'None'),
+      })),
+    },
   }
   // The Jury coordinator downloads only these (IOL Board, 21 Dec 2026): no passports, health or contact details.
-  const JURY_EXPORTS = ['contest', 'contestants']
+  const JURY_EXPORTS = ['contest', 'contestants', 'jury']
   const exportAllowed = (role, kind) => role !== 'jury_coordinator' || JURY_EXPORTS.includes(kind)
 
   app.get('/api/admin/exports', ...signedIn, requireRole(...STAFF_ROLES), (req, res) => {
