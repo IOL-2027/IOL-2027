@@ -114,20 +114,31 @@ async function contestRows() {
 
 /**
  * The jury, for the Jury coordinator (meeting of 22 Dec 2026): each jury member who has signed up and the observer they
- * bring. Names and where the registration stands only: no passports, health, contacts or payments.
+ * bring, with how to reach them (the user, 22 Dec 2026: email, WhatsApp phone, arrival and departure). No passports,
+ * dates of birth, food or health notes, or payments.
  */
 async function juryOverview() {
-  const [delegations, people] = await Promise.all([
-    query(`SELECT id, national_representative_name, registration_status, submitted_at, number_of_observers FROM delegations WHERE kind = 'jury' AND registration_status <> 'cancelled' ORDER BY national_representative_name NULLS LAST, created_at`),
-    query(`SELECT m.id, m.delegation_id, m.role, m.display_name, m.official_name FROM members m JOIN delegations d ON d.id = m.delegation_id WHERE d.kind = 'jury' AND m.role IN ('jury', 'observer') ORDER BY m.created_at`),
+  const [delegations, people, trips] = await Promise.all([
+    query(`SELECT id, national_representative_name, team_leader_email, registration_status, submitted_at, number_of_observers FROM delegations WHERE kind = 'jury' AND registration_status <> 'cancelled' ORDER BY national_representative_name NULLS LAST, created_at`),
+    query(`SELECT m.id, m.delegation_id, m.role, m.display_name, m.official_name, m.mobile_whatsapp FROM members m JOIN delegations d ON d.id = m.delegation_id WHERE d.kind = 'jury' AND m.role IN ('jury', 'observer') ORDER BY m.created_at`),
+    query(`SELECT trp.member_id, tr.direction, tr.local_date, tr.local_time, tr.flight_service_number, tr.travel_point, tr.transport
+           FROM travel_records tr JOIN travel_record_people trp ON trp.travel_record_id = tr.id JOIN delegations d ON d.id = tr.delegation_id WHERE d.kind = 'jury'`),
   ])
+  const trip = (id, direction) => {
+    const t = trips.rows.find((x) => x.member_id === id && x.direction === direction)
+    return t ? { date: t.local_date, time: t.local_time ? String(t.local_time).slice(0, 5) : null, flight: t.flight_service_number, airport: t.travel_point, transport: t.transport } : null
+  }
   return delegations.rows.map((d) => {
     const mine = people.rows.filter((m) => m.delegation_id === d.id)
     const self = mine.find((m) => m.role === 'jury')
+    const person = (m, name, email) => ({
+      name, officialName: m?.official_name || null, email, phone: m?.mobile_whatsapp || null,
+      arrival: m ? trip(m.id, 'arrival') : null, departure: m ? trip(m.id, 'departure') : null,
+    })
     return {
-      id: d.id, name: self?.display_name || d.national_representative_name || null, officialName: self?.official_name || null,
+      id: d.id, ...person(self, self?.display_name || d.national_representative_name || null, d.team_leader_email),
       registrationStatus: d.registration_status, submittedAt: d.submitted_at, observersChosen: d.number_of_observers ?? 0,
-      observers: mine.filter((m) => m.role === 'observer').map((m) => ({ id: m.id, name: m.display_name })),
+      observers: mine.filter((m) => m.role === 'observer').map((m) => ({ id: m.id, ...person(m, m.display_name, null) })),
     }
   })
 }
@@ -580,16 +591,23 @@ export function registerAdminRoutes(app, { signedIn }) {
         ['with_access_needs', 'Contestants with accessibility requirements']],
       rows: async () => contestRows(),
     },
-    // One row per jury member, for the Jury coordinator (meeting of 22 Dec 2026).
+    // One row per person, each observer after their jury member, for the Jury coordinator (meeting of 22 Dec 2026).
     jury: {
-      columns: [['name', 'Jury member'], ['official_name', 'Official name'], ['registration_status', 'Registration'], ['observer', 'Observer']],
-      rows: async () => (await juryOverview()).map((j) => ({
-        name: j.name ?? '', official_name: j.officialName ?? '', registration_status: j.registrationStatus,
-        observer: j.observers.map((o) => o.name).join('; ') || (j.observersChosen ? 'Not named yet' : 'None'),
-      })),
+      columns: [['name', 'Name'], ['role', 'Role'], ['with', 'Comes with'], ['official_name', 'Official name'], ['email', 'Email'], ['phone', 'Phone (WhatsApp)'],
+        ['arrival_date', 'Arrival date'], ['arrival_time', 'Arrival time'], ['arrival_flight', 'Arrival flight'], ['departure_date', 'Departure date'],
+        ['departure_time', 'Departure time'], ['departure_flight', 'Departure flight'], ['registration_status', 'Registration']],
+      rows: async () => (await juryOverview()).flatMap((j) => {
+        const row = (p, role, withName) => ({
+          name: p.name ?? '', role, with: withName, official_name: p.officialName ?? '', email: p.email ?? '', phone: p.phone ?? '', registration_status: j.registrationStatus,
+          arrival_date: p.arrival?.date ?? '', arrival_time: p.arrival?.time ?? '', arrival_flight: p.arrival?.flight ?? '',
+          departure_date: p.departure?.date ?? '', departure_time: p.departure?.time ?? '', departure_flight: p.departure?.flight ?? '',
+        })
+        return [row(j, 'Jury member', ''), ...j.observers.map((o) => row(o, 'Observer', j.name ?? ''))]
+      }),
     },
   }
-  // The Jury coordinator downloads only these (IOL Board, 21 Dec 2026): no passports, health or contact details.
+  // The Jury coordinator downloads only these (IOL Board, 21 Dec 2026): no passports or health details, and contacts for
+  // the jury and their observers only (22 Dec 2026).
   const JURY_EXPORTS = ['contest', 'contestants', 'jury']
   const exportAllowed = (role, kind) => role !== 'jury_coordinator' || JURY_EXPORTS.includes(kind)
 

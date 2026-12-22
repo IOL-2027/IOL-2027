@@ -17,7 +17,7 @@ const exportInfo: Record<string, { title: string; description: string }> = {
   rooming: { title: 'Rooming', description: 'One row per person: gender for rooming, single room, under 20 or not, stay dates and their country’s room requests.' },
   welfare: { title: 'Food, health and phones', description: 'One row per person: food, medical and accessibility notes, and their phone for the WhatsApp groups. No passport data.' },
   contest: { title: 'Contest overview', description: 'One row per team: the country, its registration and payment, the team contest language, the individual contest languages and how many contestants have accessibility requirements. For the Jury coordinator.' },
-  jury: { title: 'Jury and observers', description: 'One row per jury member: their name, where their registration stands and the observer they bring. For the Jury coordinator.' },
+  jury: { title: 'Jury and observers', description: 'One row per person, jury members and their observers: names, email, phone, arrival and departure, and where the registration stands. For the Jury coordinator.' },
   contestants: { title: 'Contestants and languages', description: 'Every contestant with their team, their individual and team contest languages, and any accessibility requirements for the contests. For the Jury and the Problem Committee.' },
 }
 const exportOrder = Object.keys(exportInfo)

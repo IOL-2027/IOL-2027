@@ -1358,6 +1358,8 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 
 /* The Jury coordinator's Contest page (IOL Board, 21 Dec 2026): contestants and their languages, one per line, with any
    accessibility requirement in the attention colour so it stands out in a long table. */
+/* The Jury page's phones (WhatsApp) and emails, underlined as links. */
+.reg-contact a { text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
 .reg-contest-people { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .reg-table small.reg-contest-access { color: var(--reg-attn-text); font-weight: 700; }
 .reg-staff-downloads { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
