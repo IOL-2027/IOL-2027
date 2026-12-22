@@ -1,8 +1,9 @@
 // Form pieces shared by the national representative portal, sign-in screens and the staff back office.
-import { useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react'
+import { lazy, Suspense, useRef, useState, type ComponentType, type InputHTMLAttributes, type ReactNode } from 'react'
 import { Check, CircleAlert, Clock, Eye, EyeOff, Hourglass, LogOut } from 'lucide-react'
 import { ApiError, type User } from './api'
 import { mail, selectOptions, type Field } from './portalData'
+import type { PhoneProps } from './PhoneField'
 
 export const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
 export const formatDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })
@@ -11,8 +12,21 @@ export const longDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDat
 export const daysBetween = (from: string, to: string) => Math.round((new Date(`${to}T00:00:00`).getTime() - new Date(`${from}T00:00:00`).getTime()) / 86400000)
 export const messageOf = (error: unknown) => (error instanceof ApiError ? error.message : 'Something went wrong. Please try again.')
 
-/** `tools`: buttons that fill a group of choices at once, shown under its heading (the travel step's people). */
-type FieldProps = { field: Field; idPrefix: string; error?: string; wide?: boolean; disabled?: boolean; tools?: ReactNode }
+// The numbering rules of every country are not small, so they load with the first phone field, not with the portal.
+// If they cannot load (a new version went live while the page was open), the number is typed in full, code and all.
+const PlainPhone = ({ id, name, value, disabled, describedBy }: { id: string; name: string; value: string; disabled?: boolean; describedBy?: string }) => (
+  <input id={id} name={name} type="tel" className="reg-control" defaultValue={value} disabled={disabled} autoComplete="off" placeholder="+66 81 234 5678" aria-describedby={describedBy} />
+)
+const PhoneField = lazy<ComponentType<PhoneProps>>(() => import('./PhoneField').catch(() => ({ default: PlainPhone })))
+
+/**
+ * `tools`: buttons that fill a group of choices at once, shown under its heading (the travel step's people).
+ * `missing`: a required answer still empty on something already saved, marked in red until it is given. `below` puts
+ * the error of a group of choices under it, where the person has just clicked. `onEdit` is for controls whose change
+ * the form cannot see by itself (the phone's country).
+ */
+type FieldProps = { field: Field; idPrefix: string; error?: string; wide?: boolean; disabled?: boolean; tools?: ReactNode; missing?: boolean; below?: boolean; onEdit?: () => void }
+const RequiredMark = () => <span className="reg-required">Required</span>
 
 /**
  * Choices follow one rule (UX overhaul, 17 Dec 2026): up to five options show as radio buttons, all in view; more
@@ -68,7 +82,7 @@ function FollowingInput({ field, follows, id, common }: { field: Field; follows:
   </>
 }
 
-export function FieldControl({ field, idPrefix, error, wide, disabled, tools }: FieldProps) {
+export function FieldControl({ field, idPrefix, error, wide, disabled, tools, missing, below, onEdit }: FieldProps) {
   const id = `${idPrefix}-${slug(field.label)}`
   const hintId = field.help || field.thai?.help ? `${id}-hint` : undefined
   const listId = field.helpList?.length ? `${id}-hint-list` : undefined
@@ -82,30 +96,33 @@ export function FieldControl({ field, idPrefix, error, wide, disabled, tools }: 
 
   const off = disabled || field.disabled
   const radios = asRadios(field, options)
+  const need = missing && !error ? ' is-missing' : ''
   if (kind === 'checkboxes' || radios) {
+    const why = error && <p className="reg-error" id={errorId} role={below ? 'alert' : undefined}><CircleAlert size={16} aria-hidden="true" />{error}</p>
     // Checkbox values are kept comma-separated in field.value; a radio's is the one chosen.
     const chosen = radios ? [field.value] : field.value.split(',').map((v) => v.trim()).filter(Boolean)
     return (
-      <fieldset id={`${id}-group`} className={`reg-field reg-field-wide${error ? ' has-error' : ''}${field.hidden ? ' reg-is-hidden' : ''}`} aria-describedby={describedBy} disabled={off}>
-        <legend>{field.label}{field.optional && <span className="reg-optional"> (optional)</span>}</legend>
+      <fieldset id={`${id}-group`} className={`reg-field reg-field-wide${error ? ' has-error' : ''}${need}${field.hidden ? ' reg-is-hidden' : ''}`} aria-describedby={describedBy} disabled={off}>
+        <legend>{field.label}{field.optional && <span className="reg-optional"> (optional)</span>}{need && <RequiredMark />}</legend>
         {field.help && <p className="reg-hint" id={hintId}>{field.help}</p>}
         {hintList}
-        {error && <p className="reg-error" id={errorId}><CircleAlert size={16} aria-hidden="true" />{error}</p>}
+        {!below && why}
         {tools && options.length > 0 && <div className="reg-tick-tools">{tools}</div>}
         {options.length ? (
           <div className={radios ? `reg-radios${inlineChoices(options.map(shown)) ? ' is-inline' : ''}` : 'reg-checks'}>
             {options.map((option, i) => {
-              const why = field.unavailable?.[option]
+              const taken = field.unavailable?.[option]
               return (
-                <label key={option} className={`reg-check${why ? ' is-unavailable' : ''}`}>
-                  <input id={i === 0 ? id : undefined} type={radios ? 'radio' : 'checkbox'} name={field.label} value={option} defaultChecked={chosen.includes(option)} disabled={Boolean(why)}
+                <label key={option} className={`reg-check${taken ? ' is-unavailable' : ''}`}>
+                  <input id={i === 0 ? id : undefined} type={radios ? 'radio' : 'checkbox'} name={field.label} value={option} defaultChecked={chosen.includes(option)} disabled={Boolean(taken)}
                     aria-invalid={error ? true : undefined} />
-                  <span>{shown(option)}{why && <small>{why}</small>}</span>
+                  <span>{shown(option)}{taken && <small>{taken}</small>}</span>
                 </label>
               )
             })}
           </div>
         ) : <p className="reg-hint">Add people first.</p>}
+        {below && why}
       </fieldset>
     )
   }
@@ -118,9 +135,9 @@ export function FieldControl({ field, idPrefix, error, wide, disabled, tools }: 
     className: 'reg-control', autoComplete: 'off', spellCheck: kind === 'textarea' ? undefined : false,
   }
   return (
-    <div className={`reg-field${isWide ? ' reg-field-wide' : ''}${field.half ? ' reg-field-half' : ''}${error ? ' has-error' : ''}${field.hideWhenThai ? ' reg-hide-thai' : ''}${field.hidden ? ' reg-is-hidden' : ''}`}>
+    <div className={`reg-field${isWide ? ' reg-field-wide' : ''}${field.half ? ' reg-field-half' : ''}${error ? ' has-error' : ''}${need}${field.hideWhenThai ? ' reg-hide-thai' : ''}${field.hidden ? ' reg-is-hidden' : ''}`}>
       {/* A passport field reads differently for someone using a Thai ID card; the form's class decides which shows. */}
-      <label htmlFor={id}>{field.thai ? <><span className="reg-when-passport">{field.label}</span><span className="reg-when-thai">{field.thai.label}</span></> : field.label}{field.optional && <span className="reg-optional"> (optional)</span>}</label>
+      <label htmlFor={id}>{field.thai ? <><span className="reg-when-passport">{field.label}</span><span className="reg-when-thai">{field.thai.label}</span></> : field.label}{field.optional && <span className="reg-optional"> (optional)</span>}{need && <RequiredMark />}</label>
       {(field.help || field.thai?.help) && <p className="reg-hint" id={hintId ?? `${id}-hint`}>{field.thai ? <><span className="reg-when-passport">{field.help}</span><span className="reg-when-thai">{field.thai.help}</span></> : field.help}</p>}
       {hintList}
       {error && <p className="reg-error" id={errorId}><CircleAlert size={16} aria-hidden="true" />{error}</p>}
@@ -134,6 +151,10 @@ export function FieldControl({ field, idPrefix, error, wide, disabled, tools }: 
         </select>
       ) : kind === 'textarea' ? (
         <textarea {...common} rows={3} />
+      ) : kind === 'tel' ? (
+        <Suspense fallback={<><input {...common} key="loading" type="hidden" /><span className="reg-control" aria-hidden="true" /></>}>
+          <PhoneField id={id} name={field.label} label={field.label} value={field.value} disabled={off} describedBy={describedBy} invalid={Boolean(error)} home={field.home} onEdit={onEdit} />
+        </Suspense>
       ) : field.follows ? (
         <FollowingInput field={field} follows={field.follows} id={id} common={common} />
       ) : (
