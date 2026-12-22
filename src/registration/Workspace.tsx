@@ -50,14 +50,29 @@ const isNew = (id: string) => id.startsWith('new-')
 /** A form's text values (files left out), kept for a record whose changes are not saved yet. */
 type Draft = [string, string][]
 const formOf = (entries: Draft) => { const form = new FormData(); entries.forEach(([k, v]) => form.append(k, v)); return form }
+/**
+ * The fields an answer in the same form opens, closes or greys out. This is the only place that decides it: when a form
+ * also switched them by hand, the "required" mark drew them again and shut the box just opened (23 Dec 2026).
+ */
+type Opens = Record<string, Pick<Field, 'hidden' | 'disabled' | 'optional'>>
+function opensOf(form: FormData, fields: Field[]): Opens {
+  // A question the form does not ask yet (someone just made a contestant) keeps its saved answer.
+  const yes = (label: string) => String(form.get(label) ?? fields.find((f) => f.label === label)?.value ?? '') === 'Yes'
+  const food = yes(DIET_ANSWER)
+  const details = needsFoodDetails(dietOf(form))
+  return {
+    [DIET_LIST]: { hidden: !food },
+    'Food details': { hidden: !food, disabled: !details, optional: !details },
+    [ACCESS_DETAILS]: { hidden: !yes(ACCESS_ANSWER) },
+  }
+}
 /** A record's fields as last typed in, before they are saved. */
 function withDraft(record: PortalRecord, entries: Draft | undefined, people: boolean): PortalRecord {
   if (!entries) return record
   const form = formOf(entries)
+  const opens = opensOf(form, record.fields)
   const fields = record.fields.map((f) => {
-    if (f.label === 'Food details') return { ...f, hidden: form.get(DIET_ANSWER) !== 'Yes', disabled: !needsFoodDetails(dietOf(form)), value: form.has(f.label) ? String(form.get(f.label)) : f.value }
-    if (f.label === DIET_LIST) return { ...f, hidden: form.get(DIET_ANSWER) !== 'Yes', value: form.getAll(f.label).map(String).join(', ') }
-    if (f.label === ACCESS_DETAILS) return { ...f, hidden: form.get(ACCESS_ANSWER) !== 'Yes', value: form.has(f.label) ? String(form.get(f.label)) : f.value }
+    if (opens[f.label]) return { ...f, ...opens[f.label], value: f.kind === 'checkboxes' ? form.getAll(f.label).map(String).join(', ') : form.has(f.label) ? String(form.get(f.label)) : f.value }
     if (f.disabled) return f
     if (f.follows) return form.has(f.label) ? { ...f, value: String(form.get(f.label)), follows: { ...f.follows, own: form.has(ownNameKey(f.label)) } } : f
     if (f.kind === 'checkboxes') return { ...f, value: form.getAll(f.label).map(String).join(', ') }
@@ -293,9 +308,11 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   // straight away.
   const [removal, setRemoval] = useState<Removal | null>(null)
   // In People, the team chosen in a form and not saved yet, to say at once when that team is full; the required answers
-  // still empty in the open form; and, for the list, who to bring into view and which new record became which.
+  // still empty in the open form; what its answers open, for as long as that form is on screen (a save leaves it there);
+  // and, for the list, who to bring into view and which new record became which.
   const [picks, setPicks] = useState<Record<string, string>>({})
   const [gaps, setGaps] = useState<{ id: string; labels: string[] } | null>(null)
+  const [opened, setOpened] = useState<{ form: HTMLFormElement; id: string; opens: Opens } | null>(null)
   const [revealed, setRevealed] = useState<{ id: string; n: number } | null>(null)
   const [savedFrom, setSavedFrom] = useState<Record<string, string>>({})
   const removalRef = useRef<{ item: Removal; timer: number } | null>(null)
@@ -666,22 +683,9 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     if (target instanceof HTMLInputElement && target.name === 'Thai national' && target.form) {
       target.form.classList.toggle('reg-thai-id', target.checked)
     }
-    // Food: Yes opens the list and the details box, No closes them and unticks the list. Ticking an allergy opens the
-    // details box; unticking them all greys it out again.
-    if (target instanceof HTMLInputElement && (target.name === DIET_ANSWER || target.name === DIET_LIST) && target.form) {
-      const form = target.form
-      const yes = form.querySelector<HTMLInputElement>(`input[name="${DIET_ANSWER}"][value="Yes"]`)?.checked ?? false
-      const boxes = [...form.querySelectorAll<HTMLInputElement>(`input[name="${DIET_LIST}"]`)]
-      if (!yes) boxes.forEach((b) => { b.checked = false })
-      const details = form.querySelector<HTMLTextAreaElement>('textarea[name="Food details"]')
-      boxes[0]?.closest('.reg-field')?.classList.toggle('reg-is-hidden', !yes)
-      details?.closest('.reg-field')?.classList.toggle('reg-is-hidden', !yes)
-      if (details) details.disabled = !needsFoodDetails(boxes.filter((b) => b.checked).map((b) => b.value))
-    }
-    // Contest accessibility: Yes opens the details box, No closes it.
-    if (target instanceof HTMLInputElement && target.name === ACCESS_ANSWER && target.form) {
-      const yes = target.form.querySelector<HTMLInputElement>(`input[name="${ACCESS_ANSWER}"][value="Yes"]`)?.checked ?? false
-      target.form.querySelector<HTMLTextAreaElement>(`textarea[name="${ACCESS_DETAILS}"]`)?.closest('.reg-field')?.classList.toggle('reg-is-hidden', !yes)
+    // Food: No unticks the list. What each answer opens or closes is worked out in opensOf.
+    if (target instanceof HTMLInputElement && target.name === DIET_ANSWER && target.value === 'No' && target.form) {
+      target.form.querySelectorAll<HTMLInputElement>(`input[name="${DIET_LIST}"]`).forEach((b) => { b.checked = false })
     }
   }
   const clean = (...keys: string[]) => setDirty((now) => {
@@ -856,8 +860,11 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   const checkGaps = () => window.setTimeout(() => {
     const form = editorRef.current
     if (!form || !currentRecord) return
-    const labels = missingIn(currentRecord.id, new FormData(form))
+    const values = new FormData(form)
+    const labels = missingIn(currentRecord.id, values)
+    const opens = opensOf(values, currentRecord.fields)
     setGaps((now) => (now?.id === currentRecord.id && now.labels.join() === labels.join() ? now : { id: currentRecord.id, labels }))
+    setOpened((now) => (now?.form === form && JSON.stringify(now.opens) === JSON.stringify(opens) ? now : { form, id: currentRecord.id, opens }))
   }, 0)
 
   /** Saves one record from its form values. Returns the id a new one was given. */
@@ -1610,8 +1617,10 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     : activeId === 'teams' ? (currentRecord.status === 'attention' ? ['Team contest language'] : []) : currentRecord.missing ?? []
   const isMissing = (f: Field) => missingNow.some((label) => label === f.label || label === f.thai?.label || (label === 'Contest accessibility' && f.label === ACCESS_ANSWER))
   const noPlace = activeId === 'people' && currentRecord ? placeProblem(currentRecord.id) : null
+  // Only for the form it was read from: a record opened again starts from its draft or its saved answers.
+  const opensNow = opened && opened.id === currentRecord?.id && opened.form === editorRef.current ? opened.opens : undefined
   const control = (f: Field, tools?: ReactNode) => (
-    <FieldControl key={f.label} field={f} idPrefix={`${activeId}-${currentRecord!.id}`} error={fieldErrors[f.label] ?? (noPlace?.field === f.label ? noPlace.text : undefined)} below={f.label === 'Role' || f.label === 'Team assignment'}
+    <FieldControl key={f.label} field={opensNow?.[f.label] ? { ...f, ...opensNow[f.label] } : f} idPrefix={`${activeId}-${currentRecord!.id}`} error={fieldErrors[f.label] ?? (noPlace?.field === f.label ? noPlace.text : undefined)} below={f.label === 'Role' || f.label === 'Team assignment'}
       missing={isMissing(f)} tools={tools} onEdit={() => { touch(currentRecord!.id); checkGaps() }} />
   )
   const unsavedText = sectionEdited.length === 1 || !section.records ? 'Unsaved changes' : `Unsaved changes in ${sectionEdited.length} ${section.records.plural}`

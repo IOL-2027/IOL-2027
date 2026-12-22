@@ -162,8 +162,8 @@ export function personFields(member: Partial<Member> & { role: MemberRole }, dat
     if (def.key === 'role' && allLed && member.role !== 'team_leader') return { ...field, value, options, unavailable: { 'Team Leader': 'each team has its Team Leader' } }
     if (def.key === 'teamId' && member.role === 'team_leader') return { ...field, value, options, unavailable: taken }
     // The food details box stays greyed out until "Other" or an allergy is ticked (meeting of 24 Nov 2026), so nothing
-    // stray is typed there; Workspace opens it as the boxes are ticked.
-    if (def.key === 'foodAllergyNotes') return { ...field, value, options, hidden: !hasNeeds, disabled: !needsFoodDetails(diet) }
+    // stray is typed there; Workspace opens it as the boxes are ticked. With an allergy it is required, not optional.
+    if (def.key === 'foodAllergyNotes') return { ...field, value, options, hidden: !hasNeeds, disabled: !needsFoodDetails(diet), optional: !needsFoodDetails(diet) }
     if (def.key === 'diet') return { ...field, value, options, hidden: !hasNeeds }
     if (def.key === 'contestAccessNotes') return { ...field, value, options, hidden: member.contestAccessNeeds !== true }
     return { ...field, value, options }
