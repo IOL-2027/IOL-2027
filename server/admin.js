@@ -7,7 +7,7 @@ import { backProblem } from './badge-pdf.js'
 import { sendBadgesIfSettled } from './badges.js'
 import {
   calculateFees, cleanBadgeBack, cleanBadgeSettings, cleanEvent, cleanFees, cleanGuardianConsent, cleanInvoice, defaultFeeCategory, delegationFees, feeCategories,
-  ageOn, loadSettings, needsGuardianConsent, singleRoomCount,
+  ageOn, dueDateFor, loadSettings, needsGuardianConsent, singleRoomCount,
 } from './fees.js'
 
 // The example on the Fees settings and the sample invoice: an accredited country with two teams, one observer and one single room.
@@ -523,10 +523,10 @@ export function registerAdminRoutes(app, { signedIn }) {
         ['amount', 'Amount'], ['currency', 'Currency'], ['payment_reference', 'Payment reference'], ['status', 'Payment status'], ['fee_tier', 'Fee tier'], ['due_date', 'Due date']],
       rows: async () => {
         const { fees } = await loadSettings(requireDb())
-        const payments = (await query(`SELECT p.*, d.country_territory FROM payments p JOIN delegations d ON d.id = p.delegation_id ORDER BY d.country_territory, p.created_at`)).rows
+        const payments = (await query(`SELECT p.*, d.country_territory, d.kind FROM payments p JOIN delegations d ON d.id = p.delegation_id ORDER BY d.country_territory, p.created_at`)).rows
         return payments.flatMap((p) => {
-          const due = p.fee_tier === 'early_bird' ? fees.earlyBirdEnds : fees.registrationEnds
-          const base = { country_territory: p.country_territory, currency: p.currency, payment_reference: p.payment_reference, status: p.status, fee_tier: p.fee_tier, due_date: due }
+          const due = dueDateFor(fees, p.fee_tier, p.kind)
+          const base = { country_territory: p.country_territory, currency: p.currency, payment_reference: p.payment_reference, status: p.status, fee_tier: p.kind === 'country' ? p.fee_tier : null, due_date: due }
           const parts = p.invoice_splits?.length ? p.invoice_splits : [{ recipientName: p.invoice_recipient_name, recipientTin: p.invoice_recipient_tin, recipientAddress: p.invoice_recipient_address, amount: p.amount_due }]
           return parts.map((part, i) => ({
             ...base, invoice: parts.length > 1 ? `${p.invoice_number}-${i + 1}` : p.invoice_number, part: `${i + 1} of ${parts.length}`,

@@ -1066,7 +1066,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
       const list = g.labels.map((l) => fields.find((f) => f.label === l)).filter((f): f is Field => Boolean(f))
       list.forEach((f) => used.add(f.label))
       const note = country && g.legend === 'Welfare and safety' ? `${g.note} Everyone’s emergency contact at IOL 2027 is their Team Leader.` : g.note
-      return { legend: !country && g.legend === 'Contest and stay' ? 'Stay' : g.legend, note, fields: list }
+      return { legend: g.legend === 'Contest and stay' && !list.some((f) => f.label === 'Individual contest language') ? 'Stay' : g.legend, note, fields: list }
     }).filter((g) => g.fields.length)
     const rest = fields.filter((f) => !used.has(f.label))
     return rest.length ? [...groups, { legend: 'Other', note: undefined, fields: rest }] : groups
@@ -1117,7 +1117,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
           action: receipt && <button type="button" className="reg-btn reg-btn-secondary reg-btn-small" onClick={() => openReceipt({
             organisation: receipt.invoiceRecipientName ?? d.countryTerritory, country: d.countryTerritory, recipientAddress: receipt.invoiceRecipientAddress,
             reference: receipt.paymentReference, receiptNumber: receipt.receiptNumber!, amountPaid: Number(receipt.amountDue), currency: receipt.currency,
-            tierLabel: receipt.feeTier === 'early_bird' ? 'Early bird' : 'Regular', approvedAt: receipt.reviewedAt,
+            tierLabel: !country ? null : receipt.feeTier === 'early_bird' ? 'Early bird' : 'Regular', approvedAt: receipt.reviewedAt,
           })}><Download size={16} aria-hidden="true" />Download the e-receipt</button> }
         : { key: 'confirmed', state: 'later', title: 'Payment confirmed', detail: 'We email you, and your e-receipt appears here.' },
     ],

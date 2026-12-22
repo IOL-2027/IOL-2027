@@ -429,6 +429,9 @@ check('invoice before Name and room is saved -> 409', invoiceTooSoon.status === 
 await juror2.c.patch(`/api/registration/delegations/${juror2.id}`, { nationalRepresentativeName: 'Ben Juror', needsAccommodation: true, numberOfObservers: 1, observerTeams: [0], singleRooms: { teamLeaders: [false], observers: [false] }, completedSteps: ['start', 'setup'] })
 const j2Invoice = await juror2.c.put(`/api/registration/delegations/${juror2.id}/invoice`, { recipientName: 'Ben Juror', invoiceCount: 1 })
 check('a jury member with an observer saves an invoice', j2Invoice.status === 200 || j2Invoice.status === 201, JSON.stringify(j2Invoice.json))
+// The early bird rate is for teams: a jury member has until the last day of registration, on screen and in Finance's list.
+const j2Fees = (await juror2.c.get(`/api/registration/delegations/${juror2.id}`)).json
+check('a jury member’s payment is due on the last day of registration, not the early bird day', j2Fees.fees.dueDate === j2Fees.event.registrationEnds && j2Fees.fees.dueDate !== j2Fees.event.earlyBirdEnds, JSON.stringify([j2Fees.fees.dueDate, j2Fees.event.registrationEnds]))
 await juror2.c.patch(`/api/registration/delegations/${juror2.id}`, { numberOfObservers: 0, observerTeams: [] })
 const j2 = (await juror2.c.get(`/api/registration/delegations/${juror2.id}`)).json
 check('dropping the observer brings the open invoice to 0', j2.fees.total === 0 && Number(j2.payments[0]?.amountDue) === 0, JSON.stringify([j2.fees.total, j2.payments]))
@@ -488,6 +491,10 @@ check('people CSV: header and download name', peopleCsv.status === 200 && people
 const csvBytes = new Uint8Array(await (await fetch(BASE + '/api/admin/exports/people', { headers: { Cookie: S.admin.cookie } })).arrayBuffer())
 check('CSV starts with a UTF-8 byte-order mark so Excel keeps Thai text', csvBytes[0] === 0xef && csvBytes[1] === 0xbb && csvBytes[2] === 0xbf)
 check('every staff role can export (Finance: people)', (await S.finance.get('/api/admin/exports/people')).status === 200)
+const invoiceRows = (await S.finance.get('/api/admin/exports/invoices')).text.split('\n')
+const juryInvoice = invoiceRows.find((row) => row.includes('Ben Juror')) ?? ''
+check('Finance’s invoice list gives a jury member the last day of registration and no fee tier', juryInvoice.includes('2027-04-30') && !juryInvoice.includes('2027-03-12') && !juryInvoice.includes('early_bird'), juryInvoice)
+check('…and a country at the early bird rate the early bird day', invoiceRows.some((row) => row.includes('early_bird') && row.includes('2027-03-12')), invoiceRows.slice(0, 3).join(' / '))
 check('Finance exports payments', (await S.finance.get('/api/admin/exports/payments')).text.includes('Receipt number'))
 const narin = (await S.admin.get(`/api/registration/delegations/${thaiId}`)).json.members.find((m) => m.role === 'contestant')
 await S.admin.patch(`/api/registration/members/${narin.id}`, { foodAllergyNotes: '=HYPERLINK("http://example.com")' })

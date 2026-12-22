@@ -280,6 +280,12 @@ export const singleRoomCount = (singleRooms) => [...(singleRooms?.teamLeaders ??
 export const maxObservers = (fees, numberOfTeams) => fees.maxObserversPerTeam * Math.max(1, Number(numberOfTeams) || 1)
 
 /**
+ * The last day to pay. The early bird rate is for team fees only, so jury members and volunteers, who have one rate,
+ * always have until the last day of registration (IOL Board, 21 Dec 2026).
+ */
+export const dueDateFor = (fees, tier, kind = 'country') => (kind === 'country' && tier === 'early_bird' ? fees.earlyBirdEnds : fees.registrationEnds)
+
+/**
  * Fee lines and total for a delegation: its fee category, teams, observers and single rooms. `tier` defaults to the
  * rate on the given day; an invoice already issued passes its own tier so its amounts and due date stay put.
  */
@@ -317,7 +323,7 @@ export function calculateFees(fees, { numberOfTeams = 1, numberOfObservers = 0, 
     },
   ]
   const total = lines.reduce((sum, line) => sum + (line.amount ?? 0), 0)
-  const dueDate = tier === 'early_bird' ? fees.earlyBirdEnds : fees.registrationEnds
+  const dueDate = dueDateFor(fees, tier, kind)
   return {
     tier, tierLabel: tierLabels[tier], category, categoryLabel: feeCategoryLabel[category] ?? feeCategoryLabel.accredited, currency: fees.currency,
     lines, total, observersPending: observers > 0 && observerRate === null, dueDate,
