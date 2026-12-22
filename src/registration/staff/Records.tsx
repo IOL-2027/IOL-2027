@@ -150,7 +150,7 @@ export function EmailLog() {
     }
   }
   return (
-    <Panel id="email" title="Email log" intro="Every email the system tried to send, newest first. When sending fails, the emails that go out on their own (payment, registration, badges, the daily summary) are tried again for about a day and a half, then marked Failed with Try again. Codes and invitations are not: whoever sent them sees the error. Skipped is a test address (.test); Queued means email is switched off on this server.">
+    <Panel id="email" title="Email log" intro="Every email the system tried to send, newest first. When sending fails, the emails that go out on their own (payment, registration, badges, the daily summary) are tried again for about a day and a half, then marked Failed with Try again. Codes and invitations are not: whoever sent them sees the error. Skipped is a test address (.test or @iol2027.web.app); Queued means email is switched off on this server.">
       <div className="reg-filter-bar">
         <FilterField id="email-show" label="Show">
           <select id="email-show" className="reg-control reg-control-compact" value={show} onChange={(e) => { setShow(e.target.value); setOffset(0) }}>

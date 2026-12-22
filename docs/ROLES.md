@@ -64,21 +64,21 @@ The API enforces this matrix on every request (`server/auth.js`). Hiding a butto
 
 ## Test accounts
 
-These exist **only on the development environment**. Team Leaders sign in at https://iol2027-dev.web.app/portal and staff at https://iol2027-dev.web.app/portal/staff (either page works for any account; the role decides what opens). The badge scanner is at https://iol2027-dev.web.app/portal/check-in; badges are only scanned there. Until launch the portal is the test environment. They use the reserved `.test` domain, so no real email is ever sent to them.
+These exist **only on the development environment**. Team Leaders sign in at https://iol2027-dev.web.app/portal and staff at https://iol2027-dev.web.app/portal/staff (either page works for any account; the role decides what opens). The badge scanner is at https://iol2027-dev.web.app/portal/check-in; badges are only scanned there. Until launch the portal is the test environment. Staff accounts use `@iol2027.web.app` (the website's domain, which has no mailboxes) and the others the reserved `.test` domain; the system never sends email to either.
 
 | Role | Email | Linked to |
 | --- | --- | --- |
 | Team Leader | `tl.thailand@iol2027.test` | Delegation **Thailand (TEST)** |
 | Team Leader | `tl.japan@iol2027.test` | Delegation **Japan (TEST)**, to check one country cannot see another |
 | Participant | `participant.thailand@iol2027.test` | A contestant in Thailand (TEST) |
-| Registration admin | `admin@iol2027.test` | |
-| Finance admin | `finance@iol2027.test` | |
-| Check-in staff | `checkin@iol2027.test` | |
-| Welfare staff | `welfare@iol2027.test` | |
-| Jury coordinator | `jurycoord@iol2027.test` | |
-| Content editor | `content@iol2027.test` | |
-| Viewer | `viewer@iol2027.test` | |
-| Super admin | `superadmin@iol2027.test` | |
+| Registration admin | `admin@iol2027.web.app` | |
+| Finance admin | `finance@iol2027.web.app` | |
+| Check-in staff | `checkin@iol2027.web.app` | |
+| Welfare staff | `welfare@iol2027.web.app` | |
+| Jury coordinator | `jurycoord@iol2027.web.app` | |
+| Content editor | `content@iol2027.web.app` | |
+| Viewer | `viewer@iol2027.web.app` | |
+| Super admin | `superadmin@iol2027.web.app` | |
 
 **Password:** all test accounts share one password, stored in Google Secret Manager as `iol2027-test-account-password` in project `iol2027`. Read it with:
 
@@ -93,7 +93,7 @@ It is never committed to the repository. Recreate or reset the accounts with `np
 | Account | Email | Use it for |
 | --- | --- | --- |
 | Demo Team Leader | `demo.leader@iol2027.test`, or the address in `DEMO_LEADER_EMAIL` when the data was seeded | **Demoland (TEST)**, at the very start, as if the invitation code had just been used. Go through every step: Team and observers → Payment (any PDF, JPG or PNG works as the proof) → Teams → People → Travel → Review and requests → Consent forms → Submit. |
-| Super admin | `superadmin@iol2027.test` | The back office, in a second browser or a private window: approve Demoland's payment under **Payments**, follow its people and stages, and read **Email log**. |
+| Super admin | `superadmin@iol2027.web.app` | The back office, in a second browser or a private window: approve Demoland's payment under **Payments**, follow its people and stages, and read **Email log**. |
 
 Along the way the system sends the Team Leader: proof received, registration submitted (with the invoice as a PDF), payment confirmed (with a link to the Travel step) and, once the registration is submitted, paid and everyone has an arrival and departure, everyone's badges as PDFs (and an updated set the next morning after any change). To a `.test` address they are only recorded (Skipped in the email log); seeded with `DEMO_LEADER_EMAIL` pointing at a real inbox, they arrive there. `npm run db:seed-test` puts Demoland back at the start (pass `DEMO_LEADER_EMAIL` again to keep the real inbox).
 

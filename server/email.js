@@ -464,9 +464,10 @@ export function emailProvider() {
   return null
 }
 
-// Reserved by RFC 2606 for testing: such addresses can never receive mail. Sending to them would only
-// bounce back into the organisers' inbox, so they are recorded and skipped (the test accounts use .test).
-const isTestAddress = (address) => /\.(test|example|invalid|localhost)$/i.test(address.trim())
+// Addresses that can never receive mail: the domains RFC 2606 reserves for testing, and the website's own
+// iol2027.web.app / iol2027-dev.web.app, which have no mailboxes (the staff test accounts use them). Sending to
+// them would only bounce back into the organisers' inbox, so they are recorded and skipped.
+const isTestAddress = (address) => /\.(test|example|invalid|localhost)$|@iol2027(-dev)?\.web\.app$/i.test(address.trim())
 
 let gmailTransport
 function gmail() {
