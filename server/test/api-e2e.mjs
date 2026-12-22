@@ -213,6 +213,20 @@ check('a contestant cannot become the Team Leader of a team that has one (400)',
 const pim = snapshot.members.find((m) => m.displayName === 'Pim Observer')
 check('an observer born last year is refused (400)', (await tl.patch(`/api/registration/members/${pim.id}`, { dateOfBirth: '2026-01-01' })).status === 400)
 check('a phone that is not a number is refused (400)', (await tl.patch(`/api/registration/members/${pim.id}`, { mobileWhatsapp: 'ask my mum' })).status === 400)
+// Passport numbers that can be one, and a nationality from the list (the user, 22 Dec 2026)
+const idOf = async (body) => tl.patch(`/api/registration/members/${pim.id}`, body)
+for (const [typed, why, said] of [['ask my mum', 'in words', /6 to 9|digits in it/], ['AA12', 'too short', /6 to 9/], ['AA12345678', 'too long', /6 to 9/], ['AB/12345', 'with a sign in it', /only the letters/], ['ABCDEFG', 'without a digit', /digits in it/], ['AA0000000', 'all zeros', /all its digits are 0/], ['1101700230708', 'that is a Thai ID card number', /Thai ID card number/]]) {
+  const refused = await idOf({ passportNumber: typed })
+  check(`a passport number ${why} is refused (400)`, refused.status === 400 && said.test(refused.json?.error ?? ''), JSON.stringify(refused.json))
+}
+check('a passport number is saved in capitals, without spaces or dashes', (await idOf({ passportNumber: ' aa 123-4567 ' })).json?.member?.passportNumber === 'AA1234567')
+const mars = await idOf({ passportNationality: 'Marsian' })
+check('a nationality not in the list is refused (400)', mars.status === 400 && /choose the country from the list/.test(mars.json?.error ?? ''), JSON.stringify(mars.json))
+for (const [typed, saved] of [['Thai', 'Thailand'], [' BRITISH ', 'United Kingdom'], ['uk', 'United Kingdom'], ['South Korea', 'Republic of Korea'], ['Turkey', 'Türkiye'], ["Cote d'Ivoire", 'Côte d’Ivoire'], ['Laos', 'Laos']]) {
+  check(`nationality “${typed.trim()}” is saved as ${saved}`, (await idOf({ passportNationality: typed })).json?.member?.passportNationality === saved)
+}
+check('switching to a Thai ID card with the passport number left in is refused (400)', (await idOf({ idDocument: 'thai_id' })).status === 400)
+await idOf({ passportNumber: 'T1234567', passportNationality: 'Thailand' })
 // One format for every phone number, with its country code (the user, 22 Dec 2026)
 const phoneOf = async (typed) => tl.patch(`/api/registration/members/${pim.id}`, { mobileWhatsapp: typed })
 for (const [typed, why] of [['081 234 5678', 'without its country code'], ['+66 81 234 567', 'with a digit missing'], ['+66 81 234 56789', 'with a digit too many'], ['+999 12345678', 'of no country']]) {
@@ -408,7 +422,7 @@ check('a Thai ID card number of 12 digits is refused, with the count (400)', sho
 const goodId = makeThaiId('110170023070')
 const withId = await juror3.c.patch(`/api/registration/members/${juryOwn.id}`, { idDocument: 'thai_id', passportName: 'CARA JUROR', passportNumber: `${goodId.slice(0, 1)} ${goodId.slice(1, 5)} ${goodId.slice(5)}`, passportNationality: 'Laos' })
 const cara = (await juror3.c.get(`/api/registration/delegations/${juror3.id}`)).json.members.find((m) => m.role === 'jury')
-check('a Thai ID card is saved: digits only, nationality Thai', withId.status === 200 && cara.idDocument === 'thai_id' && cara.passportNumber === goodId && cara.passportNationality === 'Thai', JSON.stringify([withId.status, withId.json, cara.idDocument, cara.passportNumber, cara.passportNationality]))
+check('a Thai ID card is saved: digits only, nationality Thailand', withId.status === 200 && cara.idDocument === 'thai_id' && cara.passportNumber === goodId && cara.passportNationality === 'Thailand', JSON.stringify([withId.status, withId.json, cara.idDocument, cara.passportNumber, cara.passportNationality]))
 check('an unknown identity document is refused (400)', (await juror3.c.patch(`/api/registration/members/${juryOwn.id}`, { idDocument: 'driving_licence' })).status === 400)
 // Chinese, Japanese and Korean names can be printed (1 Dec 2026); a script no badge font has is still refused.
 const cjkNames = await juror3.c.patch(`/api/registration/members/${noRole.json.member.id}`, { badgeName: '张伟', officialName: '渡辺さくら' })

@@ -5,10 +5,8 @@ import { getCountries, getCountryCallingCode, Metadata, parsePhoneNumberFromStri
 import examples from 'libphonenumber-js/examples.mobile.json'
 
 export type { CountryCode }
-export type PhoneCountry = { code: CountryCode; name: string; dial: string; search: string }
-
-const flagFiles = import.meta.glob<string>('../../node_modules/country-flag-icons/3x2/*.svg', { query: '?url&no-inline', import: 'default', eager: true })
-export const flagOf = (code: string) => flagFiles[`../../node_modules/country-flag-icons/3x2/${code}.svg`]
+/** `note` is the calling code again, as the list of countries shows it. */
+export type PhoneCountry = { code: CountryCode; name: string; dial: string; note: string; search: string }
 
 // Names people also look for, and those country lists write differently.
 const otherNames: Record<string, string> = {
@@ -23,7 +21,7 @@ export const countries: PhoneCountry[] = getCountries()
   .map((code) => {
     const name = regionNames.of(code) ?? code
     const dial = `+${getCountryCallingCode(code)}`
-    return { code, name, dial, search: plain(`${name}, ${otherNames[code] ?? ''}, ${code}, ${dial}`) }
+    return { code, name, dial, note: dial, search: plain(`${name}, ${otherNames[code] ?? ''}, ${code}, ${dial}`) }
   })
   .sort((a, b) => a.name.localeCompare(b.name, 'en'))
 export const countryOf = (code?: string) => countries.find((c) => c.code === code)
@@ -89,6 +87,9 @@ export function readPhone(typed: string, country?: CountryCode): { value: string
   return { value: abroad ? text : country ? `+${getCountryCallingCode(country)} ${text}` : text, country, national: text, valid: false }
 }
 
+/** The country a calling code is first of all for: +44 is the United Kingdom, before Guernsey. */
+const mainCountry = (code: string) => (new Metadata() as unknown as { getCountryCodesForCallingCode(code: string): CountryCode[] | undefined }).getCountryCodesForCallingCode(code)?.[0]
+
 /** A saved value taken apart again: its country and the rest of the number. Without a code, the country is unknown. */
 export function splitPhone(value: string, fallback?: CountryCode): { country?: CountryCode; national: string } {
   const text = value.trim()
@@ -99,7 +100,7 @@ export function splitPhone(value: string, fallback?: CountryCode): { country?: C
   // Not a full number yet: the longest calling code it starts with, the delegation's own country first (+1, +7, +44).
   const all = digits(text)
   const matches = countries.filter((c) => all.startsWith(c.dial.slice(1))).sort((a, b) => b.dial.length - a.dial.length)
-  const best = matches.find((c) => c.code === fallback && c.dial === matches[0].dial) ?? matches[0]
+  const best = matches.find((c) => c.code === fallback && c.dial === matches[0].dial) ?? (matches[0] && (countryOf(mainCountry(matches[0].dial.slice(1))) ?? matches[0]))
   if (!best) return { country: undefined, national: text }
   return { country: best.code, national: text.replace(new RegExp(`^\\+\\s*${best.dial.slice(1).split('').join('\\s*')}\\s*`), '') }
 }
