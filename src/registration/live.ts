@@ -88,7 +88,7 @@ const memberFieldDefs: MemberFieldDef[] = [
   { key: 'passportNationality', label: 'Passport nationality', value: '', hideWhenThai: true },
   { key: 'dateOfBirth', label: 'Date of birth', value: '', kind: 'date' },
   // The phone for the IOL 2027 WhatsApp groups (IOL Board, 21 Dec 2026): everyone but contestants.
-  { key: 'mobileWhatsapp', label: 'Phone (WhatsApp)', value: '', kind: 'tel', roles: ['team_leader', 'observer', 'jury', 'volunteer'], help: 'With the country code, for example +66 81 234 5678. Used to add them to the IOL 2027 WhatsApp groups.' },
+  { key: 'mobileWhatsapp', label: 'Phone (WhatsApp)', value: '', kind: 'tel', roles: ['team_leader', 'observer', 'jury', 'volunteer'], help: 'Choose the country, then enter the number. Used to add them to the IOL 2027 WhatsApp groups.' },
   { key: 'examLanguage', label: 'Individual contest language', value: '', kind: 'select', roles: ['contestant'] },
   // Right after the language, as in RegSy (IOL Board, 21 Dec 2026): Yes or No, then what they need.
   { key: 'contestAccessNeeds', label: ACCESS_ANSWER, value: '', kind: 'radio', options: ['No', 'Yes'], roles: ['contestant'] },
@@ -128,7 +128,7 @@ function memberDefs(role: MemberRole, data: DelegationData, own = false) {
       if (def.key === 'diet') return { ...def, options: data.options.diets.filter((d) => d !== NO_DIET) }
       if (def.key === 'dateOfBirth') return { ...def, ...birthRange(role), help: birthHelp[role] }
       if (def.key === 'teamId' && role === 'team_leader') return { ...def, help: 'The team they lead. Each team has one Team Leader.' }
-      if (def.key === 'mobileWhatsapp' && isSelf(role)) return { ...def, help: 'With the country code, for example +66 81 234 5678. Used to add you to the IOL 2027 WhatsApp groups.' }
+      if (def.key === 'mobileWhatsapp') return { ...def, home: country ? data.delegation.countryTerritory : undefined, ...(isSelf(role) ? { help: 'Choose the country, then enter the number. Used to add you to the IOL 2027 WhatsApp groups.' } : {}) }
       return def
     })
 }
@@ -312,6 +312,13 @@ export const transferDays = (event: { hotelFirstNight: string; hotelLastNight: s
 export const tripComplete = (trip?: TravelRecord) => Boolean(trip && trip.localDate && trip.localTime
   && (trip.transport === 'own' || (trip.travelPoint && trip.flightServiceNumber)))
 
+/** What a trip still needs, by the names of its fields. */
+export const missingTripFields = (direction: 'arrival' | 'departure', trip: Pick<TravelRecord, 'transport' | 'travelPoint' | 'flightServiceNumber' | 'localDate' | 'localTime'>) => [
+  trip.transport !== 'own' && !trip.travelPoint && airportLabel(direction),
+  trip.transport !== 'own' && !trip.flightServiceNumber && 'Flight number',
+  !trip.localDate && 'Date', !trip.localTime && 'Time',
+].filter((x): x is string => Boolean(x))
+
 /**
  * One arrival or departure. `number` tells several trips in the same direction apart (Arrival 1, Arrival 2), and
  * `mode` is the transport chosen in the open form, which decides whether the airport and flight are asked.
@@ -336,6 +343,7 @@ export function tripRecord(direction: 'arrival' | 'departure', trip: TravelRecor
   // Saved before travel dates were kept within the Olympiad, 21 to 28 July 2027 (IOL Board, 21 Dec 2026).
   const outside = Boolean(trip?.localDate && (trip.localDate < options.travelWindow.first || trip.localDate > options.travelWindow.last))
   const complete = tripComplete(trip) && !wrongDay && !outside
+  const missing = trip && !complete ? missingTripFields(direction, { ...trip, transport }) : []
   const changes = event.travelLocked ? `Closed on ${longDate(event.travelDeadline)}: email the organisers to change a flight` : `Open until ${longDate(event.travelDeadline)}`
   const own = transport === 'own'
   return {
@@ -344,6 +352,7 @@ export function tripRecord(direction: 'arrival' | 'departure', trip: TravelRecor
     meta: complete ? `${trip!.transport === 'own' ? 'Own way' : trip!.flightServiceNumber} · ${new Date(`${trip!.localDate}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}` : 'Add after booking',
     status: complete ? 'complete' : 'later',
     issue: wrongDay ? `Transfer runs on ${longDate(transferDay)} only` : outside ? 'Date outside 21–28 July' : trip && !complete ? 'Incomplete' : undefined,
+    missing: missing.length ? missing : undefined,
     facts: own ? [{ label: 'Changes', value: changes }] : direction === 'arrival'
       ? [
         { label: 'Meeting point', value: 'Sent after you submit flights' },

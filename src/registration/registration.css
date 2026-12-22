@@ -174,6 +174,10 @@
 .reg-control:disabled { border-style: dashed; background: var(--reg-tint); color: var(--reg-muted); cursor: not-allowed; }
 .reg-control-compact { min-height: var(--reg-control-sm); margin-top: 0; padding: 4px 8px; font-size: var(--reg-fs-sm); }
 .has-error .reg-control { border-color: var(--reg-error); }
+/* A required answer still empty on someone already saved (the user, 22 Dec 2026): a red outline and the word. */
+.reg-required { display: inline-block; margin-left: 8px; font-size: var(--reg-fs-xs); font-weight: 600; color: var(--reg-error); }
+.is-missing .reg-control, .is-missing .reg-phone-code { border-color: var(--reg-error); }
+.is-missing .reg-check { border-color: rgba(163, 53, 43, .5); }
 /* Password fields carry a show/hide button inside the box, on the right (the browser's own one is hidden). */
 .reg-password { position: relative; }
 .reg-password .reg-control { padding-right: 52px; }
@@ -355,7 +359,7 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-records { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 32px; align-items: start; }
 @media (min-width: 1081px) { .reg-record-list { position: sticky; top: var(--reg-header-offset); } }
 .reg-record-list-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
-.reg-record-list ul { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.reg-record-list ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
 .reg-record { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; width: 100%; padding: 12px 16px; border: 1px solid transparent; border-radius: var(--reg-radius); background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; transition: background-color var(--reg-fast) ease; }
 .reg-record:hover { background: var(--reg-tint); }
 .reg-record.is-current { background: var(--reg-field-bg); border-color: var(--plum); }
@@ -483,6 +487,7 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-table { width: 100%; border-collapse: collapse; font-size: var(--reg-fs-sm); }
 .reg-table th, .reg-table td { padding: 12px 16px; border-bottom: 1px solid var(--reg-border); text-align: left; vertical-align: top; }
 .reg-table thead th { font-size: var(--reg-fs-xs); font-weight: 700; color: var(--reg-muted); background: var(--reg-tint); white-space: nowrap; }
+.reg-table-wrap[aria-label='Contest table'] thead th { white-space: normal; vertical-align: bottom; }
 .reg-table tbody tr:last-child > * { border-bottom: 0; }
 .reg-table tbody th { font-weight: 700; }
 .reg-table small { display: block; margin-top: 2px; font-size: var(--reg-fs-xs); font-weight: 400; color: var(--reg-muted); overflow-wrap: anywhere; }
@@ -954,6 +959,9 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
   .reg-step-kicker { display: none; }
   .reg-records:not(.is-open) .reg-record.is-current { border-color: transparent; background: none; }
   .reg-record { position: relative; padding-right: 44px; }
+  /* The list's own Remove sits beside the chevron. */
+  .reg-record-groups .has-remove .reg-record { padding-right: 88px; }
+  .reg-record-groups .reg-record-remove { top: 50%; right: 36px; margin-top: -22px; width: 44px; height: 44px; opacity: 1; }
   .reg-record::after { content: ""; position: absolute; right: 18px; top: 50%; width: 8px; height: 8px; border-top: 2px solid var(--reg-muted); border-right: 2px solid var(--reg-muted); transform: translateY(-50%) rotate(45deg); }
 }
 /* The summary under the country on phones: one fact a line, without the dots that would start a wrapped line. */
@@ -1032,7 +1040,11 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 /* People: with ten or more people the list scrolls on its own, beside the open record, instead of running down the page. */
 @media (min-width: 1081px) {
   .reg-record-list { max-height: calc(100vh - var(--reg-header-offset) - 24px); overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding-right: 4px; }
+  /* Its scrollbar is not there until the list scrolls, then fades in, faint, and out again (the user, 22 Dec 2026). */
+  .reg-record-list { --reg-scrollbar: rgba(22, 12, 27, 0); scrollbar-width: thin; scrollbar-color: var(--reg-scrollbar) transparent; transition: --reg-scrollbar .5s ease; }
+  .reg-record-list[data-scrolling] { --reg-scrollbar: rgba(22, 12, 27, .26); transition-duration: .18s; }
 }
+@property --reg-scrollbar { syntax: '<color>'; inherits: true; initial-value: transparent; }
 
 .reg-requests-text p { margin: 0 0 8px; }
 .reg-requests-text ul { margin: 0 0 4px; padding-left: 20px; }
@@ -1127,7 +1139,8 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 /* People, Teams and Travel save together (25 Nov 2026): records with changes not saved yet, and the bar that saves them. */
 .reg-chip.is-unsaved { background: var(--reg-tint-strong); color: var(--ink); }
 .reg-unsaved-note { font-size: var(--reg-fs-sm); color: var(--reg-muted); }
-.reg-record-editor .reg-editor-actions { position: sticky; bottom: 0; z-index: 2; margin-top: 24px; padding: 16px 0; border-top: 1px solid var(--reg-border); background: var(--reg-surface); }
+/* At the end of the form, not stuck to the screen (the user, 22 Dec 2026). */
+.reg-record-editor .reg-editor-actions { margin-top: 24px; padding: 16px 0 0; border-top: 1px solid var(--reg-border); }
 
 /* Review of 27 Nov 2026 ---------------------------------------------------------------------------------------- */
 /* The back office's slim header on every section but Home. */
@@ -1247,17 +1260,34 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-journey .reg-date { white-space: nowrap; }
 
 /* People listed team by team (meeting of 15 Dec 2026): the team's name above its people. */
-.reg-record-group { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 6px; padding: 8px 16px; border-radius: var(--reg-radius); background: var(--reg-tint-strong); font-size: var(--reg-fs-sm); font-weight: 700; color: var(--ink); }
+.reg-record-groups { position: relative; margin-top: 16px; }
+.reg-record-groups li { position: relative; border-radius: var(--reg-radius); }
+.reg-record-group { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; margin: 0; padding: 8px 12px 8px 16px; border: 0; text-align: left; cursor: pointer; font-family: inherit; line-height: 1.3; border-radius: var(--reg-radius); background: var(--reg-tint-strong); font-size: var(--reg-fs-sm); font-weight: 700; color: var(--ink); }
+.reg-record-group > span { flex: 1; min-width: 0; }
+.reg-record-group > svg { flex: none; transition: transform var(--reg-med) var(--reg-ease); }
+.is-folded > .reg-record-group > svg { transform: rotate(-90deg); }
+.reg-record-group:hover { box-shadow: inset 0 0 0 99px rgba(255, 255, 255, .1); }
+.reg-record-group:not([class*='is-team']):hover { background: rgba(22, 12, 27, .12); box-shadow: none; }
 .reg-record-group > small { font-size: var(--reg-fs-xs); font-weight: 700; font-variant-numeric: tabular-nums; }
 /* A colour for each team, on its heading and down the side of its people (meeting of 22 Dec 2026). */
 .reg-record-group.is-team-1 { background: var(--plum); color: #fff; }
 .reg-record-group.is-team-2 { background: #eda363; color: var(--ink); }
-.reg-in-group { padding: 4px 0 0 8px; margin-top: -4px; border-left: 3px solid var(--reg-border); }
-.reg-in-group:has(.reg-record-group) { margin-top: 16px; padding-top: 0; }
-.reg-record-list li.reg-in-group:first-child { margin-top: 0; }
+.reg-in-group { padding-left: 8px; border-left: 3px solid var(--reg-border); }
+.reg-in-group + .reg-in-group { margin-top: 16px; }
+/* A team folds away under its heading (the user, 22 Dec 2026). Nothing is cut off while it is open, so a card sliding
+   to another team stays in view. */
+.reg-group-body { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 320ms var(--reg-ease), opacity 240ms ease; }
+.reg-group-body > ul { min-height: 0; padding-top: 6px; }
+.is-folded > .reg-group-body { grid-template-rows: 0fr; opacity: 0; }
+.is-folded > .reg-group-body > ul, .reg-group-body.is-moving > ul { overflow: hidden; padding-top: 0; }
+/* Remove, on each card: quiet until the card is pointed at. */
+.reg-record-groups .has-remove .reg-record { padding-right: 52px; }
+.reg-record-remove { position: absolute; top: 8px; right: 8px; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: var(--reg-radius); background: none; color: var(--reg-muted); cursor: pointer; opacity: .62; transition: opacity var(--reg-fast) ease, color var(--reg-fast) ease, background-color var(--reg-fast) ease; }
+.has-remove:hover .reg-record-remove, .reg-record-remove:focus-visible { opacity: 1; }
+.reg-record-remove:hover { color: var(--reg-danger); background: var(--reg-danger-tint); }
+@media (pointer: coarse) { .reg-record-remove { width: 44px; height: 44px; top: 4px; right: 4px; opacity: 1; } }
 .reg-in-group.is-team-1 { border-left-color: var(--plum); }
 .reg-in-group.is-team-2 { border-left-color: #eda363; }
-.reg-record-list li:first-child .reg-record-group { margin-top: 0; }
 
 /* The day of the transfer, above the proof's files (meeting of 15 Dec 2026). */
 .reg-proof-date { margin-bottom: 16px; }
@@ -1363,3 +1393,33 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-contest-people { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .reg-table small.reg-contest-access { color: var(--reg-attn-text); font-weight: 700; }
 .reg-staff-downloads { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+
+/* A phone number: the country's code with its flag, then the number (the user, 22 Dec 2026). */
+.reg-phone { position: relative; margin-top: 8px; }
+.reg-phone-row { display: flex; }
+.reg-phone-code { flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: var(--reg-control); padding: 0 10px 0 14px; border: 1px solid var(--reg-input-border); border-right: 0; border-radius: var(--reg-radius) 0 0 var(--reg-radius); background: var(--reg-tint); color: var(--ink); font: 600 var(--reg-fs-md)/1 'Manrope', sans-serif; font-variant-numeric: tabular-nums; cursor: pointer; }
+.reg-phone-code:hover:not(:disabled) { background: var(--reg-tint-strong); }
+.reg-phone-code:focus-visible { position: relative; z-index: 1; outline: 3px solid var(--reg-focus-glow); border-color: var(--reg-focus); }
+.reg-phone-code:disabled { cursor: not-allowed; color: var(--reg-muted); }
+.reg-phone-code > svg:last-child { color: var(--reg-muted); transition: transform var(--reg-fast) ease; }
+.reg-phone-code[aria-expanded='true'] > svg:last-child { transform: rotate(180deg); }
+.reg-field .reg-phone-row .reg-control { margin: 0; min-width: 0; border-radius: 0 var(--reg-radius) var(--reg-radius) 0; font-variant-numeric: tabular-nums; }
+.reg-phone-row .reg-control::placeholder { color: var(--reg-muted); opacity: .7; }
+.reg-phone:has(.reg-control[aria-invalid='true']) :is(.reg-phone-code, .reg-phone-row .reg-control) { border-color: var(--reg-error); }
+.reg-phone > .reg-error, .reg-phone > .reg-phone-doubt { margin: 8px 0 0; }
+.reg-flag { flex: none; width: 24px; height: 16px; border-radius: 2px; object-fit: cover; box-shadow: 0 0 0 1px rgba(22, 12, 27, .12); }
+.reg-phone-list { position: absolute; top: calc(var(--reg-control) + 6px); left: 0; z-index: 20; width: min(100%, 360px); overflow: hidden; border: 1px solid var(--reg-border); border-radius: var(--reg-radius); background: var(--reg-field-bg); box-shadow: 0 12px 32px rgba(22, 12, 27, .16); animation: reg-phone-in 160ms ease-out; }
+.reg-phone-list.is-up { top: auto; bottom: calc(100% + 6px); }
+@keyframes reg-phone-in { from { opacity: 0; transform: translateY(-4px); } }
+.reg-field .reg-phone-search { display: flex; align-items: center; gap: 8px; margin: 0; padding: 0 14px; border-bottom: 1px solid var(--reg-border); color: var(--reg-muted); }
+.reg-page .reg-phone-search input, .reg-page .reg-phone-search input:focus-visible { flex: 1; min-width: 0; height: 44px; border: 0; padding: 0; background: none; color: var(--ink); font: 400 var(--reg-fs-md)/1 'Manrope', sans-serif; outline: none; }
+.reg-phone-search:focus-within { box-shadow: inset 0 -2px 0 var(--reg-focus); }
+.reg-phone-search input::-webkit-search-cancel-button { display: none; }
+.reg-phone-list ul { max-height: 260px; margin: 0; padding: 4px; overflow-y: auto; overscroll-behavior: contain; list-style: none; scrollbar-width: thin; scrollbar-color: rgba(22, 12, 27, .26) transparent; }
+.reg-phone-list li { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 6px 10px; border-radius: var(--reg-radius-xs); font-size: var(--reg-fs-sm); cursor: pointer; }
+.reg-phone-list li > span { flex: 1; min-width: 0; }
+.reg-phone-list li > small { font-size: var(--reg-fs-sm); color: var(--reg-muted); font-variant-numeric: tabular-nums; }
+.reg-phone-list li.is-active { background: var(--reg-plum-tint); }
+.reg-phone-list li[aria-selected='true'] { font-weight: 700; color: var(--plum); }
+.reg-phone-list .reg-phone-none { cursor: default; color: var(--reg-muted); }
+@media (pointer: coarse) { .reg-phone-list li { min-height: 44px; } }

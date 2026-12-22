@@ -19,6 +19,8 @@ export type Field = {
   /** A name that is the same as another field's unless its box is ticked (meeting of 22 Dec 2026): shown greyed out,
    *  copying `field` as it is typed; `tick` is the box's text and `own` whether it is ticked. */
   follows?: { field: string; tick: string; own?: boolean }
+  /** The country or territory a phone number's code starts from (the delegation's own). */
+  home?: string
   /** Half the row, beside its partner (passport name and number, date and time, the two shirt sizes). Other fields
    *  in a form that pairs fields take the whole row (UX overhaul, 17 Dec 2026). */
   half?: boolean

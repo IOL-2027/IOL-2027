@@ -4,6 +4,7 @@ import crypto from 'node:crypto'
 import { HttpError, ROLES, filterMember, hashPassword, requireRole } from './auth.js'
 import { buildInviteEmail, buildPaymentConfirmedEmail, buildPickupEmail, buildProofReturnedEmail, retryEmail, sendEmail } from './email.js'
 import { backProblem } from './badge-pdf.js'
+import { formatPhone } from './phone.js'
 import { sendBadgesIfSettled } from './badges.js'
 import {
   calculateFees, cleanBadgeBack, cleanBadgeSettings, cleanEvent, cleanFees, cleanGuardianConsent, cleanInvoice, defaultFeeCategory, delegationFees, feeCategories,
@@ -38,7 +39,7 @@ function csvCell(value) {
 }
 
 function sendCsv(res, name, columns, rows) {
-  const lines = [columns.map(([, header]) => csvCell(header)).join(','), ...rows.map((row) => columns.map(([key]) => csvCell(row[key])).join(','))]
+  const lines = [columns.map(([, header]) => csvCell(header)).join(','), ...rows.map((row) => columns.map(([key]) => csvCell(key === 'mobile_whatsapp' ? formatPhone(row[key]) : row[key])).join(','))]
   res.set('Content-Type', 'text/csv; charset=utf-8')
   res.set('Content-Disposition', `attachment; filename="iol2027-${name}-${new Date().toISOString().slice(0, 10)}.csv"`)
   // The byte-order mark makes Excel read the file as UTF-8, so Thai and accented names survive.
@@ -82,20 +83,23 @@ async function peopleRows() {
 /**
  * What the Jury coordinator works from (IOL Board, 21 Dec 2026): every country that has signed up, with its teams, the
  * contest languages chosen, and each contestant's individual contest language and contest accessibility requirements.
- * Nothing else about the people: no passports, health, food or contacts.
+ * Each team comes with its Team Leader and their phone, so the coordinator can reach it during the contests (the user,
+ * 22 Dec 2026). Nothing else about the people: no passports, health, food, or contestants' contacts.
  */
 async function contestOverview() {
-  const [delegations, teams, contestants] = await Promise.all([
+  const [delegations, teams, contestants, leaders] = await Promise.all([
     query(`SELECT id, country_territory, registration_status, payment_status, submitted_at, number_of_teams FROM delegations WHERE kind = 'country' AND registration_status <> 'cancelled' ORDER BY country_territory`),
     query(`SELECT t.id, t.delegation_id, t.name, t.code, t.contest_language FROM teams t JOIN delegations d ON d.id = t.delegation_id WHERE d.kind = 'country' ORDER BY t.code`),
     query(`SELECT m.id, m.delegation_id, m.team_id, m.display_name, m.exam_language, m.contest_access_needs, m.contest_access_notes
            FROM members m JOIN delegations d ON d.id = m.delegation_id WHERE d.kind = 'country' AND m.role = 'contestant' ORDER BY m.display_name`),
+    query(`SELECT m.team_id, m.display_name, m.mobile_whatsapp FROM members m JOIN delegations d ON d.id = m.delegation_id WHERE d.kind = 'country' AND m.role = 'team_leader'`),
   ])
+  const leaderOf = (teamId) => { const m = leaders.rows.find((x) => x.team_id === teamId); return m ? { name: m.display_name, phone: formatPhone(m.mobile_whatsapp) } : null }
   const person = (m) => ({ id: m.id, displayName: m.display_name, examLanguage: m.exam_language, accessNeeds: m.contest_access_needs, accessNotes: m.contest_access_notes })
   return delegations.rows.map((d) => ({
     id: d.id, countryTerritory: d.country_territory, registrationStatus: d.registration_status, paymentStatus: d.payment_status, submittedAt: d.submitted_at,
     teams: teams.rows.filter((t) => t.delegation_id === d.id).map((t) => ({
-      id: t.id, name: t.name, code: t.code, contestLanguage: t.contest_language,
+      id: t.id, name: t.name, code: t.code, contestLanguage: t.contest_language, teamLeader: leaderOf(t.id),
       contestants: contestants.rows.filter((m) => m.team_id === t.id).map(person),
     })),
     unassigned: contestants.rows.filter((m) => m.delegation_id === d.id && !m.team_id).map(person),
@@ -106,7 +110,7 @@ async function contestOverview() {
 async function contestRows() {
   return (await contestOverview()).flatMap((d) => d.teams.map((t) => ({
     country_territory: d.countryTerritory, registration_status: d.registrationStatus, payment_status: d.paymentStatus, team_name: t.name,
-    team_contest_language: t.contestLanguage ?? '', contestants: t.contestants.length,
+    team_leader: t.teamLeader?.name ?? '', team_leader_phone: t.teamLeader?.phone ?? '', team_contest_language: t.contestLanguage ?? '', contestants: t.contestants.length,
     individual_languages: [...new Set(t.contestants.map((m) => m.examLanguage).filter(Boolean))].join('; '),
     with_access_needs: t.contestants.filter((m) => m.accessNeeds === true).length,
   })))
@@ -132,7 +136,7 @@ async function juryOverview() {
     const mine = people.rows.filter((m) => m.delegation_id === d.id)
     const self = mine.find((m) => m.role === 'jury')
     const person = (m, name, email) => ({
-      name, officialName: m?.official_name || null, email, phone: m?.mobile_whatsapp || null,
+      name, officialName: m?.official_name || null, email, phone: formatPhone(m?.mobile_whatsapp),
       arrival: m ? trip(m.id, 'arrival') : null, departure: m ? trip(m.id, 'departure') : null,
     })
     return {
@@ -310,7 +314,7 @@ export function registerAdminRoutes(app, { signedIn }) {
     )
     // The Team Leaders' room and welfare requests (Review and requests), one per country.
     const requests = await query(`SELECT country_territory, welfare_note FROM delegations WHERE coalesce(trim(welfare_note), '') <> '' ORDER BY country_territory`)
-    res.json({ people: camelizeRows(result.rows.map((m) => filterMember(m, req.user.role))), requests: camelizeRows(requests.rows) })
+    res.json({ people: camelizeRows(result.rows.map((m) => filterMember({ ...m, mobile_whatsapp: formatPhone(m.mobile_whatsapp) }, req.user.role))), requests: camelizeRows(requests.rows) })
   }))
 
   /* Invitation codes ----------------------------------------------- */
@@ -587,7 +591,7 @@ export function registerAdminRoutes(app, { signedIn }) {
     // languages each has chosen, and how many contestants need something for the contests.
     contest: {
       columns: [['country_territory', 'Country'], ['registration_status', 'Registration'], ['payment_status', 'Payment'], ['team_name', 'Team'],
-        ['team_contest_language', 'Team contest language'], ['contestants', 'Contestants entered'], ['individual_languages', 'Individual contest languages'],
+        ['team_leader', 'Team Leader'], ['team_leader_phone', 'Team Leader’s phone (WhatsApp)'], ['team_contest_language', 'Team contest language'], ['contestants', 'Contestants entered'], ['individual_languages', 'Individual contest languages'],
         ['with_access_needs', 'Contestants with accessibility requirements']],
       rows: async () => contestRows(),
     },
@@ -607,7 +611,7 @@ export function registerAdminRoutes(app, { signedIn }) {
     },
   }
   // The Jury coordinator downloads only these (IOL Board, 21 Dec 2026): no passports or health details, and contacts for
-  // the jury and their observers only (22 Dec 2026).
+  // the jury, their observers and the Team Leaders only (22 Dec 2026).
   const JURY_EXPORTS = ['contest', 'contestants', 'jury']
   const exportAllowed = (role, kind) => role !== 'jury_coordinator' || JURY_EXPORTS.includes(kind)
 

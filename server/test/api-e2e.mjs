@@ -180,6 +180,8 @@ check('a second observer beyond the one chosen is refused (400)', (await tl.post
 const teamB = thaiNow.teams[1].id
 for (const name of ['Ploy Srisuk', 'Tawan Boonmee', 'Fah Chaiyo', 'Krit Wongsa']) await tl.post(`/api/registration/delegations/${thaiId}/members`, { role: 'contestant', displayName: name, teamId: teamB })
 check('a fifth contestant in a team is refused (400)', (await tl.post(`/api/registration/delegations/${thaiId}/members`, { role: 'contestant', displayName: 'Too Many', teamId: teamB })).status === 400)
+const intoFull = await tl.patch(`/api/registration/members/${added.json.member.id}`, { teamId: teamB })
+check('…and one moved into a full team, saying what to do', intoFull.status === 400 && /already has its four contestants\. Put this contestant in your other team/.test(intoFull.json?.error ?? ''), JSON.stringify(intoFull.json))
 check('food must come from the list (400)', (await tl.patch(`/api/registration/members/${thaiLeaders[0].id}`, { diet: ['Pizza only'] })).status === 400)
 check('“No special diet” stands alone (400)', (await tl.patch(`/api/registration/members/${thaiLeaders[0].id}`, { diet: ['No special diet', 'Vegan'] })).status === 400)
 // Needs, not preferences (testers' feedback, 14 Dec 2026): the options that were dropped are refused, a food allergy is taken.
@@ -211,6 +213,15 @@ check('a contestant cannot become the Team Leader of a team that has one (400)',
 const pim = snapshot.members.find((m) => m.displayName === 'Pim Observer')
 check('an observer born last year is refused (400)', (await tl.patch(`/api/registration/members/${pim.id}`, { dateOfBirth: '2026-01-01' })).status === 400)
 check('a phone that is not a number is refused (400)', (await tl.patch(`/api/registration/members/${pim.id}`, { mobileWhatsapp: 'ask my mum' })).status === 400)
+// One format for every phone number, with its country code (the user, 22 Dec 2026)
+const phoneOf = async (typed) => tl.patch(`/api/registration/members/${pim.id}`, { mobileWhatsapp: typed })
+for (const [typed, why] of [['081 234 5678', 'without its country code'], ['+66 81 234 567', 'with a digit missing'], ['+66 81 234 56789', 'with a digit too many'], ['+999 12345678', 'of no country']]) {
+  const refused = await phoneOf(typed)
+  check(`a phone number ${why} is refused (400)`, refused.status === 400 && /not a full phone number/.test(refused.json?.error ?? ''), JSON.stringify(refused.json))
+}
+check('a phone number is saved in one format, however it is typed', (await phoneOf('+66 (0)81-234-5678')).json?.member?.mobileWhatsapp === '+66812345678' && (await phoneOf('+44 20 7946 0018')).json?.member?.mobileWhatsapp === '+442079460018')
+check('a number with the right digits but a new prefix is kept', (await phoneOf('+44 7700 900123')).json?.member?.mobileWhatsapp === '+447700900123')
+await phoneOf('+66 81 234 5678')
 check('a contest accessibility answer must be yes or no (400)', (await tl.patch(`/api/registration/members/${ploy.id}`, { contestAccessNeeds: 'maybe' })).status === 400)
 await tl.patch(`/api/registration/members/${ploy.id}`, { contestAccessNeeds: true })
 const needDetails = (await tl.post(`/api/registration/delegations/${thaiId}/submit`, { acknowledgeDressCode: true, acknowledgeInsurance: true })).json?.missing ?? []
@@ -513,6 +524,7 @@ const thaiContest = contest.json?.countries?.find((c) => c.id === thaiId)
 const ployContest = thaiContest?.teams.flatMap((t) => t.contestants).find((m) => m.displayName === 'Ploy Srisuk')
 check('the Jury coordinator sees each country with its teams, languages and contest accessibility', contest.status === 200 && thaiContest?.teams.length === 2
   && thaiContest.teams.every((t) => t.contestLanguage) && ployContest?.examLanguage === 'English (British)' && ployContest?.accessNeeds === true && ployContest?.accessNotes === 'Large-print papers', JSON.stringify(thaiContest))
+check('…and each team’s Team Leader with their phone', thaiContest.teams.every((t) => t.teamLeader?.name && t.teamLeader.phone === '+66 81 234 5678'), JSON.stringify(thaiContest.teams.map((t) => t.teamLeader)))
 check('…and only countries, not jury or volunteers', contest.json.countries.every((c) => !/jury|volunteer/i.test(c.countryTerritory)))
 // The jury and their observers, in a tab of their own (meeting of 22 Dec 2026)
 {
@@ -530,7 +542,7 @@ check('…with their contact details and travel, and nothing else about them', O
   && Object.keys(anna.observers[0]).sort().join() === 'arrival,departure,email,id,name,officialName,phone' && anna.email === 'juror.one@iol2027.test', JSON.stringify(anna))
 check('…the phones and arrival as entered in the portal', anna.phone === '+66 81 234 5678' && anna.observers[0].phone === '+44 20 7946 0018'
   && anna.arrival?.date === '2027-07-22' && anna.arrival?.time === '14:20' && anna.departure === null && anna.observers[0].arrival === null, JSON.stringify([anna.phone, anna.observers[0], anna.arrival]))
-check('the contest page still carries no contact details', !contest.text.includes('@') && !/phone/i.test(contest.text))
+check('the contest page carries no email, and a phone for Team Leaders only', !contest.text.includes('@') && !/phone/i.test(JSON.stringify(contest.json, (k, v) => (k === 'teamLeader' ? undefined : v))))
 check('…and no country in it', !juryTab.json.jury.some((j) => j.id === thaiId))
 check('Finance and a representative cannot open the jury list (403)', await can(S.finance, '/api/admin/jury') === 403 && await can(tl, '/api/admin/jury') === 403)
 const juryCsv = await jc.get('/api/admin/exports/jury')
@@ -542,7 +554,7 @@ const jcKinds = (await jc.get('/api/admin/exports')).json?.kinds ?? []
 check('the Jury coordinator’s exports are the contest, contestants and jury files only', jcKinds.join() === 'contestants,contest,jury', JSON.stringify(jcKinds))
 check('…and the people file is refused (403)', (await jc.get('/api/admin/exports/people')).status === 403)
 const jcContestCsv = await jc.get('/api/admin/exports/contest')
-check('the contest CSV has one row per team, with the languages', jcContestCsv.status === 200 && jcContestCsv.text.includes('Team contest language') && jcContestCsv.text.includes('Thailand'), jcContestCsv.text.slice(0, 300))
+check('the contest CSV has one row per team, with the languages', jcContestCsv.status === 200 && jcContestCsv.text.includes('Team contest language') && jcContestCsv.text.includes('Team Leader’s phone (WhatsApp)') && jcContestCsv.text.includes('+66 81 234 5678') && jcContestCsv.text.includes('Thailand'), jcContestCsv.text.slice(0, 300))
 const jcContestants = await jc.get('/api/admin/exports/contestants')
 check('the contestants CSV has no passport or date of birth', jcContestants.status === 200 && !/Passport|Date of birth/i.test(jcContestants.text) && jcContestants.text.includes('Large-print papers'))
 check('other staff cannot see the contest page (403)', await can(S.finance, '/api/admin/contest') === 403)

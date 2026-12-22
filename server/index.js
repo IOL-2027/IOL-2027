@@ -21,6 +21,7 @@ import {
   checkPasswordRules, createSession, destroySession, filterMember, hashPassword, loginBlocked, recordLogin,
   requireAuth, requireRequestHeader, requireRole, requireVerified, sessionMiddleware, verifyPassword,
 } from './auth.js'
+import { cleanPhone } from './phone.js'
 import { delegationFees, feeTier, loadSettings, maxObservers, needsGuardianConsent, pastEarlyBirdGrace } from './fees.js'
 import {
   ageProblem, asyncHandler, buildUpdate, camelizeRow, camelizeRows, hashToken, insertAudit, isEmail, missingMemberDetails,
@@ -595,6 +596,7 @@ app.patch('/api/registration/delegations/:delegationId', ...signedIn, delegation
     if (!Array.isArray(body.completedSteps) || body.completedSteps.some((s) => !allowed.includes(s))) throw new HttpError(400, 'Invalid step list.')
     body.completedSteps = [...new Set(body.completedSteps)]
   }
+  if (body.mobileWhatsapp) body.mobileWhatsapp = requirePhone(body.mobileWhatsapp, 'Phone')
   if (body.declaredArrivalDate && body.declaredDepartureDate && body.declaredDepartureDate < body.declaredArrivalDate) {
     throw new HttpError(400, 'Departure must be on or after the arrival date.')
   }
@@ -906,7 +908,7 @@ async function checkPlace(req, delegationId, role, teamId, memberId = null) {
     if (d.kind !== 'country') throw new HttpError(400, 'Only country delegations bring contestants.')
     const places = 4 * d.number_of_teams
     if (count((m) => m.role === 'contestant') >= places) throw new HttpError(400, `Your ${d.number_of_teams === 1 ? 'team has' : 'two teams have'} ${places} contestant places, and all are taken.`)
-    if (teamId && count((m) => m.role === 'contestant' && m.team_id === teamId) >= 4) throw new HttpError(400, 'That team already has four contestants. Put this contestant in your other team.')
+    if (teamId && count((m) => m.role === 'contestant' && m.team_id === teamId) >= 4) throw new HttpError(400, d.number_of_teams === 1 ? 'Your team already has its four contestants.' : 'That team already has its four contestants. Put this contestant in your other team, or move someone out of that team first.')
   }
   if (role === 'observer' && count((m) => m.role === 'observer') >= d.number_of_observers) {
     throw new HttpError(400, d.number_of_observers
@@ -985,6 +987,12 @@ const MEMBER_CHOICES = {
   genderForRoomAllocation: ['Female', 'Male', 'Non-binary', 'Prefer to discuss with the organisers'],
   tshirtSize: ['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL'], poloSize: ['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL'],
 }
+const requirePhone = (value, label) => {
+  const phone = cleanPhone(value)
+  if (!phone) throw new HttpError(400, `${label}: this is not a full phone number. Choose the country, then enter the whole number, for example +66 81 234 5678.`)
+  return phone
+}
+
 function cleanMemberFields(body) {
   for (const [key, [label, max]] of Object.entries(MEMBER_TEXT)) {
     if (!(key in body) || body[key] === null) continue
@@ -1000,8 +1008,9 @@ function cleanMemberFields(body) {
   if (body.emergencyContactPhone && !phoneLike(body.emergencyContactPhone)) {
     throw new HttpError(400, 'Emergency contact phone: enter the number with its country code, for example +66 81 234 5678.')
   }
-  // The phone for the IOL 2027 WhatsApp groups (IOL Board, 21 Dec 2026), checked the same way.
-  if (body.mobileWhatsapp && !phoneLike(body.mobileWhatsapp)) throw new HttpError(400, 'Phone (WhatsApp): enter the number with its country code, for example +66 81 234 5678.')
+  // The phone for the IOL 2027 WhatsApp groups (IOL Board, 21 Dec 2026): a full number of its country, stored in one
+  // format (server/phone.js).
+  if (body.mobileWhatsapp) body.mobileWhatsapp = requirePhone(body.mobileWhatsapp, 'Phone (WhatsApp)')
   // Contest accessibility (IOL Board, 21 Dec 2026): yes or no, and the details only with yes.
   if ('contestAccessNeeds' in body && body.contestAccessNeeds !== null && typeof body.contestAccessNeeds !== 'boolean') throw new HttpError(400, 'Contest accessibility: answer yes or no.')
   if (body.contestAccessNeeds === false) body.contestAccessNotes = null

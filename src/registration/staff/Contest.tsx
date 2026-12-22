@@ -1,11 +1,12 @@
 // The Jury coordinator's page (IOL Board, 21 Dec 2026): which countries have registered, the contest languages each has
-// chosen, and any accessibility requirements for the contests. Nothing else about the people.
+// chosen, and any accessibility requirements for the contests; and each team's Team Leader with their WhatsApp phone, to
+// reach the team (the user, 22 Dec 2026). Nothing else about the people.
 import { useMemo, useState } from 'react'
 import { Download } from 'lucide-react'
 import { FilterField, Note, Panel, Problem, TableWrap, day, human, useLoad } from './common'
 
 type Contestant = { id: string; displayName: string; examLanguage: string | null; accessNeeds: boolean | null; accessNotes: string | null }
-type ContestTeam = { id: string; name: string; code: string; contestLanguage: string | null; contestants: Contestant[] }
+type ContestTeam = { id: string; name: string; code: string; contestLanguage: string | null; teamLeader: { name: string; phone: string | null } | null; contestants: Contestant[] }
 type ContestCountry = {
   id: string; countryTerritory: string; registrationStatus: string; paymentStatus: string; submittedAt: string | null
   teams: ContestTeam[]; unassigned: Contestant[]
@@ -40,7 +41,7 @@ export default function Contest() {
   const rows = countries.filter((c) => (!term || c.countryTerritory.toLowerCase().includes(term)) && (!onlyAccess || needs(c)))
 
   return (
-    <Panel id="contest" title="Contest" intro="Every country that has signed up, the contest languages it has chosen, and its contestants’ accessibility requirements for the individual and team contests.">
+    <Panel id="contest" title="Contest" intro="Every country that has signed up, the contest languages it has chosen, its contestants’ accessibility requirements for the individual and team contests, and each team’s Team Leader with their WhatsApp phone.">
       {data && <ul className="reg-stage-legend">
         <li>Countries signed up <strong>{countries.length}</strong></li>
         <li>Submitted <strong>{countries.filter((c) => c.registrationStatus === 'submitted').length}</strong></li>
@@ -56,7 +57,7 @@ export default function Contest() {
       <Problem message={error} />
       {data && (rows.length === 0 ? <Note>{countries.length ? 'No countries match.' : 'No country has signed up yet.'}</Note> : (
         <TableWrap label="Contest">
-          <thead><tr><th scope="col">Country</th><th scope="col">Registration</th><th scope="col">Team and team contest language</th><th scope="col">Contestants and individual contest languages</th></tr></thead>
+          <thead><tr><th scope="col">Country</th><th scope="col">Registration</th><th scope="col">Team and team contest language</th><th scope="col">Team Leader and phone</th><th scope="col">Contestants and individual contest languages</th></tr></thead>
           <tbody>{rows.flatMap((c) => {
             const teams = c.teams.length ? c.teams : [null]
             return teams.map((t, i) => (
@@ -64,6 +65,10 @@ export default function Contest() {
                 {i === 0 && <th scope="row" rowSpan={teams.length}>{c.countryTerritory}</th>}
                 {i === 0 && <td rowSpan={teams.length}>{human(c.registrationStatus)}{c.submittedAt && <small>{day(c.submittedAt)}</small>}<small>Payment: {human(c.paymentStatus).toLowerCase()}</small></td>}
                 <td>{t ? <>{t.name}<small>{t.contestLanguage ?? 'Language not chosen yet'}</small></> : <span className="reg-muted">No team yet</span>}</td>
+                <td className="reg-contact">{!t?.teamLeader ? <span className="reg-muted">Not added yet</span> : <>
+                  <strong>{t.teamLeader.name}</strong>
+                  {t.teamLeader.phone ? <small><a href={`https://wa.me/${t.teamLeader.phone.replace(/\D/g, '')}`} target="_blank" rel="noreferrer">{t.teamLeader.phone}</a></small> : <small>No phone yet</small>}
+                </>}</td>
                 <td><ContestantList people={t ? [...t.contestants, ...(i === 0 ? c.unassigned : [])] : c.unassigned} /></td>
               </tr>
             ))
