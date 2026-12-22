@@ -38,15 +38,15 @@ const anon = new Client()
 check('health', (await anon.get('/api/health')).json?.ok === true)
 check('me without session is null', (await anon.get('/api/auth/me')).json?.user === null)
 check('POST without X-IOL-Request is refused (403)', (await anon.req('POST', '/api/auth/login', { email: 'x', password: 'y' }, { header: false })).status === 403)
-check('wrong password -> 401', (await anon.post('/api/auth/login', { email: 'admin@iol2027.test', password: 'wrong-password-123' })).status === 401)
+check('wrong password -> 401', (await anon.post('/api/auth/login', { email: 'admin@iol2027.web.app', password: 'wrong-password-123' })).status === 401)
 check('unknown route -> 404 JSON', (await anon.get('/api/nope')).status === 404)
 
 // --- every role signs in, cookie flags
 const roles = {
   'tl.thailand@iol2027.test': 'team_leader', 'tl.japan@iol2027.test': 'team_leader', 'participant.thailand@iol2027.test': 'participant',
-  'admin@iol2027.test': 'registration_admin', 'finance@iol2027.test': 'finance_admin', 'checkin@iol2027.test': 'checkin_staff',
-  'welfare@iol2027.test': 'welfare_staff', 'content@iol2027.test': 'content_editor',
-  'viewer@iol2027.test': 'viewer', 'superadmin@iol2027.test': 'super_admin',
+  'admin@iol2027.web.app': 'registration_admin', 'finance@iol2027.web.app': 'finance_admin', 'checkin@iol2027.web.app': 'checkin_staff',
+  'welfare@iol2027.web.app': 'welfare_staff', 'content@iol2027.web.app': 'content_editor',
+  'viewer@iol2027.web.app': 'viewer', 'superadmin@iol2027.web.app': 'super_admin', 'jurycoord@iol2027.web.app': 'jury_coordinator',
 }
 const S = {}
 for (const [email, role] of Object.entries(roles)) {
@@ -54,7 +54,7 @@ for (const [email, role] of Object.entries(roles)) {
   S[email.split('@')[0]] = c
   check(`login ${email} -> role ${role}`, r.status === 200 && r.json?.user?.role === role, `${r.status} ${JSON.stringify(r.json)}`)
 }
-const raw = await new Client().post('/api/auth/login', { email: 'admin@iol2027.test', password: PW })
+const raw = await new Client().post('/api/auth/login', { email: 'admin@iol2027.web.app', password: PW })
 const setCookie = raw.headers.get('set-cookie') ?? ''
 check('session cookie is HttpOnly + SameSite=Lax + named __session', /__session=/.test(setCookie) && /HttpOnly/i.test(setCookie) && /SameSite=Lax/i.test(setCookie), setCookie)
 check('API responses are not cacheable', raw.headers.get('cache-control') === 'no-store')
@@ -88,6 +88,7 @@ check('Participant reads own record', (await S['participant.thailand'].get('/api
 const can = async (c, path) => (await c.get(path)).status
 check('Viewer: dashboard 200', await can(S.viewer, '/api/admin/dashboard') === 200)
 check('Viewer: delegations list 403', await can(S.viewer, '/api/admin/delegations') === 403)
+check('Viewer: the contest page, with names and accessibility needs, 403', await can(S.viewer, '/api/admin/contest') === 403)
 check('Content editor: dashboard 403', await can(S.content, '/api/admin/dashboard') === 403)
 check('Check-in: dashboard 403', await can(S.checkin, '/api/admin/dashboard') === 403)
 check('Welfare: welfare list 200', await can(S.welfare, '/api/admin/welfare') === 200)
@@ -143,30 +144,44 @@ check('a proof file can be removed', (await tl.req('DELETE', `/api/registration/
 const left = (await tl.get(`/api/registration/delegations/${thaiId}`)).json.attachments.filter((a) => a.kind === 'payment_proof' && a.paymentId === reproof.json.payment.id)
 await tl.req('DELETE', `/api/registration/attachments/${left[0].id}/proof`)
 check('the last proof file cannot be removed (409)', (await tl.req('DELETE', `/api/registration/attachments/${left[1].id}/proof`)).status === 409)
-// Names in Team and observers still save after the proof (they do not change the fees).
-const thaiNames = await tl.patch(`/api/registration/delegations/${thaiId}`, { nationalRepresentativeName: 'Dr. Ananya Somchai', representativeIsTeamLeader: true, teamLeaderNames: ['', 'Kittipong Rattana'] })
-const thaiNow = (await tl.get(`/api/registration/delegations/${thaiId}`)).json
-const thaiLeaders = thaiNow.members.filter((m) => m.role === 'team_leader')
-check('names save after the proof; the second team gets its Team Leader', thaiNames.status === 200 && thaiLeaders.length === 2 && thaiLeaders[1].displayName === 'Kittipong Rattana' && thaiLeaders[1].teamId === thaiNow.teams[1]?.id, JSON.stringify(thaiLeaders.map((m) => [m.displayName, m.teamId])))
-check('Team Leaders are not added in People (400)', (await tl.post(`/api/registration/delegations/${thaiId}/members`, { role: 'team_leader', displayName: 'x' })).status === 400)
-check('a Team Leader cannot be removed in People (400)', (await tl.req('DELETE', `/api/registration/members/${thaiLeaders[1].id}`)).status === 400)
-check('two teams need two Team Leaders (400)', (await tl.patch(`/api/registration/delegations/${thaiId}`, { nationalRepresentativeName: 'Dr. Ananya Somchai', representativeTeam: 0, teamLeaderNames: ['', ''] })).status === 400)
-check('the national representative may lead the second team instead', (await tl.patch(`/api/registration/delegations/${thaiId}`, { nationalRepresentativeName: 'Dr. Ananya Somchai', representativeTeam: 1, teamLeaderNames: ['Kittipong Rattana', ''] })).status === 200)
-const swapped = (await tl.get(`/api/registration/delegations/${thaiId}`)).json
-const leaderOf = (i) => swapped.members.find((m) => m.role === 'team_leader' && m.teamId === swapped.teams[i].id)
-check('each team keeps its own Team Leader record, the representative’s with the account email', leaderOf(0)?.displayName === 'Kittipong Rattana' && leaderOf(1)?.displayName === 'Dr. Ananya Somchai' && leaderOf(1)?.email === 'tl.thailand@iol2027.test' && !leaderOf(0)?.email, JSON.stringify(swapped.members.filter((m) => m.role === 'team_leader').map((m) => [m.displayName, m.teamId, m.email])))
-await tl.patch(`/api/registration/delegations/${thaiId}`, { nationalRepresentativeName: 'Dr. Ananya Somchai', representativeTeam: 0, teamLeaderNames: ['', 'Kittipong Rattana'] })
+// Names in Team and observers still save after the proof (they do not change the fees). Since 21 Dec 2026 only the
+// national representative is named there; the other Team Leaders are added in People, after the payment (IOL Board).
+const thaiNames = await tl.patch(`/api/registration/delegations/${thaiId}`, { nationalRepresentativeName: 'Dr. Ananya Somchai', representativeTeam: 0 })
+let thaiNow = (await tl.get(`/api/registration/delegations/${thaiId}`)).json
+const leadersIn = (data) => data.teams.map((t) => data.members.find((m) => m.role === 'team_leader' && m.teamId === t.id))
+check('Team and observers names only the representative: Team B has no Team Leader yet', thaiNames.status === 200 && leadersIn(thaiNow)[0]?.displayName === 'Dr. Ananya Somchai' && leadersIn(thaiNow)[0]?.email === 'tl.thailand@iol2027.test' && !leadersIn(thaiNow)[1], JSON.stringify(thaiNow.members.filter((m) => m.role === 'team_leader')))
+const noLeader = await tl.post(`/api/registration/delegations/${thaiId}/submit`, { acknowledgeDressCode: true, acknowledgeInsurance: true })
+check('submit asks for the missing Team Leader in People', noLeader.json?.missing?.includes(`${thaiNow.teams[1].name}: add its Team Leader in People`), JSON.stringify(noLeader.json))
+check('a Team Leader needs a team (400)', (await tl.post(`/api/registration/delegations/${thaiId}/members`, { role: 'team_leader', displayName: 'No Team' })).status === 400)
+check('a team takes one Team Leader (400)', (await tl.post(`/api/registration/delegations/${thaiId}/members`, { role: 'team_leader', displayName: 'Second Leader', teamId: thaiNow.teams[0].id })).status === 400)
+const kitti = await tl.post(`/api/registration/delegations/${thaiId}/members`, { role: 'team_leader', displayName: 'Kittipong Rattana', teamId: thaiNow.teams[1].id })
+check('a Team Leader is added in People, after the payment', kitti.status === 201 && kitti.json.member.role === 'team_leader' && kitti.json.member.teamId === thaiNow.teams[1].id, JSON.stringify(kitti.json))
+check('the representative cannot take a team that has its Team Leader (409)', (await tl.patch(`/api/registration/delegations/${thaiId}`, { nationalRepresentativeName: 'Dr. Ananya Somchai', representativeTeam: 1 })).status === 409)
+check('the representative’s own Team Leader record cannot be removed in People (400)', (await tl.req('DELETE', `/api/registration/members/${leadersIn(thaiNow)[0].id}`)).status === 400)
+check('nor moved to another role there (400)', (await tl.patch(`/api/registration/members/${leadersIn(thaiNow)[0].id}`, { role: 'observer' })).status === 400)
+check('a Team Leader added in People can become a contestant and back', (await tl.patch(`/api/registration/members/${kitti.json.member.id}`, { role: 'contestant' })).status === 200
+  && (await tl.patch(`/api/registration/members/${kitti.json.member.id}`, { role: 'team_leader', teamId: thaiNow.teams[1].id })).status === 200)
+check('the representative may stop leading a team: their record goes, the other stays', (await tl.patch(`/api/registration/delegations/${thaiId}`, { nationalRepresentativeName: 'Dr. Ananya Somchai', representativeTeam: null })).status === 200)
+thaiNow = (await tl.get(`/api/registration/delegations/${thaiId}`)).json
+check('…leaving Team A without a Team Leader and Team B with Kittipong', !leadersIn(thaiNow)[0] && leadersIn(thaiNow)[1]?.id === kitti.json.member.id, JSON.stringify(thaiNow.members.filter((m) => m.role === 'team_leader')))
+// Pages from before 21 Dec 2026 still send every Team Leader's name: kept, without touching the one added in People.
+check('names from an older page still save', (await tl.patch(`/api/registration/delegations/${thaiId}`, { nationalRepresentativeName: 'Dr. Ananya Somchai', representativeTeam: 0, teamLeaderNames: ['', 'Kittipong Rattana'] })).status === 200)
+thaiNow = (await tl.get(`/api/registration/delegations/${thaiId}`)).json
+const thaiLeaders = leadersIn(thaiNow)
+check('the representative leads Team A again, with the account email; Team B keeps its Team Leader', thaiLeaders[0]?.displayName === 'Dr. Ananya Somchai' && thaiLeaders[0]?.email === 'tl.thailand@iol2027.test' && thaiLeaders[1]?.id === kitti.json.member.id && thaiNow.members.filter((m) => m.role === 'team_leader').length === 2, JSON.stringify(thaiNow.members.filter((m) => m.role === 'team_leader')))
 const blocked = await tl.post(`/api/registration/delegations/${thaiId}/submit`)
 check('submit with missing steps -> 409 + list', blocked.status === 409 && Array.isArray(blocked.json.missing) && blocked.json.missing.length > 0, JSON.stringify(blocked.json))
 await tl.patch(`/api/registration/delegations/${thaiId}`, { completedSteps: ['start', 'setup', 'teams', 'people', 'welfare', 'travel'], declaredArrivalDate: '2027-07-20', declaredDepartureDate: '2027-07-28' })
 const gaps = await tl.post(`/api/registration/delegations/${thaiId}/submit`)
 check('submit with incomplete people -> 409 naming them', gaps.status === 409 && gaps.json.missing.some((m) => m.startsWith('Arun Songsiri:')), JSON.stringify(gaps.json))
-check('the observer chosen in Team and observers is added', (await tl.post(`/api/registration/delegations/${thaiId}/members`, { role: 'observer', displayName: 'Pim Observer', teamId: thaiNow.teams[0].id, observerCategory: 'Parent', email: 'pim.observer@iol2027.test' })).status === 201)
+check('the observer chosen in Team and observers is added, with no email', (await tl.post(`/api/registration/delegations/${thaiId}/members`, { role: 'observer', displayName: 'Pim Observer', teamId: thaiNow.teams[0].id, observerCategory: 'Parent' })).status === 201)
 check('a second observer beyond the one chosen is refused (400)', (await tl.post(`/api/registration/delegations/${thaiId}/members`, { role: 'observer', displayName: 'Extra Observer' })).status === 400)
 // Four contestants for each team (IOL Board, 16 Nov 2026): Thailand B has none yet.
 const teamB = thaiNow.teams[1].id
 for (const name of ['Ploy Srisuk', 'Tawan Boonmee', 'Fah Chaiyo', 'Krit Wongsa']) await tl.post(`/api/registration/delegations/${thaiId}/members`, { role: 'contestant', displayName: name, teamId: teamB })
 check('a fifth contestant in a team is refused (400)', (await tl.post(`/api/registration/delegations/${thaiId}/members`, { role: 'contestant', displayName: 'Too Many', teamId: teamB })).status === 400)
+const intoFull = await tl.patch(`/api/registration/members/${added.json.member.id}`, { teamId: teamB })
+check('…and one moved into a full team, saying what to do', intoFull.status === 400 && /already has its four contestants\. Put this contestant in your other team/.test(intoFull.json?.error ?? ''), JSON.stringify(intoFull.json))
 check('food must come from the list (400)', (await tl.patch(`/api/registration/members/${thaiLeaders[0].id}`, { diet: ['Pizza only'] })).status === 400)
 check('“No special diet” stands alone (400)', (await tl.patch(`/api/registration/members/${thaiLeaders[0].id}`, { diet: ['No special diet', 'Vegan'] })).status === 400)
 // Needs, not preferences (testers' feedback, 14 Dec 2026): the options that were dropped are refused, a food allergy is taken.
@@ -174,9 +189,60 @@ check('a dropped food option (No pork) is refused (400)', (await tl.patch(`/api/
 const allergy = await tl.patch(`/api/registration/members/${thaiLeaders[0].id}`, { diet: ['Halal', 'Nut allergy'], foodAllergyNotes: 'Peanuts: severe' })
 check('a food allergy with details saves', allergy.status === 200, JSON.stringify(allergy.json))
 const snapshot = (await tl.get(`/api/registration/delegations/${thaiId}`)).json
-const details = { badgeName: 'Test', officialName: 'Test Person', passportName: 'TEST PERSON', passportNumber: 'T1234567', passportNationality: 'Thai', dateOfBirth: '2008-01-01', genderForRoomAllocation: 'Male', tshirtSize: 'M', poloSize: 'M', emergencyContact: 'Test Contact', emergencyContactPhone: '+66 80 000 0000', diet: ['No special diet'], medicalAccessibilityNotes: 'None' }
-for (const m of snapshot.members) await tl.patch(`/api/registration/members/${m.id}`, { ...details, ...(m.role === 'contestant' ? { teamId: m.teamId ?? snapshot.teams[0].id, examLanguage: 'English' } : {}) })
-for (const t of snapshot.teams) await tl.patch(`/api/registration/teams/${t.id}`, { contestLanguage: t.contestLanguage ?? 'English' })
+// Everything each person needs (IOL Board, 21 Dec 2026): no emergency contact or observer email; a phone for everyone
+// but contestants; contestants under 20 on 23 July 2027 with their contest accessibility answer; adults (20 or over on
+// 21 July 2027) as Team Leaders and volunteers.
+const details = { badgeName: 'Test', officialName: 'Test Person', passportName: 'TEST PERSON', passportNumber: 'T1234567', passportNationality: 'Thai', dateOfBirth: '1985-04-02', genderForRoomAllocation: 'Male', tshirtSize: 'M', poloSize: 'M', mobileWhatsapp: '+66 81 234 5678', diet: ['No special diet'] }
+const contestantDetails = { ...details, dateOfBirth: '2008-01-01', mobileWhatsapp: null, examLanguage: 'English (British)', contestAccessNeeds: false }
+const preGaps = (await tl.post(`/api/registration/delegations/${thaiId}/submit`, { acknowledgeDressCode: true, acknowledgeInsurance: true })).json?.missing ?? []
+check('submit asks Team Leaders and observers for a phone, contestants for contest accessibility, nobody for an emergency contact or email',
+  preGaps.some((m) => m.startsWith('Pim Observer:') && m.includes('phone (WhatsApp)')) && preGaps.some((m) => m.startsWith('Kittipong Rattana:') && m.includes('phone (WhatsApp)'))
+  && preGaps.some((m) => m.startsWith('Ploy Srisuk:') && m.includes('contest accessibility requirements') && !m.includes('phone')) && !preGaps.some((m) => /emergency|email/.test(m)), JSON.stringify(preGaps))
+for (const m of snapshot.members) await tl.patch(`/api/registration/members/${m.id}`, m.role === 'contestant' ? { ...contestantDetails, teamId: m.teamId ?? snapshot.teams[0].id } : details)
+for (const t of snapshot.teams) await tl.patch(`/api/registration/teams/${t.id}`, { contestLanguage: t.contestLanguage ?? 'English (British)' })
+// The age rules, on saving (IOL Board, 21 Dec 2026)
+const ploy = snapshot.members.find((m) => m.displayName === 'Ploy Srisuk')
+const turns20 = await tl.patch(`/api/registration/members/${ploy.id}`, { dateOfBirth: '2007-07-23' })
+check('a contestant who is 20 on the day of the individual contest is refused (400)', turns20.status === 400 && /under 20 on 23 July 2027/.test(turns20.json?.error ?? ''), JSON.stringify(turns20.json))
+check('a contestant who is still 19 on 23 July 2027 is accepted', (await tl.patch(`/api/registration/members/${ploy.id}`, { dateOfBirth: '2007-07-24' })).status === 200)
+const youngLeader = await tl.patch(`/api/registration/members/${kitti.json.member.id}`, { dateOfBirth: '2007-07-22' })
+check('a Team Leader under 20 on 21 July 2027 is refused (400)', youngLeader.status === 400 && /adults under Thai law/.test(youngLeader.json?.error ?? ''), JSON.stringify(youngLeader.json))
+check('a Team Leader who turns 20 on 21 July 2027 is accepted', (await tl.patch(`/api/registration/members/${kitti.json.member.id}`, { dateOfBirth: '2007-07-21' })).status === 200)
+check('a Team Leader born in 2024 (a slip of the year) is refused (400)', (await tl.patch(`/api/registration/members/${kitti.json.member.id}`, { dateOfBirth: '2024-03-01' })).status === 400)
+check('a contestant cannot become the Team Leader of a team that has one (400)', (await tl.patch(`/api/registration/members/${ploy.id}`, { role: 'team_leader', teamId: snapshot.teams[1].id })).status === 400)
+const pim = snapshot.members.find((m) => m.displayName === 'Pim Observer')
+check('an observer born last year is refused (400)', (await tl.patch(`/api/registration/members/${pim.id}`, { dateOfBirth: '2026-01-01' })).status === 400)
+check('a phone that is not a number is refused (400)', (await tl.patch(`/api/registration/members/${pim.id}`, { mobileWhatsapp: 'ask my mum' })).status === 400)
+// Passport numbers that can be one, and a nationality from the list (the user, 22 Dec 2026)
+const idOf = async (body) => tl.patch(`/api/registration/members/${pim.id}`, body)
+for (const [typed, why, said] of [['ask my mum', 'in words', /6 to 9|digits in it/], ['AA12', 'too short', /6 to 9/], ['AA12345678', 'too long', /6 to 9/], ['AB/12345', 'with a sign in it', /only the letters/], ['ABCDEFG', 'without a digit', /digits in it/], ['AA0000000', 'all zeros', /all its digits are 0/], ['1101700230708', 'that is a Thai ID card number', /Thai ID card number/]]) {
+  const refused = await idOf({ passportNumber: typed })
+  check(`a passport number ${why} is refused (400)`, refused.status === 400 && said.test(refused.json?.error ?? ''), JSON.stringify(refused.json))
+}
+check('a passport number is saved in capitals, without spaces or dashes', (await idOf({ passportNumber: ' aa 123-4567 ' })).json?.member?.passportNumber === 'AA1234567')
+const mars = await idOf({ passportNationality: 'Marsian' })
+check('a nationality not in the list is refused (400)', mars.status === 400 && /choose the country from the list/.test(mars.json?.error ?? ''), JSON.stringify(mars.json))
+for (const [typed, saved] of [['Thai', 'Thailand'], [' BRITISH ', 'United Kingdom'], ['uk', 'United Kingdom'], ['South Korea', 'Republic of Korea'], ['Turkey', 'Türkiye'], ["Cote d'Ivoire", 'Côte d’Ivoire'], ['Laos', 'Laos']]) {
+  check(`nationality “${typed.trim()}” is saved as ${saved}`, (await idOf({ passportNationality: typed })).json?.member?.passportNationality === saved)
+}
+check('switching to a Thai ID card with the passport number left in is refused (400)', (await idOf({ idDocument: 'thai_id' })).status === 400)
+await idOf({ passportNumber: 'T1234567', passportNationality: 'Thailand' })
+// One format for every phone number, with its country code (the user, 22 Dec 2026)
+const phoneOf = async (typed) => tl.patch(`/api/registration/members/${pim.id}`, { mobileWhatsapp: typed })
+for (const [typed, why] of [['081 234 5678', 'without its country code'], ['+66 81 234 567', 'with a digit missing'], ['+66 81 234 56789', 'with a digit too many'], ['+999 12345678', 'of no country']]) {
+  const refused = await phoneOf(typed)
+  check(`a phone number ${why} is refused (400)`, refused.status === 400 && /not a full phone number/.test(refused.json?.error ?? ''), JSON.stringify(refused.json))
+}
+check('a phone number is saved in one format, however it is typed', (await phoneOf('+66 (0)81-234-5678')).json?.member?.mobileWhatsapp === '+66812345678' && (await phoneOf('+44 20 7946 0018')).json?.member?.mobileWhatsapp === '+442079460018')
+check('a number with the right digits but a new prefix is kept', (await phoneOf('+44 7700 900123')).json?.member?.mobileWhatsapp === '+447700900123')
+await phoneOf('+66 81 234 5678')
+check('a contest accessibility answer must be yes or no (400)', (await tl.patch(`/api/registration/members/${ploy.id}`, { contestAccessNeeds: 'maybe' })).status === 400)
+await tl.patch(`/api/registration/members/${ploy.id}`, { contestAccessNeeds: true })
+const needDetails = (await tl.post(`/api/registration/delegations/${thaiId}/submit`, { acknowledgeDressCode: true, acknowledgeInsurance: true })).json?.missing ?? []
+check('a contest accessibility "yes" needs its details', needDetails.some((m) => m.startsWith('Ploy Srisuk:') && m.includes('contest accessibility details')), JSON.stringify(needDetails))
+check('…which save', (await tl.patch(`/api/registration/members/${ploy.id}`, { contestAccessNotes: 'Large-print papers' })).status === 200)
+check('a "no" clears the details', (await tl.patch(`/api/registration/members/${ploy.id}`, { contestAccessNeeds: false, contestAccessNotes: 'left over' })).json?.member?.contestAccessNotes === null)
+await tl.patch(`/api/registration/members/${ploy.id}`, { contestAccessNeeds: true, contestAccessNotes: 'Large-print papers' })
 const early = await tl.post(`/api/registration/delegations/${thaiId}/submit`, { acknowledgeDressCode: true, acknowledgeInsurance: true })
 check('submit lists the consent forms and travel still missing (409)', early.status === 409 && early.json.missing.some((m) => m.startsWith('Consent forms: upload')) && early.json.missing.some((m) => m.startsWith('Consent forms: tick')) && early.json.missing.some((m) => m.startsWith('Travel:')), JSON.stringify(early.json))
 
@@ -216,6 +282,9 @@ check('pickup only from BKK or DMK (400)', (await trip({ travelPoint: 'Bangkok r
 const offDay = await trip({ travelPoint: 'Suvarnabhumi Airport (BKK)', flightServiceNumber: 'TG 661', localDate: '2027-07-20', localTime: '09:30' })
 check('an airport pickup on 20 July is refused (400)', offDay.status === 400 && /21 July 2027 only/.test(offDay.json?.error ?? ''), JSON.stringify(offDay.json))
 check('a date far from the Olympiad is refused (400)', (await trip({ travelPoint: 'Suvarnabhumi Airport (BKK)', localDate: '2026-12-03' })).status === 400)
+// Your own way, too, stays within the Olympiad, 21 to 28 July 2027 (IOL Board, 21 Dec 2026).
+check('arriving your own way before 21 July is refused (400)', (await trip({ transport: 'own', localDate: '2027-07-20', localTime: '10:00' })).status === 400)
+check('leaving your own way after 28 July is refused (400)', (await tl.post(`/api/registration/delegations/${thaiId}/travel`, { direction: 'departure', transport: 'own', localDate: '2027-07-29', localTime: '10:00' })).status === 400)
 const firstArrival = await trip({ travelPoint: 'Suvarnabhumi Airport (BKK)', flightServiceNumber: 'TG 661', localDate: '2027-07-21', localTime: '09:30', peopleIds: [thaiLeaders[0].id] })
 check('an arrival at BKK saves', firstArrival.status === 201 && firstArrival.json.travelRecord.transport === 'organisers', JSON.stringify(firstArrival.json))
 check('the same person on a second arrival is refused (400)', (await trip({ transport: 'own', localDate: '2027-07-21', localTime: '18:00', peopleIds: [thaiLeaders[0].id] })).status === 400)
@@ -270,20 +339,29 @@ check('right code verifies', (await signup.post('/api/auth/verify-email', { code
 const fresh = await signup.get(`/api/registration/delegations/${newId}`)
 check('verified account opens its delegation with 1 team auto-created', fresh.status === 200 && fresh.json.teams.length === 1, JSON.stringify(fresh.json?.teams))
 check('sign-up asks no name: no names and no Team Leader yet', fresh.json.delegation.nationalRepresentativeName === '' && !fresh.json.members.some((m) => m.role === 'team_leader'), JSON.stringify([fresh.json.delegation.nationalRepresentativeName, fresh.json.members]))
-// Team and observers names the national representative and the Team Leader.
+// Team and observers names the national representative and says whether they lead the team; another Team Leader is
+// added in People, after the payment (IOL Board, 21 Dec 2026).
 const namesAt = (body) => signup.patch(`/api/registration/delegations/${newId}`, body)
-check('names without the representative -> 400', (await namesAt({ nationalRepresentativeName: '', representativeIsTeamLeader: true, teamLeaderNames: [] })).status === 400)
-check('names without saying who leads -> 400', (await namesAt({ nationalRepresentativeName: 'Kanya Srisuk', teamLeaderNames: ['Somchai Boonmee'] })).status === 400)
-check('a representative who does not lead needs a Team Leader -> 400', (await namesAt({ nationalRepresentativeName: 'Kanya Srisuk', representativeIsTeamLeader: false, teamLeaderNames: [''] })).status === 400)
-check('representative and a separate Team Leader save', (await namesAt({ nationalRepresentativeName: 'Kanya Srisuk', representativeIsTeamLeader: false, teamLeaderNames: ['Somchai Boonmee'] })).status === 200)
+check('names without the representative -> 400', (await namesAt({ nationalRepresentativeName: '', representativeIsTeamLeader: true })).status === 400)
+check('names without saying who leads -> 400', (await namesAt({ nationalRepresentativeName: 'Kanya Srisuk' })).status === 400)
+check('a representative who does not lead saves without naming the Team Leader', (await namesAt({ nationalRepresentativeName: 'Kanya Srisuk', representativeTeam: null })).status === 200)
 let named = (await signup.get(`/api/registration/delegations/${newId}`)).json
 let leaders = named.members.filter((m) => m.role === 'team_leader')
-check('the Team Leader is added to People, without the account email', leaders.length === 1 && leaders[0].displayName === 'Somchai Boonmee' && !leaders[0].email && leaders[0].teamId === named.teams[0].id, JSON.stringify(leaders))
+check('no Team Leader is made before People', leaders.length === 0, JSON.stringify(leaders))
 check("the account takes the representative's name", named.delegation.nationalRepresentativeName === 'Kanya Srisuk' && named.delegation.representativeIsTeamLeader === false && (await signup.get('/api/auth/me')).json.user.fullName === 'Kanya Srisuk')
-check('ticking "also the Team Leader" saves', (await namesAt({ nationalRepresentativeName: 'Kanya Srisuk', representativeIsTeamLeader: true, teamLeaderNames: [] })).status === 200)
+check('ticking "also the Team Leader" saves', (await namesAt({ nationalRepresentativeName: 'Kanya Srisuk', representativeTeam: 0 })).status === 200)
 named = (await signup.get(`/api/registration/delegations/${newId}`)).json
 leaders = named.members.filter((m) => m.role === 'team_leader')
-check('the same record becomes the representative, with the account email', leaders.length === 1 && leaders[0].displayName === 'Kanya Srisuk' && leaders[0].email === 'new.leader@iol2027.test', JSON.stringify(leaders))
+check('the representative becomes the Team Leader, with the account email', leaders.length === 1 && leaders[0].displayName === 'Kanya Srisuk' && leaders[0].email === 'new.leader@iol2027.test' && leaders[0].teamId === named.teams[0].id, JSON.stringify(leaders))
+check('a second observer for one team is refused (400), with where to ask', await (async () => { const r = await namesAt({ observerTeams: [0, 0] }); return r.status === 400 && /iol2027\.th@gmail\.com/.test(r.json?.error ?? '') })())
+// A request the organisers agree to is handled by them, in the back office (Jakapun, 21 Dec 2026).
+const extraObs = await S.admin.patch(`/api/registration/delegations/${newId}`, { numberOfObservers: 2, observerTeams: [0, 0] })
+check('an organiser can add a second observer for one team', extraObs.status === 200 && (await signup.get(`/api/registration/delegations/${newId}`)).json.delegation.numberOfObservers === 2, JSON.stringify(extraObs.json))
+check('the representative can still save other answers with the extra observer kept', (await namesAt({ nationalRepresentativeName: 'Kanya Srisuk', representativeTeam: 0, observerTeams: [0, 0] })).status === 200)
+check('…but cannot add a third (400)', (await namesAt({ observerTeams: [0, 0, 0] })).status === 400)
+check('…and may drop back to one', (await namesAt({ observerTeams: [0] })).status === 200)
+check('…after which a second is refused again (400)', (await namesAt({ observerTeams: [0, 0] })).status === 400)
+await S.admin.patch(`/api/registration/delegations/${newId}`, { numberOfObservers: 0, observerTeams: [] })
 check('used invite code cannot create a second account (hijack fixed)', (await new Client().post('/api/registration/team-leader-account', { inviteCode: 'IOL2027-TST-0001', email: 'hijacker@iol2027.test', password: 'another-long-password' })).status === 404)
 
 // --- the reusable test code (test servers only): each sign-up replaces the account made with it before
@@ -311,6 +389,22 @@ const jury = (await juror.c.get(`/api/registration/delegations/${juror.id}`)).js
 check('a jury member with an observer and a single room pays for those only', jurySetup.status === 200 && jury.fees.total === jury.feeRules.observerFee + jury.feeRules.singleRoomFee && jury.teams.length === 0, JSON.stringify([jurySetup.json, jury.fees]))
 check('Name and room makes the jury member’s own record', jury.members.some((m) => m.role === 'jury' && m.displayName === 'Anna Juror' && m.email === 'juror.one@iol2027.test'), JSON.stringify(jury.members))
 check('a jury member’s details open without a payment', (await juror.c.post(`/api/registration/delegations/${juror.id}/members`, { role: 'observer', displayName: 'Jury Guest' })).status === 201)
+// One name to type (meeting of 22 Dec 2026): the display name is the official name unless another is given
+{
+  const own = (await juror.c.get(`/api/registration/delegations/${juror.id}`)).json.members.find((m) => m.role === 'jury')
+  const guest = (await juror.c.get(`/api/registration/delegations/${juror.id}`)).json.members.find((m) => m.role === 'observer')
+  await juror.c.req('DELETE', `/api/registration/members/${guest.id}`)
+  const named = await juror.c.post(`/api/registration/delegations/${juror.id}/members`, { role: 'observer', officialName: 'Jury Guest' })
+  check('a person added with only an official name takes it as the display name', named.status === 201 && named.json.member.displayName === 'Jury Guest', JSON.stringify(named.json))
+  await juror.c.patch(`/api/registration/members/${own.id}`, { officialName: 'Dr. Anna Maria Juror', displayName: 'Dr. Anna Maria Juror', badgeName: 'Dr. Anna Maria Juror' })
+  await juror.c.patch(`/api/registration/delegations/${juror.id}`, { nationalRepresentativeName: 'Anna Juror' })
+  const kept = (await juror.c.get(`/api/registration/delegations/${juror.id}`)).json.members.find((m) => m.role === 'jury')
+  check('saving Name and room again with the same name keeps the name corrected in Your details', kept.officialName === 'Dr. Anna Maria Juror' && kept.displayName === 'Dr. Anna Maria Juror', JSON.stringify([kept.officialName, kept.displayName]))
+  await juror.c.patch(`/api/registration/delegations/${juror.id}`, { nationalRepresentativeName: 'Anna J.' })
+  await juror.c.patch(`/api/registration/delegations/${juror.id}`, { nationalRepresentativeName: 'Anna Juror' })
+  const renamed = (await juror.c.get(`/api/registration/delegations/${juror.id}`)).json.members.find((m) => m.role === 'jury')
+  check('…and a new name there still renames them everywhere', renamed.officialName === 'Anna Juror' && renamed.displayName === 'Anna Juror' && renamed.badgeName === 'Anna Juror', JSON.stringify(renamed.officialName))
+}
 check('a jury member brings at most the observer chosen (400)', (await juror.c.post(`/api/registration/delegations/${juror.id}/members`, { role: 'observer', displayName: 'Second Guest' })).status === 400)
 check('a jury member has no contestants (400)', (await juror.c.post(`/api/registration/delegations/${juror.id}/members`, { role: 'contestant', displayName: 'Kid' })).status === 400)
 // The professor (30 Nov 2026): a jury member's observer added with no role given is an observer, not a contestant.
@@ -328,7 +422,7 @@ check('a Thai ID card number of 12 digits is refused, with the count (400)', sho
 const goodId = makeThaiId('110170023070')
 const withId = await juror3.c.patch(`/api/registration/members/${juryOwn.id}`, { idDocument: 'thai_id', passportName: 'CARA JUROR', passportNumber: `${goodId.slice(0, 1)} ${goodId.slice(1, 5)} ${goodId.slice(5)}`, passportNationality: 'Laos' })
 const cara = (await juror3.c.get(`/api/registration/delegations/${juror3.id}`)).json.members.find((m) => m.role === 'jury')
-check('a Thai ID card is saved: digits only, nationality Thai', withId.status === 200 && cara.idDocument === 'thai_id' && cara.passportNumber === goodId && cara.passportNationality === 'Thai', JSON.stringify([withId.status, withId.json, cara.idDocument, cara.passportNumber, cara.passportNationality]))
+check('a Thai ID card is saved: digits only, nationality Thailand', withId.status === 200 && cara.idDocument === 'thai_id' && cara.passportNumber === goodId && cara.passportNationality === 'Thailand', JSON.stringify([withId.status, withId.json, cara.idDocument, cara.passportNumber, cara.passportNationality]))
 check('an unknown identity document is refused (400)', (await juror3.c.patch(`/api/registration/members/${juryOwn.id}`, { idDocument: 'driving_licence' })).status === 400)
 // Chinese, Japanese and Korean names can be printed (1 Dec 2026); a script no badge font has is still refused.
 const cjkNames = await juror3.c.patch(`/api/registration/members/${noRole.json.member.id}`, { badgeName: '张伟', officialName: '渡辺さくら' })
@@ -360,6 +454,9 @@ check('invoice before Name and room is saved -> 409', invoiceTooSoon.status === 
 await juror2.c.patch(`/api/registration/delegations/${juror2.id}`, { nationalRepresentativeName: 'Ben Juror', needsAccommodation: true, numberOfObservers: 1, observerTeams: [0], singleRooms: { teamLeaders: [false], observers: [false] }, completedSteps: ['start', 'setup'] })
 const j2Invoice = await juror2.c.put(`/api/registration/delegations/${juror2.id}/invoice`, { recipientName: 'Ben Juror', invoiceCount: 1 })
 check('a jury member with an observer saves an invoice', j2Invoice.status === 200 || j2Invoice.status === 201, JSON.stringify(j2Invoice.json))
+// The early bird rate is for teams: a jury member has until the last day of registration, on screen and in Finance's list.
+const j2Fees = (await juror2.c.get(`/api/registration/delegations/${juror2.id}`)).json
+check('a jury member’s payment is due on the last day of registration, not the early bird day', j2Fees.fees.dueDate === j2Fees.event.registrationEnds && j2Fees.fees.dueDate !== j2Fees.event.earlyBirdEnds, JSON.stringify([j2Fees.fees.dueDate, j2Fees.event.registrationEnds]))
 await juror2.c.patch(`/api/registration/delegations/${juror2.id}`, { numberOfObservers: 0, observerTeams: [] })
 const j2 = (await juror2.c.get(`/api/registration/delegations/${juror2.id}`)).json
 check('dropping the observer brings the open invoice to 0', j2.fees.total === 0 && Number(j2.payments[0]?.amountDue) === 0, JSON.stringify([j2.fees.total, j2.payments]))
@@ -375,7 +472,7 @@ const badPhoto = new FormData(); badPhoto.append('photo', new Blob(['%PDF'], { t
 check('a photo must be a JPG or PNG (400)', (await volunteer.c.post(`/api/registration/members/${vSelf.id}/photo`, undefined, { form: badPhoto })).status === 400)
 await volunteer.c.patch(`/api/registration/members/${vSelf.id}`, { ...details })
 await volunteer.c.patch(`/api/registration/delegations/${volunteer.id}`, { completedSteps: ['start', 'setup', 'people', 'welfare', 'travel'] })
-for (const direction of ['arrival', 'departure']) await volunteer.c.post(`/api/registration/delegations/${volunteer.id}/travel`, { direction, transport: 'own', localDate: direction === 'arrival' ? '2027-07-20' : '2027-07-29', localTime: '10:00', peopleIds: [vSelf.id] })
+for (const direction of ['arrival', 'departure']) await volunteer.c.post(`/api/registration/delegations/${volunteer.id}/travel`, { direction, transport: 'own', localDate: direction === 'arrival' ? '2027-07-22' : '2027-07-28', localTime: '10:00', peopleIds: [vSelf.id] })
 // A Thai file name, and a Mac screenshot's narrow space, are kept as they are (the professor, 30 Nov 2026).
 const volForm = new FormData(); volForm.append('files', new Blob(['%PDF-1.4 signed'], { type: 'application/pdf' }), 'แบบฟอร์ม 10.26.39 AM.pdf')
 const volUp = await volunteer.c.post(`/api/registration/delegations/${volunteer.id}/consent-files`, undefined, { form: volForm })
@@ -388,7 +485,7 @@ check('a volunteer submits without any payment', volSubmit.status === 200, JSON.
 check('after submitting, a volunteer cannot add a single room (409)', (await volunteer.c.patch(`/api/registration/delegations/${volunteer.id}`, { needsAccommodation: true, singleRooms: { teamLeaders: [true], observers: [] } })).status === 409)
 // Recheck of 30 Nov 2026: no one leaves before they arrive (here, the same day, an hour before landing).
 const volDeparture = (await volunteer.c.get(`/api/registration/delegations/${volunteer.id}`)).json.travelRecords.find((t) => t.direction === 'departure')
-const earlyMove = await volunteer.c.patch(`/api/registration/travel/${volDeparture.id}`, { localDate: '2027-07-20', localTime: '09:00' })
+const earlyMove = await volunteer.c.patch(`/api/registration/travel/${volDeparture.id}`, { localDate: '2027-07-21', localTime: '09:00' })
 const kept = (await volunteer.c.get(`/api/registration/delegations/${volunteer.id}`)).json.travelRecords.find((t) => t.id === volDeparture.id)
 check('a departure before the same person’s arrival is refused (400), and nothing changes', earlyMove.status === 400 && /leave before arriving/.test(earlyMove.json?.error ?? '') && kept.localDate === volDeparture.localDate, JSON.stringify([earlyMove.status, earlyMove.json, kept.localDate]))
 check('after submitting, the volunteer’s name can still change', (await volunteer.c.patch(`/api/registration/delegations/${volunteer.id}`, { nationalRepresentativeName: 'Vera Volunteer' })).status === 200)
@@ -399,10 +496,10 @@ check('the incomplete list shows the jury member, not the submitted volunteer', 
 
 // --- super admin changes a role; that user's sessions end
 const accounts = (await S.superadmin.get('/api/admin/accounts')).json.accounts
-const viewerAcc = accounts.find((a) => a.email === 'viewer@iol2027.test')
+const viewerAcc = accounts.find((a) => a.email === 'viewer@iol2027.web.app')
 check('super admin changes a role', (await S.superadmin.patch(`/api/admin/accounts/${viewerAcc.id}`, { role: 'checkin_staff' })).status === 200)
 check('changed user is signed out', (await S.viewer.get('/api/auth/me')).json.user === null)
-check('super admin cannot change own role', (await S.superadmin.patch(`/api/admin/accounts/${accounts.find((a) => a.email === 'superadmin@iol2027.test').id}`, { role: 'viewer' })).status === 400)
+check('super admin cannot change own role', (await S.superadmin.patch(`/api/admin/accounts/${accounts.find((a) => a.email === 'superadmin@iol2027.web.app').id}`, { role: 'viewer' })).status === 400)
 
 // --- people status
 const people = await S.admin.get('/api/admin/people')
@@ -419,6 +516,10 @@ check('people CSV: header and download name', peopleCsv.status === 200 && people
 const csvBytes = new Uint8Array(await (await fetch(BASE + '/api/admin/exports/people', { headers: { Cookie: S.admin.cookie } })).arrayBuffer())
 check('CSV starts with a UTF-8 byte-order mark so Excel keeps Thai text', csvBytes[0] === 0xef && csvBytes[1] === 0xbb && csvBytes[2] === 0xbf)
 check('every staff role can export (Finance: people)', (await S.finance.get('/api/admin/exports/people')).status === 200)
+const invoiceRows = (await S.finance.get('/api/admin/exports/invoices')).text.split('\n')
+const juryInvoice = invoiceRows.find((row) => row.includes('Ben Juror')) ?? ''
+check('Finance’s invoice list gives a jury member the last day of registration and no fee tier', juryInvoice.includes('2027-04-30') && !juryInvoice.includes('2027-03-12') && !juryInvoice.includes('early_bird'), juryInvoice)
+check('…and a country at the early bird rate the early bird day', invoiceRows.some((row) => row.includes('early_bird') && row.includes('2027-03-12')), invoiceRows.slice(0, 3).join(' / '))
 check('Finance exports payments', (await S.finance.get('/api/admin/exports/payments')).text.includes('Receipt number'))
 const narin = (await S.admin.get(`/api/registration/delegations/${thaiId}`)).json.members.find((m) => m.role === 'contestant')
 await S.admin.patch(`/api/registration/members/${narin.id}`, { foodAllergyNotes: '=HYPERLINK("http://example.com")' })
@@ -427,10 +528,55 @@ check('welfare CSV has no passport column', welfareCsv.status === 200 && !welfar
 check('spreadsheet formulas are neutralised in CSV', welfareCsv.text.includes("'=HYPERLINK"), welfareCsv.text.slice(0, 300))
 check('Content editor lists the exports', (await S.content.get('/api/admin/exports')).json.kinds.includes('people'))
 check('unknown export -> 404', (await S.admin.get('/api/admin/exports/everything')).status === 404)
+const roomingCsv = await S.admin.get('/api/admin/exports/rooming')
+check('rooming CSV flags anyone under 20 at the event', roomingCsv.status === 200 && roomingCsv.text.includes('Under 20 at the event') && !roomingCsv.text.includes('Under 18'), roomingCsv.text.split('\n')[0])
+
+// --- Jury coordinator (IOL Board, 21 Dec 2026): countries signed up, their contest languages and accessibility needs
+const jc = S.jurycoord
+const contest = await jc.get('/api/admin/contest')
+const thaiContest = contest.json?.countries?.find((c) => c.id === thaiId)
+const ployContest = thaiContest?.teams.flatMap((t) => t.contestants).find((m) => m.displayName === 'Ploy Srisuk')
+check('the Jury coordinator sees each country with its teams, languages and contest accessibility', contest.status === 200 && thaiContest?.teams.length === 2
+  && thaiContest.teams.every((t) => t.contestLanguage) && ployContest?.examLanguage === 'English (British)' && ployContest?.accessNeeds === true && ployContest?.accessNotes === 'Large-print papers', JSON.stringify(thaiContest))
+check('…and each team’s Team Leader with their phone', thaiContest.teams.every((t) => t.teamLeader?.name && t.teamLeader.phone === '+66 81 234 5678'), JSON.stringify(thaiContest.teams.map((t) => t.teamLeader)))
+check('…and only countries, not jury or volunteers', contest.json.countries.every((c) => !/jury|volunteer/i.test(c.countryTerritory)))
+// The jury and their observers, in a tab of their own (meeting of 22 Dec 2026)
+{
+  const people = (await juror.c.get(`/api/registration/delegations/${juror.id}`)).json.members
+  const self = people.find((m) => m.role === 'jury'), guest = people.find((m) => m.role === 'observer')
+  check('a jury member gives their phone, and their observer’s', (await juror.c.patch(`/api/registration/members/${self.id}`, { mobileWhatsapp: '+66 81 234 5678' })).status === 200
+    && (await juror.c.patch(`/api/registration/members/${guest.id}`, { mobileWhatsapp: '+44 20 7946 0018' })).status === 200)
+  const flown = await juror.c.post(`/api/registration/delegations/${juror.id}/travel`, { direction: 'arrival', transport: 'own', localDate: '2027-07-22', localTime: '14:20', peopleIds: [self.id] })
+  check('…and when they arrive', flown.status === 201, JSON.stringify(flown.json))
+}
+const juryTab = await jc.get('/api/admin/jury')
+const anna = juryTab.json?.jury?.find((j) => j.id === juror.id)
+check('the Jury coordinator sees each jury member with the observer they bring', juryTab.status === 200 && anna?.name === 'Anna Juror' && anna.observers.map((o) => o.name).join() === 'Jury Guest', JSON.stringify(anna))
+check('…with their contact details and travel, and nothing else about them', Object.keys(anna ?? {}).sort().join() === 'arrival,departure,email,id,name,observers,observersChosen,officialName,phone,registrationStatus,submittedAt'
+  && Object.keys(anna.observers[0]).sort().join() === 'arrival,departure,email,id,name,officialName,phone' && anna.email === 'juror.one@iol2027.test', JSON.stringify(anna))
+check('…the phones and arrival as entered in the portal', anna.phone === '+66 81 234 5678' && anna.observers[0].phone === '+44 20 7946 0018'
+  && anna.arrival?.date === '2027-07-22' && anna.arrival?.time === '14:20' && anna.departure === null && anna.observers[0].arrival === null, JSON.stringify([anna.phone, anna.observers[0], anna.arrival]))
+check('the contest page carries no email, and a phone for Team Leaders only', !contest.text.includes('@') && !/phone/i.test(JSON.stringify(contest.json, (k, v) => (k === 'teamLeader' ? undefined : v))))
+check('…and no country in it', !juryTab.json.jury.some((j) => j.id === thaiId))
+check('Finance and a representative cannot open the jury list (403)', await can(S.finance, '/api/admin/jury') === 403 && await can(tl, '/api/admin/jury') === 403)
+const juryCsv = await jc.get('/api/admin/exports/jury')
+check('the jury file lists the jury and their observers', juryCsv.status === 200 && juryCsv.text.includes('Anna Juror') && juryCsv.text.includes('Jury Guest') && juryCsv.text.includes('juror.one@iol2027.test') && juryCsv.text.includes('81 234 5678') && juryCsv.text.includes('2027-07-22'), juryCsv.text.slice(0, 200))
+check('the Jury coordinator cannot list people (403)', await can(jc, '/api/admin/people') === 403)
+check('…nor welfare (403)', await can(jc, '/api/admin/welfare') === 403)
+check('…nor open a delegation (404)', (await jc.get(`/api/registration/delegations/${thaiId}`)).status === 404)
+const jcKinds = (await jc.get('/api/admin/exports')).json?.kinds ?? []
+check('the Jury coordinator’s exports are the contest, contestants and jury files only', jcKinds.join() === 'contestants,contest,jury', JSON.stringify(jcKinds))
+check('…and the people file is refused (403)', (await jc.get('/api/admin/exports/people')).status === 403)
+const jcContestCsv = await jc.get('/api/admin/exports/contest')
+check('the contest CSV has one row per team, with the languages', jcContestCsv.status === 200 && jcContestCsv.text.includes('Team contest language') && jcContestCsv.text.includes('Team Leader’s phone (WhatsApp)') && jcContestCsv.text.includes('+66 81 234 5678') && jcContestCsv.text.includes('Thailand'), jcContestCsv.text.slice(0, 300))
+const jcContestants = await jc.get('/api/admin/exports/contestants')
+check('the contestants CSV has no passport or date of birth', jcContestants.status === 200 && !/Passport|Date of birth/i.test(jcContestants.text) && jcContestants.text.includes('Large-print papers'))
+check('other staff cannot see the contest page (403)', await can(S.finance, '/api/admin/contest') === 403)
+check('the registration admin can', (await S.admin.get('/api/admin/contest')).status === 200)
 
 // --- activity log
 const audit = await S.admin.get(`/api/admin/audit?delegationId=${thaiId}`)
-check('activity log shows the approval by Finance', audit.json.events.some((e) => e.eventType === 'payment_approved' && e.actorEmail === 'finance@iol2027.test'))
+check('activity log shows the approval by Finance', audit.json.events.some((e) => e.eventType === 'payment_approved' && e.actorEmail === 'finance@iol2027.web.app'))
 check('activity log records exports', (await S.admin.get('/api/admin/audit?eventType=export_downloaded')).json.events.length >= 3)
 check('Finance cannot read the activity log (403)', await can(S.finance, '/api/admin/audit') === 403)
 
@@ -484,19 +630,19 @@ check('submission never asks for the old guardian consent form', consentMissing.
 check('consent policy switched back off', (await S.admin.put('/api/admin/settings/guardian-consent', { required: false, ageThreshold: 18, referenceDate: '2027-07-21' })).json?.guardianConsent?.required === false)
 
 // --- staff accounts
-check('Admin cannot create accounts (403)', (await S.admin.post('/api/admin/accounts', { email: 'x@iol2027.test', fullName: 'X', role: 'viewer' })).status === 403)
+check('Admin cannot create accounts (403)', (await S.admin.post('/api/admin/accounts', { email: 'x@iol2027.web.app', fullName: 'X', role: 'viewer' })).status === 403)
 check('a Team Leader cannot be created directly (400)', (await S.superadmin.post('/api/admin/accounts', { email: 'tl.direct@iol2027.test', fullName: 'X', role: 'team_leader' })).status === 400)
-const staff = await S.superadmin.post('/api/admin/accounts', { email: 'new.staff@iol2027.test', fullName: 'New Staff (TEST)', role: 'welfare_staff' })
+const staff = await S.superadmin.post('/api/admin/accounts', { email: 'new.staff@iol2027.web.app', fullName: 'New Staff (TEST)', role: 'welfare_staff' })
 check('super admin creates a staff account with a setup code', staff.status === 201 && /^\d{6}$/.test(staff.json.developmentCode ?? ''), JSON.stringify(staff.json))
-check('the same email twice -> 409', (await S.superadmin.post('/api/admin/accounts', { email: 'NEW.staff@iol2027.test', fullName: 'Dup', role: 'viewer' })).status === 409)
+check('the same email twice -> 409', (await S.superadmin.post('/api/admin/accounts', { email: 'NEW.staff@iol2027.web.app', fullName: 'Dup', role: 'viewer' })).status === 409)
 const staffClient = new Client()
-const staffSetup = await staffClient.post('/api/auth/password-reset/confirm', { email: 'new.staff@iol2027.test', code: staff.json.developmentCode, password: 'new-staff-password-2027' })
+const staffSetup = await staffClient.post('/api/auth/password-reset/confirm', { email: 'new.staff@iol2027.web.app', code: staff.json.developmentCode, password: 'new-staff-password-2027' })
 check('new staff set a password with the code and are verified', staffSetup.status === 200 && staffSetup.json.user.emailVerified === true && staffSetup.json.user.role === 'welfare_staff', JSON.stringify(staffSetup.json))
 check('new staff can use their role', (await staffClient.get('/api/admin/welfare')).status === 200)
 check('a staff account cannot become a Team Leader (400)', (await S.superadmin.patch(`/api/admin/accounts/${staff.json.account.id}`, { role: 'team_leader' })).status === 400)
 const disabled = await S.superadmin.patch(`/api/admin/accounts/${staff.json.account.id}`, { disabled: true })
 check('disabling an account signs that person out', disabled.status === 200 && Boolean(disabled.json.account.disabledAt) && (await staffClient.get('/api/auth/me')).json.user === null)
-check('a disabled account cannot sign in', (await new Client().post('/api/auth/login', { email: 'new.staff@iol2027.test', password: 'new-staff-password-2027' })).status === 401)
+check('a disabled account cannot sign in', (await new Client().post('/api/auth/login', { email: 'new.staff@iol2027.web.app', password: 'new-staff-password-2027' })).status === 401)
 
 // --- password reset
 const resetAsk = await new Client().post('/api/auth/password-reset/request', { email: 'TL.Japan@iol2027.test' })
@@ -513,9 +659,9 @@ check('existing sessions end after a reset', (await jp.get('/api/auth/me')).json
 check('the old password stops working', (await new Client().post('/api/auth/login', { email: 'tl.japan@iol2027.test', password: PW })).status === 401)
 check('the new password works', (await new Client().post('/api/auth/login', { email: 'tl.japan@iol2027.test', password: 'japan-new-password-2027' })).status === 200)
 check('a used code cannot be reused', (await new Client().post('/api/auth/password-reset/confirm', { email: 'tl.japan@iol2027.test', code: resetAsk.json.developmentCode, password: 'another-new-password-1' })).status === 400)
-const guessed = await new Client().post('/api/auth/password-reset/request', { email: 'viewer@iol2027.test' })
-for (let i = 0; i < 5; i++) await new Client().post('/api/auth/password-reset/confirm', { email: 'viewer@iol2027.test', code: String(100000 + i), password: 'guessing-password-123' })
-check('five wrong guesses retire the code', (await new Client().post('/api/auth/password-reset/confirm', { email: 'viewer@iol2027.test', code: guessed.json.developmentCode, password: 'guessing-password-123' })).status === 400)
+const guessed = await new Client().post('/api/auth/password-reset/request', { email: 'viewer@iol2027.web.app' })
+for (let i = 0; i < 5; i++) await new Client().post('/api/auth/password-reset/confirm', { email: 'viewer@iol2027.web.app', code: String(100000 + i), password: 'guessing-password-123' })
+check('five wrong guesses retire the code', (await new Client().post('/api/auth/password-reset/confirm', { email: 'viewer@iol2027.web.app', code: guessed.json.developmentCode, password: 'guessing-password-123' })).status === 400)
 
 // --- logout, lockout
 // --- "Emails we sent you" and "Since your last visit" (29 Nov 2026)
@@ -633,7 +779,7 @@ check('a hidden item is not on the website', !(await anon.get('/api/site/gallery
 check('check-in staff cannot change the gallery (403)', (await S.checkin.patch(`/api/content/gallery/${galleryPhoto.json.item.id}`, { published: true })).status === 403)
 for (const item of [galleryPhoto, galleryVideo]) check(`the content editor removes a ${item.json.item.kind} (204)`, (await ed.req('DELETE', `/api/content/gallery/${item.json.item.id}`)).status === 204)
 check('a removed photo can no longer be loaded (404)', (await anon.req('GET', galleryPhoto.json.item.imageUrl, undefined, { header: false })).status === 404)
-check('results staff is no longer a role (400)', (await S.superadmin.post('/api/admin/accounts', { email: 'scorer@iol2027.test', fullName: 'Scorer', role: 'results_staff' })).status === 400)
+check('results staff is no longer a role (400)', (await S.superadmin.post('/api/admin/accounts', { email: 'scorer@iol2027.web.app', fullName: 'Scorer', role: 'results_staff' })).status === 400)
 
 check('logout ends the session',(await tl.post('/api/auth/logout')).status === 204 && (await tl.get('/api/auth/me')).json.user === null)
 const lock = new Client()

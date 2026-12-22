@@ -3,7 +3,7 @@ import crypto from 'node:crypto'
 
 export const ROLES = [
   'team_leader', 'participant', 'registration_admin', 'finance_admin', 'checkin_staff',
-  'welfare_staff', 'content_editor', 'viewer', 'super_admin',
+  'welfare_staff', 'content_editor', 'viewer', 'super_admin', 'jury_coordinator',
 ]
 
 /** Roles that may read and change any delegation. */
@@ -146,7 +146,7 @@ export async function recordLogin(db, email, ip, succeeded) {
   if (succeeded) await db.query('DELETE FROM login_attempts WHERE lower(email) = lower($1) AND NOT succeeded', [email])
 }
 
-const SENSITIVE_HEALTH = ['food_allergy_notes', 'diet', 'medical_accessibility_notes', 'emergency_contact', 'emergency_contact_phone']
+const SENSITIVE_HEALTH = ['food_allergy_notes', 'diet', 'medical_accessibility_notes', 'emergency_contact', 'emergency_contact_phone', 'contest_access_needs', 'contest_access_notes']
 const SENSITIVE_IDENTITY = ['passport_name', 'passport_number', 'date_of_birth']
 
 /** Removes member fields a role is not allowed to see. Team Leaders and admins see everything in scope. */

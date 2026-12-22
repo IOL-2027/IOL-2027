@@ -1,8 +1,10 @@
 // Form pieces shared by the national representative portal, sign-in screens and the staff back office.
-import { useState, type InputHTMLAttributes, type ReactNode } from 'react'
+import { lazy, Suspense, useRef, useState, type ComponentType, type InputHTMLAttributes, type ReactNode } from 'react'
 import { Check, CircleAlert, Clock, Eye, EyeOff, Hourglass, LogOut } from 'lucide-react'
 import { ApiError, type User } from './api'
 import { mail, selectOptions, type Field } from './portalData'
+import type { PhoneProps } from './PhoneField'
+import { IdNumberField } from './IdNumberField'
 
 export const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
 export const formatDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })
@@ -11,8 +13,26 @@ export const longDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDat
 export const daysBetween = (from: string, to: string) => Math.round((new Date(`${to}T00:00:00`).getTime() - new Date(`${from}T00:00:00`).getTime()) / 86400000)
 export const messageOf = (error: unknown) => (error instanceof ApiError ? error.message : 'Something went wrong. Please try again.')
 
-/** `tools`: buttons that fill a group of choices at once, shown under its heading (the travel step's people). */
-type FieldProps = { field: Field; idPrefix: string; error?: string; wide?: boolean; disabled?: boolean; tools?: ReactNode }
+// The numbering rules of every country are not small, so they load with the first phone field, not with the portal.
+// If they cannot load (a new version went live while the page was open), the number is typed in full, code and all.
+const PlainPhone = ({ id, name, value, disabled, describedBy }: { id: string; name: string; value: string; disabled?: boolean; describedBy?: string }) => (
+  <input id={id} name={name} type="tel" className="reg-control" defaultValue={value} disabled={disabled} autoComplete="off" placeholder="+66 81 234 5678" aria-describedby={describedBy} />
+)
+const PhoneField = lazy<ComponentType<PhoneProps>>(() => import('./PhoneField').catch(() => ({ default: PlainPhone })))
+// The flags load with the first list of countries; without them the nationality is typed, and the server reads it.
+const PlainNationality = ({ id, name, value, disabled, describedBy }: { id: string; name: string; value: string; disabled?: boolean; describedBy?: string }) => (
+  <input id={id} name={name} className="reg-control" defaultValue={value} disabled={disabled} autoComplete="off" aria-describedby={describedBy} />
+)
+const NationalityField = lazy<ComponentType<PhoneProps>>(() => import('./NationalityField').catch(() => ({ default: PlainNationality })))
+
+/**
+ * `tools`: buttons that fill a group of choices at once, shown under its heading (the travel step's people).
+ * `missing`: a required answer still empty on something already saved, marked in red until it is given. `below` puts
+ * the error of a group of choices under it, where the person has just clicked. `onEdit` is for controls whose change
+ * the form cannot see by itself (the phone's country).
+ */
+type FieldProps = { field: Field; idPrefix: string; error?: string; wide?: boolean; disabled?: boolean; tools?: ReactNode; missing?: boolean; below?: boolean; onEdit?: () => void }
+const RequiredMark = () => <span className="reg-required">Required</span>
 
 /**
  * Choices follow one rule (UX overhaul, 17 Dec 2026): up to five options show as radio buttons, all in view; more
@@ -44,11 +64,37 @@ function SelectWithOther({ field, id, options, common }: { field: Field; id: str
   </>
 }
 
-export function FieldControl({ field, idPrefix, error, wide, disabled, tools }: FieldProps) {
+/**
+ * A display or badge name (meeting of 22 Dec 2026): the official name, greyed out, until the box below is ticked. The
+ * form copies the official name here as it is typed (Workspace); read-only rather than disabled, so it is still sent.
+ */
+function FollowingInput({ field, follows, id, common }: { field: Field; follows: NonNullable<Field['follows']>; id: string; common: Record<string, unknown> }) {
+  const [own, setOwn] = useState(Boolean(follows.own))
+  const input = useRef<HTMLInputElement>(null)
+  const toggle = (on: boolean) => {
+    setOwn(on)
+    const el = input.current
+    if (!el) return
+    const source = el.form?.elements.namedItem(follows.field)
+    if (!on && source instanceof HTMLInputElement && source.value.trim()) el.value = source.value
+    if (on) window.setTimeout(() => { el.focus(); el.select() }, 0)
+  }
+  return <>
+    <input {...common} ref={input} type="text" readOnly={!own} />
+    <label className="reg-follow-tick">
+      <input type="checkbox" id={`${id}-own`} name={`${field.label} is different`} value="yes" defaultChecked={own} disabled={Boolean(common.disabled)} onChange={(e) => toggle(e.target.checked)} />
+      <span>{follows.tick}</span>
+    </label>
+  </>
+}
+
+export function FieldControl({ field, idPrefix, error, wide, disabled, tools, missing, below, onEdit }: FieldProps) {
   const id = `${idPrefix}-${slug(field.label)}`
   const hintId = field.help || field.thai?.help ? `${id}-hint` : undefined
+  const listId = field.helpList?.length ? `${id}-hint-list` : undefined
   const errorId = error ? `${id}-error` : undefined
-  const describedBy = [hintId, errorId].filter(Boolean).join(' ') || undefined
+  const describedBy = [hintId, listId, errorId].filter(Boolean).join(' ') || undefined
+  const hintList = listId && <ul className="reg-hint reg-hint-list" id={listId}>{field.helpList!.map((item) => <li key={item}>{item}</li>)}</ul>
   const kind = field.kind ?? 'text'
   const options = field.options ?? selectOptions[field.label] ?? []
   const isWide = wide || kind === 'textarea' || kind === 'checkboxes'
@@ -56,29 +102,33 @@ export function FieldControl({ field, idPrefix, error, wide, disabled, tools }: 
 
   const off = disabled || field.disabled
   const radios = asRadios(field, options)
+  const need = missing && !error ? ' is-missing' : ''
   if (kind === 'checkboxes' || radios) {
+    const why = error && <p className="reg-error" id={errorId} role={below ? 'alert' : undefined}><CircleAlert size={16} aria-hidden="true" />{error}</p>
     // Checkbox values are kept comma-separated in field.value; a radio's is the one chosen.
     const chosen = radios ? [field.value] : field.value.split(',').map((v) => v.trim()).filter(Boolean)
     return (
-      <fieldset id={`${id}-group`} className={`reg-field reg-field-wide${error ? ' has-error' : ''}${field.hidden ? ' reg-is-hidden' : ''}`} aria-describedby={describedBy} disabled={off}>
-        <legend>{field.label}{field.optional && <span className="reg-optional"> (optional)</span>}</legend>
+      <fieldset id={`${id}-group`} className={`reg-field reg-field-wide${error ? ' has-error' : ''}${need}${field.hidden ? ' reg-is-hidden' : ''}`} aria-describedby={describedBy} disabled={off}>
+        <legend>{field.label}{field.optional && <span className="reg-optional"> (optional)</span>}{need && <RequiredMark />}</legend>
         {field.help && <p className="reg-hint" id={hintId}>{field.help}</p>}
-        {error && <p className="reg-error" id={errorId}><CircleAlert size={16} aria-hidden="true" />{error}</p>}
+        {hintList}
+        {!below && why}
         {tools && options.length > 0 && <div className="reg-tick-tools">{tools}</div>}
         {options.length ? (
           <div className={radios ? `reg-radios${inlineChoices(options.map(shown)) ? ' is-inline' : ''}` : 'reg-checks'}>
             {options.map((option, i) => {
-              const why = field.unavailable?.[option]
+              const taken = field.unavailable?.[option]
               return (
-                <label key={option} className={`reg-check${why ? ' is-unavailable' : ''}`}>
-                  <input id={i === 0 ? id : undefined} type={radios ? 'radio' : 'checkbox'} name={field.label} value={option} defaultChecked={chosen.includes(option)} disabled={Boolean(why)}
+                <label key={option} className={`reg-check${taken ? ' is-unavailable' : ''}`}>
+                  <input id={i === 0 ? id : undefined} type={radios ? 'radio' : 'checkbox'} name={field.label} value={option} defaultChecked={chosen.includes(option)} disabled={Boolean(taken)}
                     aria-invalid={error ? true : undefined} />
-                  <span>{shown(option)}{why && <small>{why}</small>}</span>
+                  <span>{shown(option)}{taken && <small>{taken}</small>}</span>
                 </label>
               )
             })}
           </div>
         ) : <p className="reg-hint">Add people first.</p>}
+        {below && why}
       </fieldset>
     )
   }
@@ -91,10 +141,11 @@ export function FieldControl({ field, idPrefix, error, wide, disabled, tools }: 
     className: 'reg-control', autoComplete: 'off', spellCheck: kind === 'textarea' ? undefined : false,
   }
   return (
-    <div className={`reg-field${isWide ? ' reg-field-wide' : ''}${field.half ? ' reg-field-half' : ''}${error ? ' has-error' : ''}${field.hideWhenThai ? ' reg-hide-thai' : ''}${field.hidden ? ' reg-is-hidden' : ''}`}>
+    <div className={`reg-field${isWide ? ' reg-field-wide' : ''}${field.half ? ' reg-field-half' : ''}${error ? ' has-error' : ''}${need}${field.hideWhenThai ? ' reg-hide-thai' : ''}${field.hidden ? ' reg-is-hidden' : ''}`}>
       {/* A passport field reads differently for someone using a Thai ID card; the form's class decides which shows. */}
-      <label htmlFor={id}>{field.thai ? <><span className="reg-when-passport">{field.label}</span><span className="reg-when-thai">{field.thai.label}</span></> : field.label}{field.optional && <span className="reg-optional"> (optional)</span>}</label>
+      <label htmlFor={id}>{field.thai ? <><span className="reg-when-passport">{field.label}</span><span className="reg-when-thai">{field.thai.label}</span></> : field.label}{field.optional && <span className="reg-optional"> (optional)</span>}{need && <RequiredMark />}</label>
       {(field.help || field.thai?.help) && <p className="reg-hint" id={hintId ?? `${id}-hint`}>{field.thai ? <><span className="reg-when-passport">{field.help}</span><span className="reg-when-thai">{field.thai.help}</span></> : field.help}</p>}
+      {hintList}
       {error && <p className="reg-error" id={errorId}><CircleAlert size={16} aria-hidden="true" />{error}</p>}
       {kind === 'select' && field.other ? (
         <SelectWithOther field={field} id={id} options={options} common={common} />
@@ -106,6 +157,18 @@ export function FieldControl({ field, idPrefix, error, wide, disabled, tools }: 
         </select>
       ) : kind === 'textarea' ? (
         <textarea {...common} rows={3} />
+      ) : kind === 'tel' ? (
+        <Suspense fallback={<><input {...common} key="loading" type="hidden" /><span className="reg-control" aria-hidden="true" /></>}>
+          <PhoneField id={id} name={field.label} label={field.label} value={field.value} disabled={off} describedBy={describedBy} invalid={Boolean(error)} home={field.home} onEdit={onEdit} />
+        </Suspense>
+      ) : kind === 'nationality' ? (
+        <Suspense fallback={<><input {...common} key="loading" type="hidden" /><span className="reg-control" aria-hidden="true" /></>}>
+          <NationalityField id={id} name={field.label} label={field.label} value={field.value} disabled={off} describedBy={describedBy} invalid={Boolean(error)} home={field.home} onEdit={onEdit} />
+        </Suspense>
+      ) : kind === 'id-number' ? (
+        <IdNumberField id={id} name={field.label} value={field.value} disabled={off} describedBy={describedBy} invalid={Boolean(error)} />
+      ) : field.follows ? (
+        <FollowingInput field={field} follows={field.follows} id={id} common={common} />
       ) : (
         <input {...common} type={kind} min={kind === 'number' ? 0 : field.min} max={field.max} inputMode={kind === 'number' ? 'numeric' : undefined} />
       )}
@@ -218,12 +281,15 @@ export function TextField({ name, label, hint, error, idPrefix = 'acc', ...input
   )
 }
 
-/** Set by the registration workspace while a form has unsaved changes, so signing out asks first. */
-export const unsavedWork = { current: false }
+/** Set by the registration workspace while a form has unsaved changes, so signing out asks first; `ask` asks, and saves if wanted. */
+export const unsavedWork: { current: boolean; ask?: (leave: () => void) => void } = { current: false }
 
 /** Who is signed in and the way out, at the top right of the page header. */
 export function SessionBar({ user, onSignOut }: { user?: User | null; onSignOut?: () => void }) {
-  const signOut = () => { if (!unsavedWork.current || window.confirm('Your changes are not saved yet. Sign out anyway?')) onSignOut?.() }
+  const signOut = () => {
+    if (unsavedWork.current && unsavedWork.ask) unsavedWork.ask(() => onSignOut?.())
+    else onSignOut?.()
+  }
   if (!user) return null
   return (
     <div className="reg-head-session">

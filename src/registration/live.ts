@@ -9,11 +9,52 @@ const shirtLabels = Object.fromEntries(Object.entries(shirtChest).map(([size, cm
 const shirtHelp = 'Each size shows its chest measurement.'
 
 export const roleToLabel: Record<MemberRole, string> = { contestant: 'Contestant', observer: 'Observer', team_leader: 'Team Leader', jury: 'Jury member', volunteer: 'Volunteer' }
-const labelToRole: Record<string, MemberRole> = { Contestant: 'contestant', Observer: 'observer' }
+const labelToRole: Record<string, MemberRole> = { Contestant: 'contestant', Observer: 'observer', 'Team Leader': 'team_leader' }
+/** The role chosen in a person's Role field, if it is one of the roles that can be chosen there. */
+export const roleFromLabel = (label: string): MemberRole | undefined => labelToRole[label]
 
 
 /** `hasDiet` is the Yes/No question before the diet list; it has no column of its own (People, 17 Dec 2026). */
 type MemberFieldDef = Field & { key: keyof Member | 'hasDiet'; roles?: MemberRole[] }
+
+/** The contest accessibility question, word for word from RegSy (IOL Board, 21 Dec 2026), and its details box. */
+export const ACCESS_ANSWER = 'Does the student have any accessibility requirements for the individual or team contests?'
+export const ACCESS_DETAILS = 'Contest accessibility requirements'
+
+/** The IOL Board's rooming wording (16 Nov 2026), shown under Gender for room allocation since 21 Dec 2026. */
+const genderHelp = 'We are committed to ensuring that all participants, including trans and non-binary contestants, feel safe, comfortable, and welcome in their accommodation arrangements. Therefore, if any of the participants has specific justifiable accommodation requests or access requirements, please outline them in Review and requests. This may include, but is not limited to:'
+const genderHelpList = [
+  'requests to share a room with a specific contestant from the same country/territory whom they know well,',
+  'requests to avoid sharing a room with contestants from another country/territory whom they do not know,',
+  'preferences regarding sharing a room with contestants of their gender assigned at birth,',
+  'requests for a single room or any alternative accommodation arrangements that would support their wellbeing.',
+]
+
+/** The age rules (IOL Board, 21 Dec 2026), as on the server (server/lib.js ageProblem). */
+const ARRIVAL_DAY = '2027-07-21'
+const INDIVIDUAL_CONTEST_DAY = '2027-07-23'
+const yearsOn = (dateOfBirth: string, day: string) => {
+  const [by, bm, bd] = dateOfBirth.slice(0, 10).split('-').map(Number)
+  const [y, m, d] = day.split('-').map(Number)
+  return y - by - (m < bm || (m === bm && d < bd) ? 1 : 0)
+}
+/** What is wrong with a date of birth for this role, if anything. */
+export function ageProblem(role: MemberRole, dateOfBirth?: string | null) {
+  if (!dateOfBirth) return null
+  const onArrival = yearsOn(dateOfBirth, ARRIVAL_DAY)
+  if (role === 'contestant' && yearsOn(dateOfBirth, INDIVIDUAL_CONTEST_DAY) >= 20) return 'Contestants must be under 20 on 23 July 2027, the day of the individual contest.'
+  if ((role === 'team_leader' || role === 'volunteer') && onArrival < 20 && onArrival >= 8) return `${role === 'team_leader' ? 'Team Leaders' : 'Volunteers'} must be adults under Thai law: 20 or over on 21 July 2027, the arrival day.`
+  if (onArrival < 8) return 'This date of birth makes them younger than 8 on 21 July 2027.'
+  return null
+}
+/** The dates of birth a role can have, for the calendar: contestants under 20 on 23 July 2027, adults 20 or over on 21 July 2027. */
+const birthRange = (role: MemberRole) => (role === 'contestant' ? { min: '2007-07-24', max: '2019-07-21' }
+  : role === 'team_leader' || role === 'volunteer' ? { min: '1920-01-01', max: '2007-07-21' } : { min: '1920-01-01', max: '2019-07-21' })
+const birthHelp: Partial<Record<MemberRole, string>> = {
+  contestant: 'Contestants must be under 20 on 23 July 2027, the day of the individual contest. It also decides their consent form: anyone under 20 on 21 July 2027 needs a parent or guardian to sign.',
+  team_leader: 'Team Leaders must be adults under Thai law: 20 or over on 21 July 2027, the arrival day.',
+  volunteer: 'Volunteers must be adults under Thai law: 20 or over on 21 July 2027, the arrival day.',
+}
 
 /** The one tick of the Thai national field. */
 export const THAI_ID = 'I am a Thai national and will use my Thai ID card instead of a passport'
@@ -23,24 +64,37 @@ export const DIET_ANSWER = 'Special diet or food allergy'
 export const DIET_LIST = 'Diet and allergies'
 export const NO_DIET = 'No special diet'
 
+/** The name every person gives; the display and badge names are the same unless ticked otherwise. */
+export const OFFICIAL_NAME = 'Official name'
+/** The name of the box under a display or badge name, in the form. */
+export const ownNameKey = (label: string) => `${label} is different`
+
 /** Every person field, which member column it maps to, and which roles see it. */
 const memberFieldDefs: MemberFieldDef[] = [
-  // Team Leaders show in the list, greyed out: Team and observers names them and adds them to People (testers'
-  // feedback, 14 Dec 2026; meeting of 15 Dec 2026).
-  { key: 'role', label: 'Role', value: '', kind: 'select', roles: ['contestant', 'observer'], help: 'Contestant or observer. Team Leaders are named in Team and observers, which adds them to this list.', unavailable: { 'Team Leader': 'named in Team and observers' } },
-  { key: 'teamId', label: 'Team assignment', value: '', kind: 'select', roles: ['contestant'], help: 'Each team has four contestants.' },
-  { key: 'email', label: 'Email', value: '', kind: 'email', roles: ['observer'], help: 'Receives their own invitation letter and badge notices.' },
-  { key: 'displayName', label: 'Display name', value: '', help: 'May appear on the IOL website and in the official programme.' },
-  { key: 'badgeName', label: 'Badge name', value: '', help: 'Printed large on the lanyard badge, in Latin letters (or Thai, Chinese, Japanese or Korean). Usually a first or preferred name.' },
-  { key: 'officialName', label: 'Official name', value: '', help: 'As it should appear on certificates, in Latin letters (or Thai, Chinese, Japanese or Korean).' },
+  // Team Leaders are added here too, after the payment, as some countries do not know them earlier (IOL Board, 21 Dec
+  // 2026); a national representative who leads a team is added from Team and observers.
+  { key: 'role', label: 'Role', value: '', kind: 'select', roles: ['contestant', 'observer', 'team_leader'], help: 'Contestant, observer or Team Leader. Each team has one Team Leader.' },
+  { key: 'teamId', label: 'Team assignment', value: '', kind: 'select', roles: ['contestant', 'team_leader'], help: 'Each team has four contestants.' },
+  // No email for observers (IOL Board, 21 Dec 2026): the organisers write to the national representative only.
+  // One name to type (meeting of 22 Dec 2026): the official name. The display and badge names copy it, greyed out,
+  // unless their box is ticked. "Usually a first or preferred name" went (IOL Board, 21 Dec 2026).
+  { key: 'officialName', label: OFFICIAL_NAME, value: '', help: 'As it should appear on certificates, in Latin letters (or Thai, Chinese, Japanese or Korean).' },
+  { key: 'displayName', label: 'Display name', value: '', half: true, help: 'May appear on the IOL website and in the official programme.', follows: { field: OFFICIAL_NAME, tick: 'Use a different display name' } },
+  { key: 'badgeName', label: 'Badge name', value: '', half: true, help: 'Printed large on the lanyard badge, in Latin letters (or Thai, Chinese, Japanese or Korean).', follows: { field: OFFICIAL_NAME, tick: 'Use a different badge name' } },
   // Thai nationals may use their Thai ID card instead (the professor, 30 Nov 2026): the same columns, other labels.
   { key: 'idDocument', label: 'Thai national', value: '', kind: 'checkboxes', optional: true, options: [THAI_ID] },
+  // Before the number, which is checked against it; chosen from a list (the user, 22 Dec 2026).
+  { key: 'passportNationality', label: 'Nationality (country)', value: '', kind: 'nationality', hideWhenThai: true, help: 'The country that issued the passport.' },
   { key: 'passportName', label: 'Passport name', value: '', half: true, help: 'Exactly as printed in the passport.', thai: { label: 'Name on Thai ID card', help: 'In English, exactly as printed on the card.' } },
-  { key: 'passportNumber', label: 'Passport number', value: '', half: true, thai: { label: 'Thai ID card number', help: 'The 13 digits on the card.' } },
-  { key: 'passportNationality', label: 'Passport nationality', value: '', hideWhenThai: true },
-  { key: 'dateOfBirth', label: 'Date of birth', value: '', kind: 'date', help: 'Confirms contestant eligibility, and decides which consent form they need: if they are under 18 on 21 July 2027, a parent or guardian signs.' },
+  { key: 'passportNumber', label: 'Passport number', value: '', kind: 'id-number', half: true, help: 'Letters and digits, as printed.', thai: { label: 'Thai ID card number', help: 'The 13 digits on the card.' } },
+  { key: 'dateOfBirth', label: 'Date of birth', value: '', kind: 'date' },
+  // The phone for the IOL 2027 WhatsApp groups (IOL Board, 21 Dec 2026): everyone but contestants.
+  { key: 'mobileWhatsapp', label: 'Phone (WhatsApp)', value: '', kind: 'tel', roles: ['team_leader', 'observer', 'jury', 'volunteer'], help: 'Choose the country, then enter the number. Used to add them to the IOL 2027 WhatsApp groups.' },
   { key: 'examLanguage', label: 'Individual contest language', value: '', kind: 'select', roles: ['contestant'] },
-  { key: 'genderForRoomAllocation', label: 'Gender for room allocation', value: '', kind: 'select', help: 'Used only for rooming and safeguarding.' },
+  // Right after the language, as in RegSy (IOL Board, 21 Dec 2026): Yes or No, then what they need.
+  { key: 'contestAccessNeeds', label: ACCESS_ANSWER, value: '', kind: 'radio', options: ['No', 'Yes'], roles: ['contestant'] },
+  { key: 'contestAccessNotes', label: ACCESS_DETAILS, value: '', kind: 'textarea', roles: ['contestant'], help: 'What the student needs during the contests.' },
+  { key: 'genderForRoomAllocation', label: 'Gender for room allocation', value: '', kind: 'select', help: genderHelp, helpList: genderHelpList },
   { key: 'tshirtSize', label: 'T-shirt size', value: '', kind: 'select', half: true, optionLabels: shirtLabels, help: shirtHelp },
   { key: 'poloSize', label: 'Polo shirt size', value: '', kind: 'select', half: true, optionLabels: shirtLabels, help: shirtHelp },
   // Needs, not preferences (testers' feedback, 14 Dec 2026; meeting of 15 Dec 2026): religious and vegetarian diets,
@@ -51,33 +105,43 @@ const memberFieldDefs: MemberFieldDef[] = [
   { key: 'foodAllergyNotes', label: 'Food details', value: '', kind: 'textarea', optional: true, help: 'Opens when you tick an allergy: which foods, and how serious the reaction is.' },
   // Optional, left blank when there is nothing (feedback of 17 Dec 2026): typing "None" was a chore for most people.
   { key: 'medicalAccessibilityNotes', label: 'Medical or accessibility notes', value: '', kind: 'textarea', optional: true, help: 'Conditions, medicines or access needs the organisers should know about. Leave it blank if there are none.' },
-  // Name and phone as two fields (meeting of 17 Dec 2026), side by side as a pair.
-  { key: 'emergencyContact', label: 'Emergency contact name', value: '', half: true, help: 'Someone we can reach during the event.' },
-  { key: 'emergencyContactPhone', label: 'Emergency contact phone', value: '', kind: 'tel', half: true, help: 'With the country code, for example +66 81 234 5678.' },
+  // No emergency contact (IOL Board, 21 Dec 2026): everyone's at IOL is their Team Leader.
 ]
 
 /** Whose record this is: the account holder's own (a jury member or volunteer), or someone in the delegation. */
-const isSelf = (role: MemberRole) => role === 'jury' || role === 'volunteer'
+export const isSelf = (role: MemberRole) => role === 'jury' || role === 'volunteer'
 const languageHelp = (data: DelegationData, what: string) => (data.event.languagesLocked
   ? `Contest languages could be changed until ${longDate(data.event.languageLock)}. To change it now, email the organisers.`
   : `${what} You can change it until ${longDate(data.event.languageLock)}.`)
 
-function memberDefs(role: MemberRole, data: DelegationData) {
+/** The national representative's own Team Leader record, which Team and observers adds and places in a team. */
+export const isOwnLeader = (member: Partial<Member> & { role: MemberRole }, data: DelegationData) => member.role === 'team_leader'
+  && Boolean(member.email) && member.email!.toLowerCase() === data.delegation.teamLeaderEmail.toLowerCase()
+
+function memberDefs(role: MemberRole, data: DelegationData, own = false) {
   const country = (data.delegation.kind ?? 'country') === 'country'
   return memberFieldDefs
-    // The role of a Team Leader (named in Team and observers), a jury member's or volunteer's own record, and a jury
-    // member's observer is fixed; so is the observer's team, which Team and observers sets.
-    .filter((def) => (!def.roles || def.roles.includes(role)) && !(def.key === 'role' && (!country || role === 'team_leader' || isSelf(role))))
+    // The role of the national representative's own Team Leader record, of a jury member's or volunteer's own record,
+    // and of a jury member's observer is fixed, and so is the team the national representative leads.
+    .filter((def) => (!def.roles || def.roles.includes(role)) && !(def.key === 'role' && (!country || own || isSelf(role))) && !(def.key === 'teamId' && own))
     .map((def): MemberFieldDef => {
       if (def.key === 'examLanguage') return { ...def, disabled: data.event.languagesLocked, help: languageHelp(data, 'The language of their individual contest paper. Not in the list? Email the organisers.') }
       if (def.key === 'diet') return { ...def, options: data.options.diets.filter((d) => d !== NO_DIET) }
-      if (def.key === 'dateOfBirth' && role !== 'contestant') return { ...def, help: undefined }
+      if (def.key === 'dateOfBirth') return { ...def, ...birthRange(role), help: birthHelp[role] }
+      if (def.key === 'teamId' && role === 'team_leader') return { ...def, help: 'The team they lead. Each team has one Team Leader.' }
+      if (def.key === 'passportNationality') return { ...def, home: country ? data.delegation.countryTerritory : undefined }
+      if (def.key === 'mobileWhatsapp') return { ...def, home: country ? data.delegation.countryTerritory : undefined, ...(isSelf(role) ? { help: 'Choose the country, then enter the number. Used to add you to the IOL 2027 WhatsApp groups.' } : {}) }
       return def
     })
 }
 
 export function personFields(member: Partial<Member> & { role: MemberRole }, data: DelegationData): Field[] {
-  return memberDefs(member.role, data).map((def) => {
+  const own = isOwnLeader(member, data)
+  // Each team has one Team Leader: a team that has one already cannot take another.
+  const ledBy = (teamId: string) => data.members.find((m) => m.role === 'team_leader' && m.teamId === teamId && m.id !== member.id)
+  const taken = Object.fromEntries(data.teams.filter((t) => ledBy(t.id)).map((t) => [t.name, `led by ${ledBy(t.id)!.displayName}`]))
+  const allLed = data.teams.length > 0 && data.teams.every((t) => ledBy(t.id))
+  return memberDefs(member.role, data, own).map((def) => {
     const diet = member.diet ?? []
     const hasNeeds = diet.some((d) => d !== NO_DIET)
     let value = def.key === 'hasDiet' ? (!diet.length ? '' : hasNeeds ? 'Yes' : 'No') : String(member[def.key] ?? '')
@@ -85,25 +149,37 @@ export function personFields(member: Partial<Member> & { role: MemberRole }, dat
     if (def.key === 'teamId') value = data.teams.find((t) => t.id === member.teamId)?.name ?? ''
     if (def.key === 'diet') value = diet.filter((d) => d !== NO_DIET).join(', ')
     if (def.key === 'idDocument') value = member.idDocument === 'thai_id' ? THAI_ID : ''
+    if (def.key === 'contestAccessNeeds') value = member.contestAccessNeeds === true ? 'Yes' : member.contestAccessNeeds === false ? 'No' : ''
     const options = def.key === 'teamId' ? data.teams.map((t) => t.name) : def.key === 'role' ? ['Contestant', 'Observer', 'Team Leader']
       : def.key === 'examLanguage' ? languageOptions(value) : def.options
     const { key: _key, roles: _roles, ...field } = def
+    // Same as the official name, or, on a record with no official name yet, the same as its display name.
+    if (field.follows) {
+      const same = member.officialName || member.displayName || ''
+      const own = Boolean(value) && value !== same
+      return { ...field, value: own ? value : same, follows: { ...field.follows, own } }
+    }
+    if (def.key === 'role' && allLed && member.role !== 'team_leader') return { ...field, value, options, unavailable: { 'Team Leader': 'each team has its Team Leader' } }
+    if (def.key === 'teamId' && member.role === 'team_leader') return { ...field, value, options, unavailable: taken }
     // The food details box stays greyed out until "Other" or an allergy is ticked (meeting of 24 Nov 2026), so nothing
     // stray is typed there; Workspace opens it as the boxes are ticked.
     if (def.key === 'foodAllergyNotes') return { ...field, value, options, hidden: !hasNeeds, disabled: !needsFoodDetails(diet) }
     if (def.key === 'diet') return { ...field, value, options, hidden: !hasNeeds }
+    if (def.key === 'contestAccessNotes') return { ...field, value, options, hidden: member.contestAccessNeeds !== true }
     return { ...field, value, options }
   })
 }
 
 /** Required details that are still empty, as the server checks them (server/lib.js missingMemberDetails). */
 export function missingPersonFields(member: Partial<Member> & { role: MemberRole }, data: DelegationData) {
-  const gaps = memberDefs(member.role, data)
-    .filter((def) => !def.optional && def.key !== 'diet' && def.key !== 'hasDiet' && !(def.hideWhenThai && member.idDocument === 'thai_id') && !String(member[def.key] ?? '').trim())
-    .map((def) => (member.idDocument === 'thai_id' && def.thai ? def.thai.label : def.label))
+  const gaps = memberDefs(member.role, data, isOwnLeader(member, data))
+    .filter((def) => !def.optional && !def.follows && def.key !== 'diet' && def.key !== 'hasDiet' && def.key !== 'contestAccessNotes' && !(def.hideWhenThai && member.idDocument === 'thai_id') && !String(member[def.key] ?? '').trim())
+    .map((def) => (member.idDocument === 'thai_id' && def.thai ? def.thai.label : def.key === 'contestAccessNeeds' ? 'Contest accessibility' : def.label))
   const diet = member.diet ?? []
   if (!diet.length) gaps.push(DIET_ANSWER)
   else if (needsFoodDetails(diet) && !String(member.foodAllergyNotes ?? '').trim()) gaps.push('Food details')
+  if (member.role === 'contestant' && member.contestAccessNeeds === true && !String(member.contestAccessNotes ?? '').trim()) gaps.push(ACCESS_DETAILS)
+  if (ageProblem(member.role, member.dateOfBirth) && !gaps.includes('Date of birth')) gaps.push('Date of birth')
   return gaps
 }
 
@@ -153,16 +229,23 @@ export function personRecord(member: Member, data: DelegationData): PortalRecord
   const room = member.role === 'contestant' ? []
     : [{ label: 'Single room', value: member.roomTypePreference === 'single' ? 'Yes' : member.roomTypePreference === 'shared' ? 'No, shares a twin room' : 'Not chosen yet',
       help: member.roomTypePreference ? `Chosen in ${setupStep}. Change it there.` : `Choose it in ${setupStep}.` }]
-  const role = member.role === 'team_leader'
-    ? [{ label: 'Role', value: `Team Leader${team ? `, ${team.name}` : ''}`, help: 'Team Leaders are named in Team and observers. Change them there.' }]
+  // The national representative's own record: their role and team come from Team and observers.
+  const role = isOwnLeader(member, data)
+    ? [{ label: 'Role', value: `Team Leader${team ? `, ${team.name}` : ''}`, help: 'You, as chosen in Team and observers. Change it there.' }]
     : []
   // Same name as someone else here (testers' feedback, 14 Dec 2026): pointed out, not refused.
   const twins = sameNameAs(member, data.members)
+  // A date of birth saved before the age rules (IOL Board, 21 Dec 2026) that does not meet them.
+  const age = ageProblem(member.role, member.dateOfBirth)
+  const notices = [
+    age && `${age} Please check the date of birth.`,
+    twins.length && `Same name as ${listNames(twins.map((m) => `${m.displayName} (${roleToLabel[m.role]})`))}. Please check this is not the same person entered twice. If they are two people with the same name, carry on.`,
+  ].filter(Boolean)
   return {
     id: member.id,
     label: member.displayName,
     meta: `${roleToLabel[member.role]}${team && member.role !== 'observer' ? ` · ${team.name}` : ''}`,
-    notice: twins.length ? `Same name as ${listNames(twins.map((m) => `${m.displayName} (${roleToLabel[m.role]})`))}. Please check this is not the same person entered twice. If they are two people with the same name, carry on.` : undefined,
+    notice: notices.length ? notices.join(' ') : undefined,
     status: missing.length ? 'attention' : 'complete',
     issue: missing.length ? (missing.length === 1 ? `${missing[0]} missing` : `${missing.length} details missing`) : undefined,
     missing,
@@ -172,12 +255,15 @@ export function personRecord(member: Member, data: DelegationData): PortalRecord
 }
 
 /** Reads the person form back into member columns. Empty strings clear a value. */
-export function personPayload(form: FormData, role: MemberRole, data: DelegationData) {
+export function personPayload(form: FormData, role: MemberRole, data: DelegationData, own = false) {
   const payload: Record<string, string | string[] | boolean | null> = {}
-  for (const def of memberDefs(role, data)) {
+  for (const def of memberDefs(role, data, own)) {
     if (def.disabled) continue
     if (def.key === 'hasDiet') continue
     if (def.key === 'diet') { payload.diet = dietOf(form); continue }
+    if (def.key === 'contestAccessNeeds') { const answer = String(form.get(ACCESS_ANSWER) ?? ''); payload.contestAccessNeeds = answer === 'Yes' ? true : answer === 'No' ? false : null; continue }
+    // The details go only with Yes; with No, anything left there is cleared.
+    if (def.key === 'contestAccessNotes' && String(form.get(ACCESS_ANSWER) ?? '') !== 'Yes') { payload.contestAccessNotes = null; continue }
     if (def.key === 'idDocument') { payload.idDocument = form.getAll(def.label).length ? 'thai_id' : 'passport'; continue }
     // Food details only go with "Other" or an allergy; with neither, anything left there is cleared.
     if (def.key === 'foodAllergyNotes' && !needsFoodDetails(dietOf(form))) { payload.foodAllergyNotes = null; continue }
@@ -200,7 +286,7 @@ export function teamRecord(team: Team, data: DelegationData): PortalRecord {
     issue: team.contestLanguage ? undefined : 'Contest language missing',
     facts: [
       { label: 'Team code', value: team.code },
-      { label: 'Team Leader', value: leader?.displayName ?? 'Not named yet', help: leader ? undefined : 'Name them in Team and observers.' },
+      { label: 'Team Leader', value: leader?.displayName ?? 'Not added yet', help: leader ? undefined : 'Add them in People.' },
       { label: 'Contestants', value: contestants.join(', ') || 'None assigned yet', help: contestants.length ? undefined : 'Assign contestants to this team in People.' },
     ],
     fields: [
@@ -228,6 +314,13 @@ export const transferDays = (event: { hotelFirstNight: string; hotelLastNight: s
 export const tripComplete = (trip?: TravelRecord) => Boolean(trip && trip.localDate && trip.localTime
   && (trip.transport === 'own' || (trip.travelPoint && trip.flightServiceNumber)))
 
+/** What a trip still needs, by the names of its fields. */
+export const missingTripFields = (direction: 'arrival' | 'departure', trip: Pick<TravelRecord, 'transport' | 'travelPoint' | 'flightServiceNumber' | 'localDate' | 'localTime'>) => [
+  trip.transport !== 'own' && !trip.travelPoint && airportLabel(direction),
+  trip.transport !== 'own' && !trip.flightServiceNumber && 'Flight number',
+  !trip.localDate && 'Date', !trip.localTime && 'Time',
+].filter((x): x is string => Boolean(x))
+
 /**
  * One arrival or departure. `number` tells several trips in the same direction apart (Arrival 1, Arrival 2), and
  * `mode` is the transport chosen in the open form, which decides whether the airport and flight are asked.
@@ -249,7 +342,10 @@ export function tripRecord(direction: 'arrival' | 'departure', trip: TravelRecor
   }
   // Saved with the organisers' transfer before it ran on one day only: to be changed to your own way, or another date.
   const wrongDay = Boolean(trip && trip.transport === 'organisers' && trip.localDate && trip.localDate !== transferDay)
-  const complete = tripComplete(trip) && !wrongDay
+  // Saved before travel dates were kept within the Olympiad, 21 to 28 July 2027 (IOL Board, 21 Dec 2026).
+  const outside = Boolean(trip?.localDate && (trip.localDate < options.travelWindow.first || trip.localDate > options.travelWindow.last))
+  const complete = tripComplete(trip) && !wrongDay && !outside
+  const missing = trip && !complete ? missingTripFields(direction, { ...trip, transport }) : []
   const changes = event.travelLocked ? `Closed on ${longDate(event.travelDeadline)}: email the organisers to change a flight` : `Open until ${longDate(event.travelDeadline)}`
   const own = transport === 'own'
   return {
@@ -257,7 +353,8 @@ export function tripRecord(direction: 'arrival' | 'departure', trip: TravelRecor
     label: `${direction === 'arrival' ? 'Arrival' : 'Departure'}${number ? ` ${number}` : ''}`,
     meta: complete ? `${trip!.transport === 'own' ? 'Own way' : trip!.flightServiceNumber} · ${new Date(`${trip!.localDate}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}` : 'Add after booking',
     status: complete ? 'complete' : 'later',
-    issue: wrongDay ? `Transfer runs on ${longDate(transferDay)} only` : trip && !complete ? 'Incomplete' : undefined,
+    issue: wrongDay ? `Transfer runs on ${longDate(transferDay)} only` : outside ? 'Date outside 21–28 July' : trip && !complete ? 'Incomplete' : undefined,
+    missing: missing.length ? missing : undefined,
     facts: own ? [{ label: 'Changes', value: changes }] : direction === 'arrival'
       ? [
         { label: 'Meeting point', value: 'Sent after you submit flights' },
@@ -277,10 +374,12 @@ export function tripRecord(direction: 'arrival' | 'departure', trip: TravelRecor
       // The airport and the flight first, then the date and time side by side (UX overhaul, 17 Dec 2026).
       ...(own ? [] : [
         { label: airportLabel(direction), value: trip?.travelPoint && options.airports.includes(trip.travelPoint) ? trip.travelPoint : '', kind: 'select' as const, options: options.airports, disabled: event.travelLocked },
-        { label: 'Flight number', value: trip?.flightServiceNumber ?? '', disabled: event.travelLocked, help: 'For example TG 661.' },
+        // The flight that lands in or leaves Bangkok (IOL Board, 21 Dec 2026), not an earlier or later connection.
+        { label: 'Flight number', value: trip?.flightServiceNumber ?? '', disabled: event.travelLocked,
+          help: direction === 'arrival' ? 'The last leg of the journey: the flight that lands in Bangkok. For example TG 661.' : 'The first leg of the journey: the flight that leaves Bangkok. For example TG 660.' },
       ]),
       { label: 'Date', value: own ? trip?.localDate ?? '' : transferDay, kind: 'date', half: true, min: options.travelWindow.first, max: options.travelWindow.last, disabled: event.travelLocked || !own,
-        help: own ? `The day you ${direction === 'arrival' ? 'reach the hotel' : 'leave the hotel'}.` : `Fixed: the organisers’ ${direction === 'arrival' ? 'pickup' : 'drop-off'} runs on this day only.` },
+        help: own ? `The day you ${direction === 'arrival' ? 'reach the hotel' : 'leave the hotel'}, from 21 to 28 July 2027.` : `Fixed: the organisers’ ${direction === 'arrival' ? 'pickup' : 'drop-off'} runs on this day only.` },
       { label: 'Time', value: trip?.localTime?.slice(0, 5) ?? '', kind: 'time', half: true, disabled: event.travelLocked,
         help: own ? `About when you ${direction === 'arrival' ? 'reach the hotel' : 'leave the hotel'}, Bangkok time.` : `Bangkok local time when the flight ${direction === 'arrival' ? 'lands' : 'leaves'}.` },
       { label: 'People on this trip', value: chosen.join(', '), kind: 'checkboxes', options: members.map((m) => m.displayName), unavailable, disabled: event.travelLocked,

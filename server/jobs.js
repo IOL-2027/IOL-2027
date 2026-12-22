@@ -13,7 +13,7 @@ import { HttpError } from './auth.js'
 import { badgeCounts } from './badge-admin.js'
 import { bangkokDate, missingTravel, sendBadgesIfSettled } from './badges.js'
 import { buildReminderEmail, buildSummaryEmail, retryDueEmails, sendEmail } from './email.js'
-import { delegationFees, loadSettings } from './fees.js'
+import { loadSettings } from './fees.js'
 import { asyncHandler, portalUrl, query, requireDb } from './lib.js'
 
 const audience = process.env.JOBS_AUDIENCE
@@ -106,12 +106,13 @@ async function reminders(now) {
   const paid = async (id) => (await query(`SELECT 1 FROM payments WHERE delegation_id = $1 AND status IN ('awaiting_review', 'approved') LIMIT 1`, [id])).rowCount > 0
   const rules = [
     { key: 'reminder_early_bird', deadline: fees.earlyBirdEnds, title: 'The early bird rate ends soon', lead: 'To keep the early bird rate, transfer the fees by', step: 'payment',
-      items: async (d) => ((d.kind === 'country' || delegationFees(fees, d).total > 0) && !(await paid(d.id)) ? ['Transfer the fees and upload the bank’s proof of transfer'] : []) },
+      // Countries only: the early bird rate is for team fees, so it means nothing to jury members and volunteers (IOL Board, 21 Dec 2026).
+      items: async (d) => (d.kind === 'country' && !(await paid(d.id)) ? ['Transfer the fees and upload the bank’s proof of transfer'] : []) },
     { key: 'reminder_registration_end', deadline: fees.registrationEnds, title: 'Registration closes soon', lead: 'Please finish and submit your registration by', step: 'submit',
       items: async (d) => (d.registration_status === 'draft' ? (await missingFor(d.id)).missing : []) },
     { key: 'reminder_people', deadline: event.peopleDeadline, title: 'Everyone’s details are due soon', lead: 'Please complete everyone’s details in People by', step: 'people',
-      // Only what is entered in People: each person's gaps, contestants per team, observers. Travel, consent forms, team
-      // languages, Team Leaders' names and the invoice have their own steps (release check, 29 Nov 2026).
+      // Only what is entered in People: each person's gaps, Team Leaders and contestants per team, observers. Travel,
+      // consent forms, team languages and the invoice have their own steps (release check, 29 Nov 2026).
       items: async (d) => (await missingFor(d.id)).missing.filter((item) => item.includes(':') && !/^(Invoice|Travel|Consent forms|Team Leaders):/.test(item) && !/: working language missing$/.test(item)) },
     { key: 'reminder_travel', deadline: event.travelDeadline, title: 'Flight details are due soon', lead: 'Please add everyone’s arrival and departure in Travel by', step: 'travel',
       items: async (d) => missingTravel(d.id) },

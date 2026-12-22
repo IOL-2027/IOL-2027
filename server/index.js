@@ -21,9 +21,11 @@ import {
   checkPasswordRules, createSession, destroySession, filterMember, hashPassword, loginBlocked, recordLogin,
   requireAuth, requireRequestHeader, requireRole, requireVerified, sessionMiddleware, verifyPassword,
 } from './auth.js'
+import { cleanPhone } from './phone.js'
+import { checkPassportNumber, checkThaiId, cleanNationality } from './identity.js'
 import { delegationFees, feeTier, loadSettings, maxObservers, needsGuardianConsent, pastEarlyBirdGrace } from './fees.js'
 import {
-  asyncHandler, buildUpdate, camelizeRow, camelizeRows, hashToken, insertAudit, isEmail, missingMemberDetails,
+  ageProblem, asyncHandler, buildUpdate, camelizeRow, camelizeRows, hashToken, insertAudit, isEmail, missingMemberDetails,
   exposeDevCodes, optionalNumber, optionalString, pool, query, requireDb, requiredString, requirePrintable, portalUrl, withTransaction,
 } from './lib.js'
 import { issuePasswordCode, issueVerificationCode } from './codes.js'
@@ -110,8 +112,10 @@ function normalizeRole(role) {
 const DIET_OPTIONS = ['No special diet', 'Vegetarian', 'Vegan', 'Halal', 'Kosher', 'Nut allergy', 'Seafood or shellfish allergy', 'Other food allergy']
 // Airport pickup and drop-off are from these two airports only.
 const AIRPORTS = ['Suvarnabhumi Airport (BKK)', 'Don Mueang Airport (DMK)']
-// Flights are checked against a window around the programme (21 to 28 July 2027).
-const TRAVEL_WINDOW = { first: '2027-07-07', last: '2027-08-11' }
+// Arrivals and departures fall within the Olympiad, 21 to 28 July 2027 (IOL Board, 21 Dec 2026): the date is the day
+// someone reaches or leaves the hotel, so those who come early or stay on still give a date in this window.
+const TRAVEL_WINDOW = { first: '2027-07-21', last: '2027-07-28' }
+const ORGANISER_TRAVEL_WINDOW = { first: '2027-07-07', last: '2027-08-11' }
 /** The days of the organisers' airport transfers: arrivals on the first hotel night, departures the day after the last. */
 const transferDays = (event) => {
   const after = new Date(`${event.hotelLastNight}T12:00:00Z`); after.setUTCDate(after.getUTCDate() + 1)
@@ -498,7 +502,7 @@ app.get('/api/registration/delegations/:delegationId', ...signedIn, delegationAc
 
 app.patch('/api/registration/delegations/:delegationId', ...signedIn, delegationAccess('write'), asyncHandler(async (req, res) => {
   const body = { ...req.body }
-  const current = (await query('SELECT number_of_teams, number_of_observers, fee_category, single_rooms, kind, needs_accommodation, registration_status FROM delegations WHERE id = $1', [req.params.delegationId])).rows[0]
+  const current = (await query('SELECT number_of_teams, number_of_observers, fee_category, single_rooms, kind, needs_accommodation, registration_status, national_representative_name FROM delegations WHERE id = $1', [req.params.delegationId])).rows[0]
   if (!current) throw new HttpError(404, 'Delegation not found.')
   const country = current.kind === 'country'
   // A jury member registers themselves and may bring one observer; a volunteer comes alone.
@@ -528,16 +532,23 @@ app.patch('/api/registration/delegations/:delegationId', ...signedIn, delegation
   }
   const teams = body.numberOfTeams ?? current.number_of_teams
   const perTeam = fees.maxObserversPerTeam
+  // More observers than that are agreed by email, case by case, and added by the organisers from the back office (IOL
+  // Board, 21 Dec 2026), so the limit is the country's, not theirs.
+  // A representative keeps (or cuts) the observers already agreed for a team, but cannot add past the limit.
+  const extraAllowed = DELEGATION_ADMINS.includes(req.user.role)
+  const savedTeams = Array.isArray(current.single_rooms?.observerTeams) ? current.single_rooms.observerTeams.slice(0, current.number_of_observers ?? 0) : []
+  const teamLimit = (t) => Math.max(perTeam, savedTeams.filter((x) => x === t).length)
   // Observers are added team by team in Team and observers: observerTeams says which team each one comes with (0 for
   // the first, 1 for the second), at most perTeam a team, and sets the number of observers.
   if ('observerTeams' in body) {
     const list = body.observerTeams
     if (!Array.isArray(list) || list.some((t) => !Number.isInteger(t) || t < 0 || t >= teams)) throw new HttpError(400, 'Each observer must come with one of your teams.')
-    if (TEAM_LETTERS.some((_, t) => list.filter((x) => x === t).length > perTeam)) throw new HttpError(400, `Up to ${perTeam} ${perTeam === 1 ? 'observer' : 'observers'} per team.`)
+    if (list.length > 20) throw new HttpError(400, 'Too many observers.')
+    if (!extraAllowed && TEAM_LETTERS.some((_, t) => list.filter((x) => x === t).length > teamLimit(t))) throw new HttpError(400, `Up to ${perTeam} ${perTeam === 1 ? 'observer' : 'observers'} per team. To ask for more, email the organisers at iol2027.th@gmail.com.`)
     body.numberOfObservers = list.length
   } else if ('numberOfObservers' in body) {
     const observers = Number(body.numberOfObservers)
-    const most = maxObservers(fees, teams)
+    const most = extraAllowed ? 20 : Math.max(maxObservers(fees, teams), current.number_of_observers ?? 0)
     if (!Number.isInteger(observers) || observers < 0 || observers > most) throw new HttpError(400, `Up to ${perTeam} observers per team: ${most} for ${teams === 1 ? 'one team' : 'two teams'}.`)
     body.numberOfObservers = observers
   }
@@ -553,9 +564,11 @@ app.patch('/api/registration/delegations/:delegationId', ...signedIn, delegation
     body.singleRooms = { teamLeaders: fit(given.teamLeaders, teams), observers: fit(given.observers, observers), observerTeams }
   }
   delete body.observerTeams
-  // Who registers and who leads each team, from Team and observers. Not locked by the proof: names do not change fees.
-  // The national representative is the country's one main contact, even with two teams, and may lead either team or
-  // neither (representativeTeam 0, 1 or null). Each team has its own Team Leader (IOL Board, 16 Nov 2026).
+  // Who registers, and whether they lead a team, from Team and observers. Not locked by the proof: names do not change
+  // fees. The national representative is the country's one main contact, even with two teams, and may lead either team
+  // or neither (representativeTeam 0, 1 or null). Each team has its own Team Leader (IOL Board, 16 Nov 2026); the other
+  // Team Leaders are added in People, after the payment, as some countries do not know them yet (IOL Board, 21 Dec 2026).
+  // Pages from before then still send their names here (teamLeaderNames), and those are kept.
   let leaderNames = null
   let selfName = null
   if (['nationalRepresentativeName', 'representativeTeam', 'representativeIsTeamLeader', 'teamLeaderNames'].some((key) => key in body)) {
@@ -570,8 +583,6 @@ app.patch('/api/registration/delegations/:delegationId', ...signedIn, delegation
       if (team !== null && (!Number.isInteger(team) || team < 0 || team >= teams)) throw new HttpError(400, 'Choose one of your teams for the national representative.')
       const given = Array.isArray(body.teamLeaderNames) ? body.teamLeaderNames : []
       leaderNames = Array.from({ length: teams }, (_, i) => (i === team ? name : String(given[i] ?? '').trim().slice(0, 200)))
-      const gap = leaderNames.findIndex((n) => !n)
-      if (gap >= 0) throw new HttpError(400, teams === 1 ? 'Enter the Team Leader’s name.' : `Enter the ${gap === 0 ? 'first' : 'second'} team’s Team Leader: each team has its own Team Leader.`)
       body.representativeTeam = team
       body.representativeIsTeamLeader = team !== null
     } else {
@@ -586,6 +597,7 @@ app.patch('/api/registration/delegations/:delegationId', ...signedIn, delegation
     if (!Array.isArray(body.completedSteps) || body.completedSteps.some((s) => !allowed.includes(s))) throw new HttpError(400, 'Invalid step list.')
     body.completedSteps = [...new Set(body.completedSteps)]
   }
+  if (body.mobileWhatsapp) body.mobileWhatsapp = requirePhone(body.mobileWhatsapp, 'Phone')
   if (body.declaredArrivalDate && body.declaredDepartureDate && body.declaredDepartureDate < body.declaredArrivalDate) {
     throw new HttpError(400, 'Departure must be on or after the arrival date.')
   }
@@ -612,8 +624,8 @@ app.patch('/api/registration/delegations/:delegationId', ...signedIn, delegation
     values.push(req.params.delegationId)
     const result = await client.query(`UPDATE delegations SET ${sets.join(', ')} WHERE id = $${values.length} RETURNING *`, values)
     if (!result.rowCount) throw new HttpError(404, 'Delegation not found.')
-    // Down to one team: the second team's Team Leader (named in Team and observers) goes with it, and its contestants
-    // wait for a team again, so the second team can be removed.
+    // Down to one team: the second team's Team Leader goes with it, and its contestants wait for a team again, so the
+    // second team can be removed.
     if (country && result.rows[0].number_of_teams === 1) {
       const extra = (await client.query('SELECT id FROM teams WHERE delegation_id = $1 ORDER BY code OFFSET 1', [result.rows[0].id])).rows.map((t) => t.id)
       if (extra.length) {
@@ -622,8 +634,8 @@ app.patch('/api/registration/delegations/:delegationId', ...signedIn, delegation
       }
     }
     if (country && ('numberOfTeams' in body || leaderNames)) await ensureTeams(client, result.rows[0])
-    if (leaderNames) await syncTeamLeaders(client, result.rows[0], leaderNames)
-    if (selfName) await syncSelf(client, result.rows[0], selfName)
+    if (leaderNames) await syncTeamLeaders(client, result.rows[0], leaderNames, current.national_representative_name)
+    if (selfName) await syncSelf(client, result.rows[0], selfName, current.national_representative_name)
     if (leaderNames || selfName) {
       // The account is the representative's (or the jury member's or volunteer's own): emails and the page header greet them by this name.
       await client.query('UPDATE accounts SET full_name = $1, updated_at = now() WHERE id = $2', [body.nationalRepresentativeName, result.rows[0].account_id])
@@ -781,6 +793,8 @@ const memberFields = {
   roomTypePreference: 'room_type_preference',
   email: 'email',
   mobileWhatsapp: 'mobile_whatsapp',
+  contestAccessNeeds: 'contest_access_needs',
+  contestAccessNotes: 'contest_access_notes',
 }
 
 /**
@@ -802,8 +816,13 @@ async function proofIsIn(db, delegationId) {
   return result.rowCount > 0
 }
 
-/** Renames a person's record; their badge and official names follow when they still matched the old name. */
-async function renameMember(db, member, name, email, teamId = member.team_id) {
+/**
+ * Renames a person's record; their badge and official names follow when they still matched the old name. `was` is the
+ * name the first step had before this save: when it has not changed there, a name corrected in People since then stays
+ * (meeting of 22 Dec 2026, when the display name began to follow the official name).
+ */
+async function renameMember(db, member, given, email, teamId = member.team_id, was = null) {
+  const name = given === was && member.display_name ? member.display_name : given
   if (member.display_name === name && member.email === email && member.team_id === teamId) return
   await db.query(
     `UPDATE members SET display_name = $1, email = $3, team_id = $4,
@@ -814,62 +833,83 @@ async function renameMember(db, member, name, email, teamId = member.team_id) {
   )
 }
 
+/** The national representative's own Team Leader record: the one carrying the account's email. */
+const isOwnLeader = (member, accountEmail) => member.role === 'team_leader' && Boolean(accountEmail) && String(member.email ?? '').toLowerCase() === String(accountEmail).toLowerCase()
+
 /**
- * The Team Leaders named in Team and observers, one for each team. Each team's record is the one assigned to it (or
- * one not assigned to a team yet); it is renamed when the name changes, so details entered in People stay. A new
- * record joins its team, and the national representative's own Team Leader record carries the account's email.
+ * The Team Leaders from Team and observers. Since 21 Dec 2026 that is only the national representative, when they lead
+ * a team (IOL Board: the other Team Leaders are added in People, after the payment). Their record, which carries the
+ * account's email, follows the team they lead and goes when they lead none; it is renamed when their name changes, so
+ * details entered in People stay. Names of the other Team Leaders, sent by pages from before then, are kept as before:
+ * each team's record is renamed, or one is added.
  */
-async function syncTeamLeaders(db, delegation, names) {
-  const teams = (await db.query('SELECT id FROM teams WHERE delegation_id = $1 ORDER BY code', [delegation.id])).rows
+async function syncTeamLeaders(db, delegation, names, was = null) {
+  const teams = (await db.query('SELECT id, name FROM teams WHERE delegation_id = $1 ORDER BY code', [delegation.id])).rows
   const leaders = (await db.query(`SELECT * FROM members WHERE delegation_id = $1 AND role = 'team_leader' ORDER BY created_at`, [delegation.id])).rows
+  const own = leaders.find((l) => isOwnLeader(l, delegation.team_leader_email))
+  const others = leaders.filter((l) => l !== own)
+  const repTeam = teams[delegation.representative_team ?? -1]
+  if (!repTeam) {
+    if (own) await db.query('DELETE FROM members WHERE id = $1', [own.id])
+  } else {
+    const holder = others.find((l) => l.team_id === repTeam.id)
+    if (holder) throw new HttpError(409, `${holder.display_name} is already the Team Leader of ${repTeam.name} in People. Remove them there first, or choose another answer.`)
+    const name = names[delegation.representative_team] || delegation.national_representative_name
+    if (own) await renameMember(db, own, name, own.email, repTeam.id, was)
+    else {
+      await db.query(
+        `INSERT INTO members (delegation_id, team_id, role, display_name, badge_name, official_name, email, mobile_whatsapp) VALUES ($1, $2, 'team_leader', $3, $3, $3, $4, $5)`,
+        [delegation.id, repTeam.id, name, delegation.team_leader_email, delegation.mobile_whatsapp ?? null],
+      )
+    }
+  }
   const taken = new Set()
-  const recordOf = (teamId) => leaders.find((l) => !taken.has(l.id) && l.team_id === teamId) ?? leaders.find((l) => !taken.has(l.id) && !l.team_id)
   for (const [i, name] of names.entries()) {
-    if (!name || !teams[i]) continue
-    const leader = recordOf(teams[i].id)
-    const own = i === delegation.representative_team
+    if (!name || !teams[i] || teams[i] === repTeam) continue
+    const leader = others.find((l) => !taken.has(l.id) && l.team_id === teams[i].id) ?? others.find((l) => !taken.has(l.id) && !l.team_id)
     if (leader) {
       taken.add(leader.id)
-      const email = own ? delegation.team_leader_email : leader.email === delegation.team_leader_email ? null : leader.email
-      await renameMember(db, leader, name, email, teams[i].id)
+      await renameMember(db, leader, name, leader.email, teams[i].id)
     } else {
-      await db.query(
-        `INSERT INTO members (delegation_id, team_id, role, display_name, badge_name, official_name, email) VALUES ($1, $2, 'team_leader', $3, $3, $3, $4)`,
-        [delegation.id, teams[i].id, name, own ? delegation.team_leader_email : null],
-      )
+      await db.query(`INSERT INTO members (delegation_id, team_id, role, display_name, badge_name, official_name) VALUES ($1, $2, 'team_leader', $3, $3, $3)`, [delegation.id, teams[i].id, name])
     }
   }
 }
 
 /** A jury member's or volunteer's own record in People, named from their setup step, with the account's email. */
-async function syncSelf(db, delegation, name) {
+async function syncSelf(db, delegation, name, was = null) {
   const self = (await db.query('SELECT * FROM members WHERE delegation_id = $1 AND role = $2 ORDER BY created_at LIMIT 1', [delegation.id, delegation.kind])).rows[0]
-  if (self) await renameMember(db, self, name, delegation.team_leader_email)
+  if (self) await renameMember(db, self, name, delegation.team_leader_email, self.team_id, was)
   else {
     await db.query(
-      'INSERT INTO members (delegation_id, role, display_name, badge_name, official_name, email) VALUES ($1, $2, $3, $3, $3, $4)',
-      [delegation.id, delegation.kind, name, delegation.team_leader_email],
+      'INSERT INTO members (delegation_id, role, display_name, badge_name, official_name, email, mobile_whatsapp) VALUES ($1, $2, $3, $3, $3, $4, $5)',
+      [delegation.id, delegation.kind, name, delegation.team_leader_email, delegation.mobile_whatsapp ?? null],
     )
   }
 }
 
 /**
- * People must match Team and observers, which set the fees (IOL Board, 16 Nov 2026): four contestants for each team,
- * one Team Leader for each team (named in Team and observers), and the observers chosen there. The organisers can add
- * more (special guests) from the back office, so these limits are for the national representative.
+ * People must match Team and observers, which set the fees (IOL Board, 16 Nov 2026): four contestants and one Team
+ * Leader for each team, and the observers chosen there. Team Leaders are added here, after the payment (IOL Board, 21
+ * Dec 2026), each with their team. The organisers can add more (special guests) from the back office, so these limits
+ * are for the national representative.
  */
 async function checkPlace(req, delegationId, role, teamId, memberId = null) {
   if (isAdmin(req)) return
   const d = (await query('SELECT number_of_teams, number_of_observers, kind FROM delegations WHERE id = $1', [delegationId])).rows[0]
   const others = (await query('SELECT role, team_id FROM members WHERE delegation_id = $1 AND id IS DISTINCT FROM $2', [delegationId, memberId])).rows
   const count = (test) => others.filter(test).length
-  if (role === 'team_leader') throw new HttpError(400, 'Team Leaders are named in Team and observers. Add this person as a contestant or an observer, or change the Team Leaders there.')
+  if (role === 'team_leader') {
+    if (d.kind !== 'country') throw new HttpError(400, 'Only country delegations have Team Leaders.')
+    if (!teamId) throw new HttpError(400, 'Choose the team this Team Leader leads.')
+    if (count((m) => m.role === 'team_leader' && m.team_id === teamId)) throw new HttpError(400, 'That team already has its Team Leader: each team has one. Choose the other team, or change the one already there.')
+  }
   if (role === 'jury' || role === 'volunteer') throw new HttpError(400, 'This record is made from your own details in the first step.')
   if (role === 'contestant') {
     if (d.kind !== 'country') throw new HttpError(400, 'Only country delegations bring contestants.')
     const places = 4 * d.number_of_teams
     if (count((m) => m.role === 'contestant') >= places) throw new HttpError(400, `Your ${d.number_of_teams === 1 ? 'team has' : 'two teams have'} ${places} contestant places, and all are taken.`)
-    if (teamId && count((m) => m.role === 'contestant' && m.team_id === teamId) >= 4) throw new HttpError(400, 'That team already has four contestants. Put this contestant in your other team.')
+    if (teamId && count((m) => m.role === 'contestant' && m.team_id === teamId) >= 4) throw new HttpError(400, d.number_of_teams === 1 ? 'Your team already has its four contestants.' : 'That team already has its four contestants. Put this contestant in your other team, or move someone out of that team first.')
   }
   if (role === 'observer' && count((m) => m.role === 'observer') >= d.number_of_observers) {
     throw new HttpError(400, d.number_of_observers
@@ -902,13 +942,15 @@ function cleanDiet(value) {
 async function syncSingleRooms(db, delegationId) {
   const d = (await db.query('SELECT single_rooms FROM delegations WHERE id = $1', [delegationId])).rows[0]
   if (!d) return
-  // A jury member's or volunteer's own answer is kept where a Team Leader's would be.
+  // A jury member's or volunteer's own answer is kept where a Team Leader's would be. A Team Leader's answer is their
+  // team's (the first team's is the first), as Team Leaders are added in People in any order (21 Dec 2026).
   const answers = { team_leader: d.single_rooms?.teamLeaders ?? [], observer: d.single_rooms?.observers ?? [] }
-  const people = (await db.query(`SELECT id, role FROM members WHERE delegation_id = $1 AND role IN ('team_leader', 'observer', 'jury', 'volunteer') ORDER BY created_at`, [delegationId])).rows
+  const teams = (await db.query('SELECT id FROM teams WHERE delegation_id = $1 ORDER BY code', [delegationId])).rows.map((t) => t.id)
+  const people = (await db.query(`SELECT id, role, team_id FROM members WHERE delegation_id = $1 AND role IN ('team_leader', 'observer', 'jury', 'volunteer') ORDER BY created_at`, [delegationId])).rows
   const seen = { team_leader: 0, observer: 0 }
   for (const person of people) {
     const kind = person.role === 'observer' ? 'observer' : 'team_leader'
-    const answer = answers[kind][seen[kind]++]
+    const answer = person.role === 'team_leader' ? answers.team_leader[teams.indexOf(person.team_id)] : answers[kind][seen[kind]++]
     const value = answer === undefined ? null : answer ? 'single' : 'shared'
     await db.query('UPDATE members SET room_type_preference = $1, updated_at = now() WHERE id = $2 AND room_type_preference IS DISTINCT FROM $1', [value, person.id])
   }
@@ -920,13 +962,6 @@ async function checkTeamBelongs(teamId, delegationId) {
   if (!ok.rowCount) throw new HttpError(400, 'That team belongs to another delegation.')
 }
 
-/** A Thai ID card number: 13 digits, the last a check digit over the first twelve. */
-const thaiIdValid = (digits) => /^\d{13}$/.test(digits)
-  && (11 - ([...digits.slice(0, 12)].reduce((sum, digit, i) => sum + Number(digit) * (13 - i), 0) % 11)) % 10 === Number(digits[12])
-/**
- * Thai nationals may give their Thai ID card instead of a passport (the professor, 30 Nov 2026): the name and number on
- * the card go in the passport name and number, the number checked by its check digit, and the nationality is Thai.
- */
 /** The member names that are printed (badges, consent forms, certificates) must be printable. */
 function checkPrintedNames(body) {
   for (const [key, label] of [['badgeName', 'Badge name'], ['officialName', 'Official name'], ['passportName', 'Passport or ID card name']]) requirePrintable(body[key], label)
@@ -937,15 +972,21 @@ function checkPrintedNames(body) {
 // like 31/12/2000 gave a server error.
 const MEMBER_TEXT = {
   displayName: ['Display name', 200], badgeName: ['Badge name', 60], officialName: ['Official name', 200], passportName: ['Passport or ID card name', 200],
-  passportNumber: ['Passport or ID card number', 40], passportNationality: ['Passport nationality', 100], observerCategory: ['Observer category', 100],
+  passportNumber: ['Passport or ID card number', 40], passportNationality: ['Nationality (country)', 100], observerCategory: ['Observer category', 100],
   genderForRoomAllocation: ['Gender for room allocation', 100], examLanguage: ['Contest language', 100], tshirtSize: ['T-shirt size', 10], poloSize: ['Polo shirt size', 10],
   foodAllergyNotes: ['Food details', 2000], medicalAccessibilityNotes: ['Medical or accessibility notes', 4000], emergencyContact: ['Emergency contact name', 500], emergencyContactPhone: ['Emergency contact phone', 40],
-  email: ['Email', 254], mobileWhatsapp: ['Mobile or WhatsApp', 60],
+  email: ['Email', 254], mobileWhatsapp: ['Phone (WhatsApp)', 40], contestAccessNotes: ['Contest accessibility details', 2000],
 }
 const MEMBER_CHOICES = {
   genderForRoomAllocation: ['Female', 'Male', 'Non-binary', 'Prefer to discuss with the organisers'],
   tshirtSize: ['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL'], poloSize: ['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL'],
 }
+const requirePhone = (value, label) => {
+  const phone = cleanPhone(value)
+  if (!phone) throw new HttpError(400, `${label}: this is not a full phone number. Choose the country, then enter the whole number, for example +66 81 234 5678.`)
+  return phone
+}
+
 function cleanMemberFields(body) {
   for (const [key, [label, max]] of Object.entries(MEMBER_TEXT)) {
     if (!(key in body) || body[key] === null) continue
@@ -957,9 +998,16 @@ function cleanMemberFields(body) {
   }
   if (body.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email)) throw new HttpError(400, 'Email: enter an address like name@example.org.')
   // A phone number someone can call from Thailand: digits, with spaces, dashes, brackets or a leading + (17 Dec 2026).
-  if (body.emergencyContactPhone && (!/^[0-9 ()+.-]+$/.test(body.emergencyContactPhone) || body.emergencyContactPhone.replace(/\D/g, '').length < 7)) {
+  const phoneLike = (value) => /^[0-9 ()+.-]+$/.test(value) && value.replace(/\D/g, '').length >= 7
+  if (body.emergencyContactPhone && !phoneLike(body.emergencyContactPhone)) {
     throw new HttpError(400, 'Emergency contact phone: enter the number with its country code, for example +66 81 234 5678.')
   }
+  // The phone for the IOL 2027 WhatsApp groups (IOL Board, 21 Dec 2026): a full number of its country, stored in one
+  // format (server/phone.js).
+  if (body.mobileWhatsapp) body.mobileWhatsapp = requirePhone(body.mobileWhatsapp, 'Phone (WhatsApp)')
+  // Contest accessibility (IOL Board, 21 Dec 2026): yes or no, and the details only with yes.
+  if ('contestAccessNeeds' in body && body.contestAccessNeeds !== null && typeof body.contestAccessNeeds !== 'boolean') throw new HttpError(400, 'Contest accessibility: answer yes or no.')
+  if (body.contestAccessNeeds === false) body.contestAccessNotes = null
   if ('dateOfBirth' in body && body.dateOfBirth !== null && body.dateOfBirth !== '') {
     const day = body.dateOfBirth
     const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' })
@@ -967,6 +1015,12 @@ function cleanMemberFields(body) {
     if (day > today) throw new HttpError(400, 'Date of birth: the date cannot be in the future.')
     if (day < '1920-01-01') throw new HttpError(400, 'Date of birth: check the year.')
   }
+}
+
+/** The age rules for a role (IOL Board, 21 Dec 2026), checked when a date of birth or a role is saved. */
+function checkAge(role, dateOfBirth) {
+  const problem = ageProblem(role, dateOfBirth)
+  if (problem) throw new HttpError(400, problem.message)
 }
 
 /**
@@ -980,18 +1034,27 @@ async function requireBeforePeopleDeadline(req) {
   if (pastDay(event.peopleDeadline)) throw new HttpError(409, `People’s details could be changed until ${longDate(event.peopleDeadline)}. To change them now, email the organisers at iol2027.th@gmail.com.`)
 }
 
-function cleanIdDocument(body, current = 'passport') {
+/**
+ * Thai nationals may give their Thai ID card instead of a passport (the professor, 30 Nov 2026): the name and number on
+ * the card go in the passport name and number, and the nationality is Thailand. The rules are in server/identity.js.
+ * `before`: the person as saved, whose number is checked again when the document changes.
+ */
+function cleanIdDocument(body, before = {}) {
   if ('idDocument' in body && !['passport', 'thai_id'].includes(body.idDocument)) throw new HttpError(400, 'Choose a passport or a Thai ID card.')
-  if ((body.idDocument ?? current) !== 'thai_id') return
-  body.passportNationality = 'Thai'
-  if (body.passportNumber) {
-    // Thai digits count too, and anything between the groups (spaces, dashes, dots) is dropped.
-    const digits = String(body.passportNumber).replace(/[\u0E50-\u0E59]/g, (d) => String(d.charCodeAt(0) - 0x0E50)).replace(/\D/g, '')
-    if (digits.length !== 13) throw new HttpError(400, `A Thai ID card number has 13 digits; this one has ${digits.length}. Check it against the card.`)
-    // 13 digits that fail the check digit were the confusing case in the testers' feedback (14 Dec 2026): say so.
-    if (!thaiIdValid(digits)) throw new HttpError(400, 'This is not a valid Thai ID card number: the last digit does not match the others. Check it against the card.')
-    body.passportNumber = digits
+  const was = before.id_document ?? 'passport'
+  const now = body.idDocument ?? was
+  if (now === 'thai_id') body.passportNationality = 'Thailand'
+  else if (body.passportNationality) {
+    const country = cleanNationality(body.passportNationality)
+    if (!country) throw new HttpError(400, 'Nationality: choose the country from the list.')
+    body.passportNationality = country
   }
+  // A number left from the other document is not this one's.
+  const number = 'passportNumber' in body ? body.passportNumber : now !== was ? before.passport_number : null
+  if (!number) return
+  const checked = now === 'thai_id' ? checkThaiId(number) : checkPassportNumber(number)
+  if (checked.problem) throw new HttpError(400, checked.problem)
+  body.passportNumber = checked.number
 }
 
 app.post('/api/registration/delegations/:delegationId/members', ...signedIn, delegationAccess('write'), asyncHandler(async (req, res) => {
@@ -1008,8 +1071,11 @@ app.post('/api/registration/delegations/:delegationId/members', ...signedIn, del
   cleanMemberFields(body)
   cleanIdDocument(body)
   checkPrintedNames(body)
+  checkAge(body.role, body.dateOfBirth)
   if ('photoConsent' in body && body.photoConsent !== null && typeof body.photoConsent !== 'boolean') throw new HttpError(400, 'Answer yes or no to photo and video consent.')
-  requiredString(body.displayName, 'Display name')
+  // The display name is the official name unless another is given (meeting of 22 Dec 2026).
+  if (!optionalString(body.displayName) && optionalString(body.officialName)) body.displayName = body.officialName
+  requiredString(body.displayName, 'Official name')
   const entries = Object.entries(memberFields).filter(([key]) => key in body)
   const columns = ['delegation_id', ...entries.map(([, column]) => column)]
   const values = [req.params.delegationId, ...entries.map(([key]) => (body[key] === '' ? null : body[key]))]
@@ -1028,11 +1094,15 @@ app.patch('/api/registration/members/:memberId', ...signedIn, childAccess('membe
   await requireBeforePeopleDeadline(req)
   const body = { ...req.body }
   delete body.roomTypePreference // set from Team and observers (syncSingleRooms)
-  const before = (await query('SELECT role, team_id, exam_language, id_document FROM members WHERE id = $1', [req.params.memberId])).rows[0]
-  // Team Leaders (and a jury member's or volunteer's own record) come from the first step: their role and team are set there.
-  const fromSetup = ['team_leader', 'jury', 'volunteer'].includes(before.role)
+  const before = (await query(
+    'SELECT m.role, m.team_id, m.exam_language, m.id_document, m.passport_number, m.email, m.date_of_birth, d.team_leader_email FROM members m JOIN delegations d ON d.id = m.delegation_id WHERE m.id = $1',
+    [req.params.memberId],
+  )).rows[0]
+  // The national representative's own Team Leader record, and a jury member's or volunteer's own record, come from the
+  // first step: their role and team are set there. Other Team Leaders are added in People (21 Dec 2026) and change here.
+  const fromSetup = isOwnLeader(before, before.team_leader_email) || ['jury', 'volunteer'].includes(before.role)
   if (fromSetup && !isAdmin(req)) {
-    if (body.role && normalizeRole(body.role) !== before.role) throw new HttpError(400, before.role === 'team_leader' ? 'Team Leaders are named in Team and observers. Change them there.' : 'Your own record stays as it is.')
+    if (body.role && normalizeRole(body.role) !== before.role) throw new HttpError(400, before.role === 'team_leader' ? 'You lead this team, as chosen in Team and observers. Change it there.' : 'Your own record stays as it is.')
     delete body.role
     delete body.teamId
   }
@@ -1040,12 +1110,15 @@ app.patch('/api/registration/members/:memberId', ...signedIn, childAccess('membe
   await checkTeamBelongs(body.teamId, req.delegationId)
   const role = body.role ?? before.role
   const teamId = 'teamId' in body ? body.teamId : before.team_id
-  if (role !== before.role || (role === 'contestant' && teamId && teamId !== before.team_id)) await checkPlace(req, req.delegationId, role, teamId, req.params.memberId)
+  if (role !== before.role || (['contestant', 'team_leader'].includes(role) && (teamId ?? null) !== (before.team_id ?? null) && (teamId || role === 'team_leader'))) {
+    await checkPlace(req, req.delegationId, role, teamId, req.params.memberId)
+  }
   if ('examLanguage' in body) await checkLanguageOpen(req, (optionalString(body.examLanguage) ?? null) !== (before.exam_language ?? null))
   if ('diet' in body) body.diet = cleanDiet(body.diet)
   cleanMemberFields(body)
-  cleanIdDocument(body, before.id_document)
+  cleanIdDocument(body, before)
   checkPrintedNames(body)
+  if ('dateOfBirth' in body || role !== before.role) checkAge(role, 'dateOfBirth' in body ? body.dateOfBirth : before.date_of_birth)
   if ('photoConsent' in body && body.photoConsent !== null && typeof body.photoConsent !== 'boolean') throw new HttpError(400, 'Answer yes or no to photo and video consent.')
   const { sets, values } = buildUpdate(body, memberFields)
   values.push(req.params.memberId)
@@ -1060,8 +1133,8 @@ app.delete('/api/registration/members/:memberId', ...signedIn, childAccess('memb
   // As adding and editing are (recheck of 1 Dec 2026): no one is removed while People is still closed.
   await requirePeopleOpen(req, req.delegationId)
   await requireBeforePeopleDeadline(req)
-  const gone = (await query('SELECT role FROM members WHERE id = $1', [req.params.memberId])).rows[0]
-  if (!isAdmin(req) && gone?.role === 'team_leader') throw new HttpError(400, 'Team Leaders are named in Team and observers. Change them there instead.')
+  const gone = (await query('SELECT m.role, m.email, d.team_leader_email FROM members m JOIN delegations d ON d.id = m.delegation_id WHERE m.id = $1', [req.params.memberId])).rows[0]
+  if (!isAdmin(req) && gone && isOwnLeader(gone, gone.team_leader_email)) throw new HttpError(400, 'This is you, as a Team Leader. To stop leading the team, change your answer in Team and observers.')
   if (!isAdmin(req) && ['jury', 'volunteer'].includes(gone?.role)) throw new HttpError(400, 'Your own record cannot be removed.')
   await query('DELETE FROM members WHERE id = $1', [req.params.memberId])
   await syncSingleRooms(requireDb(), req.delegationId)
@@ -1349,7 +1422,6 @@ async function checkTrip(req, body, existing = null) {
     if (key in body && body[key] !== null && (typeof body[key] !== 'string' || body[key].length > max)) throw new HttpError(400, `${label}: at most ${max} characters.`)
   }
   if ('peopleIds' in body && (!Array.isArray(body.peopleIds) || body.peopleIds.some((id) => typeof id !== 'string' || !UUID.test(id)))) throw new HttpError(400, 'Tick the people on this trip.')
-  if (date && (date < TRAVEL_WINDOW.first || date > TRAVEL_WINDOW.last)) throw new HttpError(400, `Enter a date between ${longDate(TRAVEL_WINDOW.first)} and ${longDate(TRAVEL_WINDOW.last)}. The Olympiad runs from 21 to 28 July 2027.`)
   // The organisers' airport transfers run on one day each way (testers' feedback, 14 Dec 2026): pickup on the day the
   // hotel nights start, drop-off the morning after the last night. Anyone travelling on another day makes their own way.
   const direction = body.direction ? normalizeDirection(body.direction) : existing?.direction
@@ -1360,6 +1432,10 @@ async function checkTrip(req, body, existing = null) {
       ? `The organisers’ airport pickup runs on ${longDate(transferDay)} only. Arriving on another day? Choose your own transportation to the hotel.`
       : `The organisers’ drop-off at the airport runs on ${longDate(transferDay)} only. Leaving on another day? Choose your own transportation to the airport.`)
   }
+  // Travelling your own way, too, stays within the Olympiad (IOL Board, 21 Dec 2026). Organisers may record a date
+  // a little outside it, for the rare case they have agreed by email.
+  const allowed = isAdmin(req) ? ORGANISER_TRAVEL_WINDOW : TRAVEL_WINDOW
+  if (date && (date < allowed.first || date > allowed.last)) throw new HttpError(400, `Choose a date from ${longDate(allowed.first)} to ${longDate(allowed.last)}, the dates of the Olympiad: the day you reach or leave the hotel.`)
   return transport
 }
 
@@ -1541,9 +1617,8 @@ async function missingForSubmission(delegationId) {
   // People must match what the fees were worked out from (Team and observers): four contestants and a Team Leader
   // for each team, and the observers chosen (IOL Board, 16 Nov 2026).
   if (country) {
-    const leaders = members.rows.filter((m) => m.role === 'team_leader').length
-    if (leaders < d.number_of_teams) missing.push(`Team Leaders: name one for each team in Team and observers`)
     for (const team of teams) {
+      if (!members.rows.some((m) => m.role === 'team_leader' && m.team_id === team.id)) missing.push(`${team.name}: add its Team Leader in People`)
       const n = members.rows.filter((m) => m.role === 'contestant' && m.team_id === team.id).length
       if (n !== 4) missing.push(`${team.name}: ${n} of 4 contestants in People`)
     }

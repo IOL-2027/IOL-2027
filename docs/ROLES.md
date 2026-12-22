@@ -1,6 +1,6 @@
 # Roles and test accounts
 
-Every signed-in user has exactly one role. Permissions follow least privilege: a role sees only the data its job needs, which matters because most participants are minors and the system holds passport, health and emergency-contact data (PDPA).
+Every signed-in user has exactly one role. Permissions follow least privilege: a role sees only the data its job needs, which matters because most participants are minors and the system holds passport and health data (PDPA).
 
 The source requirements list Guest, Team Leader and Admin, and later Super Admin, Registration admin, Finance admin, Check-in admin and Viewer. The roles below split "Admin" further so that sensitive data stays with the people who need it.
 
@@ -12,11 +12,12 @@ The source requirements list Guest, Team Leader and Admin, and later Super Admin
 | **Team Leader** (`team_leader`) | One per country, created with that country's invite code | Manage **their own** delegation: team counts, payment details and proof, teams, people, travel, submission | Any other country's data; staff tools |
 | **Participant** (`participant`) | Contestants and observers, invited by their Team Leader (planned) | See their own record, badge and invitation letter status | Other people's records, including their teammates' sensitive fields |
 | **Registration admin** (`registration_admin`) | Registration team | View and edit every delegation, issue and print badges (including for staff, guides, volunteers and guests), read the email log and send failed emails again, manage invite codes. Gets the daily summary email (as do super admins) | Payment approval (Finance only) |
-| **Finance admin** (`finance_admin`) | Finance team | Payment review queue, approve or reject proofs, see amounts and contacts | Passport numbers, health and food notes, emergency contacts |
+| **Finance admin** (`finance_admin`) | Finance team | Payment review queue, approve or reject proofs, see amounts and contacts | Passport numbers, health and food notes |
 | **Check-in staff** (`checkin_staff`) | Event-week desk volunteers | Scan badges and search people by name | Passport numbers, health notes, payment data |
-| **Welfare staff** (`welfare_staff`) | Welfare, food and medical team | Read food, medical, accessibility and emergency-contact data for everyone | Payment data; cannot edit registrations |
+| **Welfare staff** (`welfare_staff`) | Welfare, food and medical team | Read food, medical and accessibility data, and the phones, for everyone | Payment data; cannot edit registrations |
 | **Content editor** (`content_editor`) | PR and web content | The website's homepage slides and its gallery (photos, YouTube videos, sorted into the day and venue albums); the registration exports | All participant data |
 | **Viewer** (`viewer`) | Committee members who need numbers | Read-only dashboard totals | All personal data |
+| **Jury coordinator** (`jury_coordinator`) | The IOL jury's contact (IOL Board, 21 Dec 2026) | The Contest page: which countries have signed up, each team's and contestant's contest language, and each contestant's accessibility requirements for the individual and team contests, and each team's Team Leader with their WhatsApp phone (added 22 Dec 2026). The Jury page (meeting of 22 Dec 2026): each jury member who has signed up and the observer they bring, with their email, WhatsApp phone, arrival and departure, and where the registration stands. The contest, contestants and jury CSVs only | Passports, dates of birth, food, medical notes, payments, and the phones of anyone but Team Leaders, the jury and the jury's observers; cannot open a registration |
 | **Super admin** (`super_admin`) | Web/Dev leads | Everything, including assigning roles | Nothing hidden; use only for administration |
 
 ## Permission matrix
@@ -35,13 +36,15 @@ The source requirements list Guest, Team Leader and Admin, and later Super Admin
 | Invitation codes: create, send, revoke | | | ✅ | | | | | ✅ |
 | People status list (all countries) | | | ✅ with missing details | ✅ names and stage | ✅ names and stage | | | ✅ |
 | Open any country's registration and edit it | | | ✅ | | | | | ✅ |
-| Exports (CSV): every file, content editor too | | | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Exports (CSV): every file, content editor too (the Jury coordinator: the contest, contestants and jury files only) | | | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Contest page: countries, contest languages, contest accessibility | | | ✅ | | | | | ✅ |
+| Jury page: jury members and their observers, with contacts and travel | | | ✅ | | | | | ✅ |
 | Activity log | | | ✅ | | | | | ✅ |
 | Fees (settings) | | | read | ✅ edit | | | | ✅ |
 | Scan badges at check-in | | | ✅ | | ✅ | | | ✅ |
 | Email delivery log | | | ✅ | | | | | ✅ |
 | Passport numbers | own | own | ✅ | | | | | ✅ |
-| Food, medical, emergency contact | own | own | ✅ | | | ✅ | | ✅ |
+| Food, medical, contest accessibility, phone | own | own | ✅ | | | ✅ | | ✅ |
 | Manage roles; create and disable staff accounts | | | | | | | | ✅ |
 | Reset own password | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
@@ -62,20 +65,21 @@ The API enforces this matrix on every request (`server/auth.js`). Hiding a butto
 
 ## Test accounts
 
-These exist **only on the development environment**. Team Leaders sign in at https://iol2027-dev.web.app/portal and staff at https://iol2027-dev.web.app/portal/staff (either page works for any account; the role decides what opens). The badge scanner is at https://iol2027-dev.web.app/portal/check-in; badges are only scanned there. Until launch the portal is the test environment. They use the reserved `.test` domain, so no real email is ever sent to them.
+These exist **only on the development environment**. Team Leaders sign in at https://iol2027-dev.web.app/portal and staff at https://iol2027-dev.web.app/portal/staff (either page works for any account; the role decides what opens). The badge scanner is at https://iol2027-dev.web.app/portal/check-in; badges are only scanned there. Until launch the portal is the test environment. Staff accounts use `@iol2027.web.app` (the website's domain, which has no mailboxes) and the others the reserved `.test` domain; the system never sends email to either.
 
 | Role | Email | Linked to |
 | --- | --- | --- |
 | Team Leader | `tl.thailand@iol2027.test` | Delegation **Thailand (TEST)** |
 | Team Leader | `tl.japan@iol2027.test` | Delegation **Japan (TEST)**, to check one country cannot see another |
 | Participant | `participant.thailand@iol2027.test` | A contestant in Thailand (TEST) |
-| Registration admin | `admin@iol2027.test` | |
-| Finance admin | `finance@iol2027.test` | |
-| Check-in staff | `checkin@iol2027.test` | |
-| Welfare staff | `welfare@iol2027.test` | |
-| Content editor | `content@iol2027.test` | |
-| Viewer | `viewer@iol2027.test` | |
-| Super admin | `superadmin@iol2027.test` | |
+| Registration admin | `admin@iol2027.web.app` | |
+| Finance admin | `finance@iol2027.web.app` | |
+| Check-in staff | `checkin@iol2027.web.app` | |
+| Welfare staff | `welfare@iol2027.web.app` | |
+| Jury coordinator | `jurycoord@iol2027.web.app` | |
+| Content editor | `content@iol2027.web.app` | |
+| Viewer | `viewer@iol2027.web.app` | |
+| Super admin | `superadmin@iol2027.web.app` | |
 
 **Password:** all test accounts share one password, stored in Google Secret Manager as `iol2027-test-account-password` in project `iol2027`. Read it with:
 
@@ -90,7 +94,7 @@ It is never committed to the repository. Recreate or reset the accounts with `np
 | Account | Email | Use it for |
 | --- | --- | --- |
 | Demo Team Leader | `demo.leader@iol2027.test`, or the address in `DEMO_LEADER_EMAIL` when the data was seeded | **Demoland (TEST)**, at the very start, as if the invitation code had just been used. Go through every step: Team and observers → Payment (any PDF, JPG or PNG works as the proof) → Teams → People → Travel → Review and requests → Consent forms → Submit. |
-| Super admin | `superadmin@iol2027.test` | The back office, in a second browser or a private window: approve Demoland's payment under **Payments**, follow its people and stages, and read **Email log**. |
+| Super admin | `superadmin@iol2027.web.app` | The back office, in a second browser or a private window: approve Demoland's payment under **Payments**, follow its people and stages, and read **Email log**. |
 
 Along the way the system sends the Team Leader: proof received, registration submitted (with the invoice as a PDF), payment confirmed (with a link to the Travel step) and, once the registration is submitted, paid and everyone has an arrival and departure, everyone's badges as PDFs (and an updated set the next morning after any change). To a `.test` address they are only recorded (Skipped in the email log); seeded with `DEMO_LEADER_EMAIL` pointing at a real inbox, they arrive there. `npm run db:seed-test` puts Demoland back at the start (pass `DEMO_LEADER_EMAIL` again to keep the real inbox).
 
