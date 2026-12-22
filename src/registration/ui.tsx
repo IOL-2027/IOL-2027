@@ -4,6 +4,7 @@ import { Check, CircleAlert, Clock, Eye, EyeOff, Hourglass, LogOut } from 'lucid
 import { ApiError, type User } from './api'
 import { mail, selectOptions, type Field } from './portalData'
 import type { PhoneProps } from './PhoneField'
+import { IdNumberField } from './IdNumberField'
 
 export const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
 export const formatDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })
@@ -18,6 +19,11 @@ const PlainPhone = ({ id, name, value, disabled, describedBy }: { id: string; na
   <input id={id} name={name} type="tel" className="reg-control" defaultValue={value} disabled={disabled} autoComplete="off" placeholder="+66 81 234 5678" aria-describedby={describedBy} />
 )
 const PhoneField = lazy<ComponentType<PhoneProps>>(() => import('./PhoneField').catch(() => ({ default: PlainPhone })))
+// The flags load with the first list of countries; without them the nationality is typed, and the server reads it.
+const PlainNationality = ({ id, name, value, disabled, describedBy }: { id: string; name: string; value: string; disabled?: boolean; describedBy?: string }) => (
+  <input id={id} name={name} className="reg-control" defaultValue={value} disabled={disabled} autoComplete="off" aria-describedby={describedBy} />
+)
+const NationalityField = lazy<ComponentType<PhoneProps>>(() => import('./NationalityField').catch(() => ({ default: PlainNationality })))
 
 /**
  * `tools`: buttons that fill a group of choices at once, shown under its heading (the travel step's people).
@@ -155,6 +161,12 @@ export function FieldControl({ field, idPrefix, error, wide, disabled, tools, mi
         <Suspense fallback={<><input {...common} key="loading" type="hidden" /><span className="reg-control" aria-hidden="true" /></>}>
           <PhoneField id={id} name={field.label} label={field.label} value={field.value} disabled={off} describedBy={describedBy} invalid={Boolean(error)} home={field.home} onEdit={onEdit} />
         </Suspense>
+      ) : kind === 'nationality' ? (
+        <Suspense fallback={<><input {...common} key="loading" type="hidden" /><span className="reg-control" aria-hidden="true" /></>}>
+          <NationalityField id={id} name={field.label} label={field.label} value={field.value} disabled={off} describedBy={describedBy} invalid={Boolean(error)} home={field.home} onEdit={onEdit} />
+        </Suspense>
+      ) : kind === 'id-number' ? (
+        <IdNumberField id={id} name={field.label} value={field.value} disabled={off} describedBy={describedBy} invalid={Boolean(error)} />
       ) : field.follows ? (
         <FollowingInput field={field} follows={field.follows} id={id} common={common} />
       ) : (
@@ -269,12 +281,15 @@ export function TextField({ name, label, hint, error, idPrefix = 'acc', ...input
   )
 }
 
-/** Set by the registration workspace while a form has unsaved changes, so signing out asks first. */
-export const unsavedWork = { current: false }
+/** Set by the registration workspace while a form has unsaved changes, so signing out asks first; `ask` asks, and saves if wanted. */
+export const unsavedWork: { current: boolean; ask?: (leave: () => void) => void } = { current: false }
 
 /** Who is signed in and the way out, at the top right of the page header. */
 export function SessionBar({ user, onSignOut }: { user?: User | null; onSignOut?: () => void }) {
-  const signOut = () => { if (!unsavedWork.current || window.confirm('Your changes are not saved yet. Sign out anyway?')) onSignOut?.() }
+  const signOut = () => {
+    if (unsavedWork.current && unsavedWork.ask) unsavedWork.ask(() => onSignOut?.())
+    else onSignOut?.()
+  }
   if (!user) return null
   return (
     <div className="reg-head-session">

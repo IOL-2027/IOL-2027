@@ -83,9 +83,10 @@ const memberFieldDefs: MemberFieldDef[] = [
   { key: 'badgeName', label: 'Badge name', value: '', half: true, help: 'Printed large on the lanyard badge, in Latin letters (or Thai, Chinese, Japanese or Korean).', follows: { field: OFFICIAL_NAME, tick: 'Use a different badge name' } },
   // Thai nationals may use their Thai ID card instead (the professor, 30 Nov 2026): the same columns, other labels.
   { key: 'idDocument', label: 'Thai national', value: '', kind: 'checkboxes', optional: true, options: [THAI_ID] },
+  // Before the number, which is checked against it; chosen from a list (the user, 22 Dec 2026).
+  { key: 'passportNationality', label: 'Passport nationality', value: '', kind: 'nationality', hideWhenThai: true, help: 'The country that issued the passport.' },
   { key: 'passportName', label: 'Passport name', value: '', half: true, help: 'Exactly as printed in the passport.', thai: { label: 'Name on Thai ID card', help: 'In English, exactly as printed on the card.' } },
-  { key: 'passportNumber', label: 'Passport number', value: '', half: true, thai: { label: 'Thai ID card number', help: 'The 13 digits on the card.' } },
-  { key: 'passportNationality', label: 'Passport nationality', value: '', hideWhenThai: true },
+  { key: 'passportNumber', label: 'Passport number', value: '', kind: 'id-number', half: true, help: 'Letters and digits, as printed.', thai: { label: 'Thai ID card number', help: 'The 13 digits on the card.' } },
   { key: 'dateOfBirth', label: 'Date of birth', value: '', kind: 'date' },
   // The phone for the IOL 2027 WhatsApp groups (IOL Board, 21 Dec 2026): everyone but contestants.
   { key: 'mobileWhatsapp', label: 'Phone (WhatsApp)', value: '', kind: 'tel', roles: ['team_leader', 'observer', 'jury', 'volunteer'], help: 'Choose the country, then enter the number. Used to add them to the IOL 2027 WhatsApp groups.' },
@@ -128,6 +129,7 @@ function memberDefs(role: MemberRole, data: DelegationData, own = false) {
       if (def.key === 'diet') return { ...def, options: data.options.diets.filter((d) => d !== NO_DIET) }
       if (def.key === 'dateOfBirth') return { ...def, ...birthRange(role), help: birthHelp[role] }
       if (def.key === 'teamId' && role === 'team_leader') return { ...def, help: 'The team they lead. Each team has one Team Leader.' }
+      if (def.key === 'passportNationality') return { ...def, home: country ? data.delegation.countryTerritory : undefined }
       if (def.key === 'mobileWhatsapp') return { ...def, home: country ? data.delegation.countryTerritory : undefined, ...(isSelf(role) ? { help: 'Choose the country, then enter the number. Used to add you to the IOL 2027 WhatsApp groups.' } : {}) }
       return def
     })

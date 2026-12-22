@@ -22,6 +22,7 @@ import {
   requireAuth, requireRequestHeader, requireRole, requireVerified, sessionMiddleware, verifyPassword,
 } from './auth.js'
 import { cleanPhone } from './phone.js'
+import { checkPassportNumber, checkThaiId, cleanNationality } from './identity.js'
 import { delegationFees, feeTier, loadSettings, maxObservers, needsGuardianConsent, pastEarlyBirdGrace } from './fees.js'
 import {
   ageProblem, asyncHandler, buildUpdate, camelizeRow, camelizeRows, hashToken, insertAudit, isEmail, missingMemberDetails,
@@ -961,13 +962,6 @@ async function checkTeamBelongs(teamId, delegationId) {
   if (!ok.rowCount) throw new HttpError(400, 'That team belongs to another delegation.')
 }
 
-/** A Thai ID card number: 13 digits, the last a check digit over the first twelve. */
-const thaiIdValid = (digits) => /^\d{13}$/.test(digits)
-  && (11 - ([...digits.slice(0, 12)].reduce((sum, digit, i) => sum + Number(digit) * (13 - i), 0) % 11)) % 10 === Number(digits[12])
-/**
- * Thai nationals may give their Thai ID card instead of a passport (the professor, 30 Nov 2026): the name and number on
- * the card go in the passport name and number, the number checked by its check digit, and the nationality is Thai.
- */
 /** The member names that are printed (badges, consent forms, certificates) must be printable. */
 function checkPrintedNames(body) {
   for (const [key, label] of [['badgeName', 'Badge name'], ['officialName', 'Official name'], ['passportName', 'Passport or ID card name']]) requirePrintable(body[key], label)
@@ -1040,18 +1034,27 @@ async function requireBeforePeopleDeadline(req) {
   if (pastDay(event.peopleDeadline)) throw new HttpError(409, `People’s details could be changed until ${longDate(event.peopleDeadline)}. To change them now, email the organisers at iol2027.th@gmail.com.`)
 }
 
-function cleanIdDocument(body, current = 'passport') {
+/**
+ * Thai nationals may give their Thai ID card instead of a passport (the professor, 30 Nov 2026): the name and number on
+ * the card go in the passport name and number, and the nationality is Thailand. The rules are in server/identity.js.
+ * `before`: the person as saved, whose number is checked again when the document changes.
+ */
+function cleanIdDocument(body, before = {}) {
   if ('idDocument' in body && !['passport', 'thai_id'].includes(body.idDocument)) throw new HttpError(400, 'Choose a passport or a Thai ID card.')
-  if ((body.idDocument ?? current) !== 'thai_id') return
-  body.passportNationality = 'Thai'
-  if (body.passportNumber) {
-    // Thai digits count too, and anything between the groups (spaces, dashes, dots) is dropped.
-    const digits = String(body.passportNumber).replace(/[\u0E50-\u0E59]/g, (d) => String(d.charCodeAt(0) - 0x0E50)).replace(/\D/g, '')
-    if (digits.length !== 13) throw new HttpError(400, `A Thai ID card number has 13 digits; this one has ${digits.length}. Check it against the card.`)
-    // 13 digits that fail the check digit were the confusing case in the testers' feedback (14 Dec 2026): say so.
-    if (!thaiIdValid(digits)) throw new HttpError(400, 'This is not a valid Thai ID card number: the last digit does not match the others. Check it against the card.')
-    body.passportNumber = digits
+  const was = before.id_document ?? 'passport'
+  const now = body.idDocument ?? was
+  if (now === 'thai_id') body.passportNationality = 'Thailand'
+  else if (body.passportNationality) {
+    const country = cleanNationality(body.passportNationality)
+    if (!country) throw new HttpError(400, 'Passport nationality: choose the country from the list.')
+    body.passportNationality = country
   }
+  // A number left from the other document is not this one's.
+  const number = 'passportNumber' in body ? body.passportNumber : now !== was ? before.passport_number : null
+  if (!number) return
+  const checked = now === 'thai_id' ? checkThaiId(number) : checkPassportNumber(number)
+  if (checked.problem) throw new HttpError(400, checked.problem)
+  body.passportNumber = checked.number
 }
 
 app.post('/api/registration/delegations/:delegationId/members', ...signedIn, delegationAccess('write'), asyncHandler(async (req, res) => {
@@ -1092,7 +1095,7 @@ app.patch('/api/registration/members/:memberId', ...signedIn, childAccess('membe
   const body = { ...req.body }
   delete body.roomTypePreference // set from Team and observers (syncSingleRooms)
   const before = (await query(
-    'SELECT m.role, m.team_id, m.exam_language, m.id_document, m.email, m.date_of_birth, d.team_leader_email FROM members m JOIN delegations d ON d.id = m.delegation_id WHERE m.id = $1',
+    'SELECT m.role, m.team_id, m.exam_language, m.id_document, m.passport_number, m.email, m.date_of_birth, d.team_leader_email FROM members m JOIN delegations d ON d.id = m.delegation_id WHERE m.id = $1',
     [req.params.memberId],
   )).rows[0]
   // The national representative's own Team Leader record, and a jury member's or volunteer's own record, come from the
@@ -1113,7 +1116,7 @@ app.patch('/api/registration/members/:memberId', ...signedIn, childAccess('membe
   if ('examLanguage' in body) await checkLanguageOpen(req, (optionalString(body.examLanguage) ?? null) !== (before.exam_language ?? null))
   if ('diet' in body) body.diet = cleanDiet(body.diet)
   cleanMemberFields(body)
-  cleanIdDocument(body, before.id_document)
+  cleanIdDocument(body, before)
   checkPrintedNames(body)
   if ('dateOfBirth' in body || role !== before.role) checkAge(role, 'dateOfBirth' in body ? body.dateOfBirth : before.date_of_birth)
   if ('photoConsent' in body && body.photoConsent !== null && typeof body.photoConsent !== 'boolean') throw new HttpError(400, 'Answer yes or no to photo and video consent.')

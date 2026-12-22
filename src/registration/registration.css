@@ -210,6 +210,7 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-facts dd { margin: 4px 0 0; font-size: var(--reg-fs-md); font-weight: 600; line-height: 1.4; }
 .reg-facts dd small { display: block; margin-top: 3px; font-size: var(--reg-fs-sm); font-weight: 400; line-height: 1.45; color: var(--reg-muted); }
 .reg-facts-compact { margin: 16px 0; }
+.reg-facts-compact > div:only-child { grid-column: 1 / -1; }
 .reg-facts-compact dd { font-size: var(--reg-fs-md); }
 
 /* ---------- Asides, chips, status ---------- */
@@ -370,7 +371,6 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-editor-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
 .reg-step .reg-editor-head h3 { font-size: var(--reg-fs-xl); letter-spacing: -.025em; }
 .reg-record-editor > .reg-fieldset:first-of-type { margin-top: 16px; }
-.reg-editor-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-top: 28px; }
 .reg-saved { display: inline-flex; align-items: center; gap: 8px; font-size: var(--reg-fs-sm); font-weight: 700; color: var(--reg-ok-text); }
 .reg-back-to-list { display: none; }
 
@@ -874,6 +874,8 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
   :where(.reg-grid > .reg-field:not(.reg-field-wide)) { display: flex; flex-direction: column; }
   .reg-grid > .reg-field:not(.reg-field-wide) > .reg-control:not(.reg-control ~ .reg-control) { margin-top: auto; }
   .reg-grid > .reg-field:not(.reg-field-wide) > :has(+ .reg-control:not(.reg-control ~ .reg-control)) { margin-bottom: 8px; }
+  /* A message under the passport number: the name beside it leaves the same room, so the two boxes stay level. */
+  .reg-grid > .reg-field-half:has(+ .reg-field-half > .reg-control ~ :is(.reg-error, .reg-doubt)) { padding-bottom: var(--reg-below, 0); }
 }
 .reg-card .reg-nights { margin-top: 16px; }
 .reg-stay-why { margin-top: 16px; }
@@ -1139,8 +1141,8 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 /* People, Teams and Travel save together (25 Nov 2026): records with changes not saved yet, and the bar that saves them. */
 .reg-chip.is-unsaved { background: var(--reg-tint-strong); color: var(--ink); }
 .reg-unsaved-note { font-size: var(--reg-fs-sm); color: var(--reg-muted); }
-/* At the end of the form, not stuck to the screen (the user, 22 Dec 2026). */
-.reg-record-editor .reg-editor-actions { margin-top: 24px; padding: 16px 0 0; border-top: 1px solid var(--reg-border); }
+/* Save changes and Continue sit together under the form (the user, 22 Dec 2026). */
+.reg-record-actions { gap: 12px 16px; }
 
 /* Review of 27 Nov 2026 ---------------------------------------------------------------------------------------- */
 /* The back office's slim header on every section but Home. */
@@ -1345,11 +1347,38 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-card-actions .reg-hint { flex: 1 1 240px; margin: 0; }
 
 /* Removed, with Undo for a few seconds, above the bar that saves a record. */
-.reg-toast { position: fixed; left: 50%; bottom: 96px; z-index: 50; display: flex; align-items: center; gap: 16px; max-width: calc(100vw - 32px); padding: 8px 8px 8px 20px; border-radius: var(--reg-radius); background: var(--night); color: var(--cream); font-size: var(--reg-fs-md); box-shadow: 0 16px 40px -16px rgba(29, 9, 41, .6); transform: translateX(-50%); animation: reg-toast-in var(--reg-med) var(--reg-ease); }
+/* Messages at the bottom of the screen: something removed, with Undo, and unsaved changes, with Save. */
+.reg-toasts { position: fixed; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); z-index: 50; display: flex; flex-direction: column-reverse; align-items: center; gap: 8px; width: max-content; max-width: calc(100vw - 32px); transform: translateX(-50%); pointer-events: none; }
+.reg-toasts > * { pointer-events: auto; }
+/* A field that gets the focus scrolls clear of the pill. */
+#record-form :is(input, select, textarea, button) { scroll-margin-block: 96px 176px; }
+.reg-toast { display: flex; align-items: center; gap: 16px; max-width: 100%; padding: 8px 8px 8px 20px; border-radius: 28px; background: var(--night); color: var(--cream); font-size: var(--reg-fs-md); box-shadow: 0 16px 40px -16px rgba(29, 9, 41, .6); animation: reg-toast-in var(--reg-med) var(--reg-ease); }
 .reg-toast-undo { min-height: var(--reg-control-sm); padding: 0 16px; border: 1px solid rgba(243, 238, 228, .35); border-radius: 999px; background: none; color: var(--cream); font: 600 var(--reg-fs-sm)/1 'Manrope', sans-serif; cursor: pointer; }
 .reg-toast-undo:hover { background: var(--reg-on-dark-tint); }
 .reg-toast-undo:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
-@keyframes reg-toast-in { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@keyframes reg-toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+/* The save pill fades in and out, so it stays in the page; while away it takes no room and no clicks. */
+.reg-save-pill { gap: 12px; padding-right: 6px; border-radius: 999px; animation: none; opacity: 0; transform: translateY(12px); visibility: hidden; transition: opacity var(--reg-med) ease, transform var(--reg-med) var(--reg-ease), visibility 0s var(--reg-med); }
+.reg-save-pill.is-on { opacity: 1; transform: none; visibility: visible; transition-delay: 0s; }
+.reg-toasts > .reg-save-pill:not(.is-on) { position: absolute; bottom: 0; pointer-events: none; }
+.reg-save-pill > span { display: flex; align-items: center; gap: 8px; min-height: var(--reg-control-sm); padding-right: 4px; font-weight: 600; }
+.reg-save-pill > span svg { flex: none; }
+.reg-save-pill > span:only-child { padding-right: 14px; }
+.reg-save-pill .reg-btn { flex: none; white-space: nowrap; }
+.reg-save-pill.has-error { max-width: 640px; border-radius: var(--reg-radius-lg); }
+.reg-save-pill.has-error > span { font-size: var(--reg-fs-sm); line-height: 1.4; }
+.reg-save-pill.has-error > span svg { color: var(--orange); }
+@media (max-width: 640px) {
+  .reg-save-pill.has-error { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; width: calc(100vw - 32px); padding: 8px 8px 12px 16px; }
+  .reg-save-pill.has-error .reg-btn { grid-area: 2 / 1 / auto / -1; margin-right: 8px; }
+}
+.reg-pill-close { flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 999px; background: none; color: var(--cream); cursor: pointer; }
+.reg-pill-close:hover { background: var(--reg-on-dark-tint); }
+.reg-pill-close:focus-visible, .reg-save-pill .reg-btn:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
+.reg-dialog-close { position: absolute; top: 16px; right: 16px; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 999px; background: none; color: var(--reg-muted); cursor: pointer; }
+.reg-dialog-close:hover { background: var(--reg-tint); color: var(--ink); }
+.reg-dialog-close + h2 { padding-right: 40px; }
+@media (pointer: coarse) { .reg-pill-close { width: 44px; height: 44px; } .reg-dialog-close { width: 44px; height: 44px; } }
 
 /* Touch screens: every small control is at least 44px tall. */
 @media (max-width: 640px), (pointer: coarse) {
@@ -1406,7 +1435,8 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-field .reg-phone-row .reg-control { margin: 0; min-width: 0; border-radius: 0 var(--reg-radius) var(--reg-radius) 0; font-variant-numeric: tabular-nums; }
 .reg-phone-row .reg-control::placeholder { color: var(--reg-muted); opacity: .7; }
 .reg-phone:has(.reg-control[aria-invalid='true']) :is(.reg-phone-code, .reg-phone-row .reg-control) { border-color: var(--reg-error); }
-.reg-phone > .reg-error, .reg-phone > .reg-phone-doubt { margin: 8px 0 0; }
+.reg-phone > .reg-error, .reg-phone > .reg-doubt, .reg-field > .reg-control ~ .reg-error, .reg-field > .reg-control ~ .reg-doubt { margin: 8px 0 0; }
+.reg-doubt { font-size: var(--reg-fs-sm); line-height: 1.5; color: var(--reg-attn-text); }
 .reg-flag { flex: none; width: 24px; height: 16px; border-radius: 2px; object-fit: cover; box-shadow: 0 0 0 1px rgba(22, 12, 27, .12); }
 .reg-phone-list { position: absolute; top: calc(var(--reg-control) + 6px); left: 0; z-index: 20; width: min(100%, 360px); overflow: hidden; border: 1px solid var(--reg-border); border-radius: var(--reg-radius); background: var(--reg-field-bg); box-shadow: 0 12px 32px rgba(22, 12, 27, .16); animation: reg-phone-in 160ms ease-out; }
 .reg-phone-list.is-up { top: auto; bottom: calc(100% + 6px); }
@@ -1423,3 +1453,13 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-phone-list li[aria-selected='true'] { font-weight: 700; color: var(--plum); }
 .reg-phone-list .reg-phone-none { cursor: default; color: var(--reg-muted); }
 @media (pointer: coarse) { .reg-phone-list li { min-height: 44px; } }
+/* The passport nationality: a button that looks like the other dropdowns and opens the list of countries with flags. */
+.reg-nationality { margin-top: 0; }
+.reg-nationality .reg-pick { display: flex; align-items: center; gap: 12px; text-align: left; cursor: pointer; }
+.reg-nationality .reg-pick > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reg-nationality .reg-pick > svg:last-child { flex: none; transition: transform var(--reg-fast) ease; }
+.reg-nationality .reg-pick[aria-expanded='true'] > svg:last-child { transform: rotate(180deg); }
+.reg-nationality .reg-phone-list { top: calc(var(--reg-control) + 14px); width: 100%; }
+.reg-nationality .reg-phone-list.is-up { top: auto; bottom: calc(100% + 6px); }
+.reg-nationality .reg-pick[aria-invalid='true'] { border-color: var(--reg-error); }
+.reg-flag-none { flex: none; width: 24px; color: var(--reg-muted); }

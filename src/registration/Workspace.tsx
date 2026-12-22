@@ -10,6 +10,8 @@ import { ACCESS_ANSWER, ACCESS_DETAILS, consentFor, DIET_ANSWER, DIET_LIST, diet
 import { FeeTable, InvoiceDetails, SelfSetup, TeamSetup, UnsavedNote, invoiceProblems, readInvoices, usd, type SetupBody } from './SetupForms'
 import { openReceipt } from './invoice'
 import { PhotoField } from './PhotoField'
+import { numberProblem } from './identity'
+import { SavePill } from './SavePill'
 import { RecordList } from './RecordList'
 import { Alert, Card, Chip, EmailName, Facts, FieldControl, Handoff, PageHead, focusFirstError, longDate, messageOf, slug, unsavedWork } from './ui'
 
@@ -206,7 +208,8 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   // team or trip being edited) and stay-note. Leaving one of them asks first, and so does closing the tab.
   const [dirty, setDirty] = useState<Record<string, true>>({})
   // A question before something that cannot be taken back: leaving unsaved changes, removing a person or a trip.
-  const [ask, setAsk] = useState<{ title: string; text: ReactNode; stay: string; go: string; onGo: () => void } | null>(null)
+  // `save` saves the changes and then goes on; without it the filled button keeps the person here.
+  const [ask, setAsk] = useState<{ title: string; text: ReactNode; go: string; onGo: () => void; save?: () => void } | null>(null)
   const askRef = useRef<HTMLDialogElement>(null)
   const stayRef = useRef<HTMLButtonElement>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
@@ -217,10 +220,14 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
 
   useEffect(() => {
     if (!hasUnsaved) return
-    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = '' }
+    const warn = (event: BeforeUnloadEvent) => { if (leaving.current) return; event.preventDefault(); event.returnValue = '' }
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
   }, [hasUnsaved])
+  // Where to go once the open form is saved, when that was asked for on leaving it (the user, 22 Dec 2026).
+  const exitTo = useRef<(() => void) | null>(null)
+  // Set while leaving for another page on purpose, so the browser does not ask again.
+  const leaving = useRef(false)
   // The dialog opens on its safe answer: showModal would otherwise focus the first button, which is the risky one.
   useEffect(() => {
     if (!ask || askRef.current?.open) return
@@ -229,7 +236,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   }, [ask])
   useEffect(() => {
     unsavedWork.current = hasUnsaved
-    return () => { unsavedWork.current = false }
+    return () => { unsavedWork.current = false; unsavedWork.ask = undefined }
   }, [hasUnsaved])
 
   // The highlight behind the current step slides to the step just opened (UX overhaul, 17 Dec 2026).
@@ -454,6 +461,31 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     setActiveId(derived.flow.main.find((s) => s.id !== 'start' && !derived.steps.has(s.id))?.id ?? 'submit')
   }, [derived, activeId])
 
+  // Signing out, and the links out of the portal, ask the same question.
+  const guardRef = useRef<(go: () => void) => void>((go) => go())
+  useEffect(() => {
+    if (!hasUnsaved) return
+    unsavedWork.ask = (leave) => guardRef.current(leave)
+    const onClick = (event: MouseEvent) => {
+      const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href]') : null
+      if (!link || link.target === '_blank' || link.hasAttribute('download') || event.button || event.ctrlKey || event.metaKey || event.shiftKey || !/^https?:$/.test(link.protocol)) return
+      if (link.origin === window.location.origin && (link.pathname === window.location.pathname || link.pathname.startsWith('/api/'))) return
+      event.preventDefault(); event.stopPropagation()
+      guardRef.current(() => { leaving.current = true; window.location.href = link.href })
+    }
+    document.addEventListener('click', onClick, true)
+    return () => document.removeEventListener('click', onClick, true)
+  }, [hasUnsaved])
+
+  // The pill with Save shows only while the Save button under the form is off the screen.
+  const [barInView, setBarInView] = useState(false)
+  const watchSaveBar = useCallback((bar: HTMLDivElement | null) => {
+    if (!bar) return
+    const watch = new IntersectionObserver((seen) => setBarInView(seen[seen.length - 1].isIntersecting), { rootMargin: '0px 0px -40px' })
+    watch.observe(bar)
+    return () => { watch.disconnect(); setBarInView(false) }
+  }, [])
+
   const kindOfData = data?.delegation.kind ?? 'country'
   const eyebrow = staff ? `Back office · ${staff.roleLabel}` : kindOfData === 'jury' ? 'Jury registration' : kindOfData === 'volunteer' ? 'Volunteer registration' : 'National representative portal'
   if (loadError || !data || !derived) {
@@ -633,15 +665,6 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     // Ticking Thai national asks for the Thai ID card instead of the passport.
     if (target instanceof HTMLInputElement && target.name === 'Thai national' && target.form) {
       target.form.classList.toggle('reg-thai-id', target.checked)
-      // A passport number and a Thai ID card number are different numbers (recheck of 1 Dec 2026): unticking used to
-      // save the ID card number as the passport number. Each is kept aside while the other shows, so ticking back
-      // brings it back.
-      const number = target.form.elements.namedItem('Passport number')
-      if (number instanceof HTMLInputElement) {
-        const [from, to] = target.checked ? ['passport', 'thai'] : ['thai', 'passport']
-        number.dataset[from] = number.value
-        number.value = number.dataset[to] ?? ''
-      }
     }
     // Food: Yes opens the list and the details box, No closes them and unticks the list. Ticking an allergy opens the
     // details box; unticking them all greys it out again.
@@ -670,14 +693,29 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   const guard = (go: () => void, keys = Object.keys(dirty)) => {
     const pending = keys.filter((key) => dirty[key])
     if (!pending.length) { go(); return }
+    const form = pending.length === 1 ? panelRef.current?.querySelector<HTMLFormElement>(`form[data-dirty-key="${pending[0]}"]`) : null
     setAsk({
-      title: 'Leave without saving?', stay: 'Keep editing', go: 'Leave without saving',
-      text: <>Your changes to {pending.map((key) => unsavedNames[key] ?? key).join(' and ')} are not saved yet. If you leave now, they will be lost.</>,
+      title: form ? 'Save your changes?' : 'Exit without saving?', go: 'Exit without saving',
+      text: <>Your changes to {pending.map((key) => unsavedNames[key] ?? key).join(' and ')} are not saved yet. If you exit without saving, they will be lost.</>,
       onGo: () => { clean(...pending); go() },
+      // Proof of payment files are sent, not saved, so they keep the person here instead.
+      save: form ? () => saveAndExit(pending[0], form, go) : undefined,
     })
+  }
+  guardRef.current = (go) => guard(go)
+  /** Saves the open form as its own button would, then goes where the person was going. Stays if something is wrong. */
+  const saveAndExit = (key: string, form: HTMLFormElement, onward: () => void) => {
+    if (key === 'record') { void run(async () => { if (await saveAll()) { setDirty({}); onward() } }); return }
+    exitTo.current = onward
+    form.requestSubmit()
+    // Nothing is being saved: the form found something to fill in, and shows it.
+    if (!busyRef.current) exitTo.current = null
   }
 
   const go = (id: SectionId) => {
+    // Saved on the way out: go where the person was going, not to the next step.
+    const onward = exitTo.current
+    if (onward) { exitTo.current = null; setDirty({}); onward(); return }
     void commitRemoval()
     navigated.current = true
     setActiveId(id); setNavOpen(false); setRecordOpen(false)
@@ -699,6 +737,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
       setSectionError(e instanceof ApiError && e.missing?.length ? <>Still needed: {e.missing.join(', ')}.</> : messageOf(e))
     } finally {
       busyRef.current = false
+      exitTo.current = null
       setBusy(false)
     }
   }
@@ -843,6 +882,10 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
       // The phone field says what is wrong beside the number; here it only stops the save.
       const phone = typeof payload.mobileWhatsapp === 'string' ? (await import('./phone')).savedPhoneProblem(payload.mobileWhatsapp) : null
       if (phone) throw new SaveProblem(phone)
+      const thaiId = payload.idDocument === 'thai_id'
+      const number = String(payload.passportNumber ?? '')
+      const wrong = number !== (member?.passportNumber ?? '') || thaiId !== (member?.idDocument === 'thai_id') ? numberProblem(number, thaiId) : null
+      if (wrong) throw new SaveProblem(wrong)
       // A jury member's observer has no Role field, so the role goes with the new person explicitly; without it the
       // server took a contestant, and refused it (the professor, 30 Nov 2026).
       if (isNew(id)) return (await api<{ member: { id: string } }>(`/api/registration/delegations/${d.id}/members`, { method: 'POST', body: { ...payload, role: payload.role ?? role } })).member.id
@@ -962,7 +1005,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   }
   const saveRecords = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    run(async () => { await saveAll() })
+    run(async () => { if (await saveAll() && !sectionEdited.length) setSavedNote('Everything is saved.') })
   }
 
   const addPerson = () => {
@@ -1246,10 +1289,13 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     ],
   }
   const singleRoomsChosen = [...d.singleRooms.teamLeaders, ...d.singleRooms.observers].filter(Boolean).length
+  // One person already saved is named; anything else is counted.
+  const onlyEdited = sectionEdited.length === 1 && activeId === 'people' ? sectionRecords.find((r) => keyOf(r.id) === sectionEdited[0] && !isNew(r.id)) : undefined
+  const editedName = onlyEdited?.label ?? `${sectionEdited.length === 1 ? 'one' : sectionEdited.length} ${sectionEdited.length === 1 ? section.records?.noun ?? 'record' : section.records?.plural ?? 'records'}`
   const unsavedNames: Record<string, string> = {
     setup: country ? 'Team and observers' : 'Name and room', invoice: 'the invoice details', welfare: 'the note for the welfare team', consent: 'the consent answers',
     proof: 'the proof of payment files not sent yet',
-    record: `${sectionEdited.length === 1 ? 'one record' : `${sectionEdited.length} records`} in ${section.title}`,
+    record: editedName,
   }
   // A jury member's or volunteer's own record asks for their photo.
   const photoMember = activeId === 'people' ? data.members.find((m) => m.id === currentRecord?.id && (m.role === 'jury' || m.role === 'volunteer')) : undefined
@@ -1568,6 +1614,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     <FieldControl key={f.label} field={f} idPrefix={`${activeId}-${currentRecord!.id}`} error={fieldErrors[f.label] ?? (noPlace?.field === f.label ? noPlace.text : undefined)} below={f.label === 'Role' || f.label === 'Team assignment'}
       missing={isMissing(f)} tools={tools} onEdit={() => { touch(currentRecord!.id); checkGaps() }} />
   )
+  const unsavedText = sectionEdited.length === 1 || !section.records ? 'Unsaved changes' : `Unsaved changes in ${sectionEdited.length} ${section.records.plural}`
   const recordsCard = section.records && !locked && (
     <div className={`reg-card reg-records${recordOpen ? ' is-open' : ''}`}>
       <div className="reg-record-list" onScroll={showScrollbar}>
@@ -1601,7 +1648,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
       </div>
 
       {currentRecord && (
-        <form ref={editorRef} className={`reg-record-editor${currentRecord.fields.some((f) => f.label === 'Thai national' && f.value) ? ' reg-thai-id' : ''}`} onSubmit={saveRecords} noValidate key={currentRecord.id} data-dirty-key="record"
+        <form id="record-form" ref={editorRef} className={`reg-record-editor${currentRecord.fields.some((f) => f.label === 'Thai national' && f.value) ? ' reg-thai-id' : ''}`} onSubmit={saveRecords} noValidate key={currentRecord.id} data-dirty-key="record"
           onChange={(e) => {
             const target = e.target as unknown as HTMLInputElement
             if (target.type === 'file') return
@@ -1647,10 +1694,6 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
           {photoMember && (
             <PhotoField key={photoFor(photoMember, data.attachments)?.id ?? 'none'} busy={busy} current={photoFor(photoMember, data.attachments)} onSave={(blob) => uploadPhoto(photoMember.id, blob)} />
           )}
-          <div className="reg-editor-actions">
-            <button type="submit" className="reg-btn reg-btn-primary" disabled={busy}>{busy ? 'Saving…' : sectionEdited.length > 1 ? `Save changes (${sectionEdited.length})` : 'Save changes'}</button>
-            {sectionEdited.length ? <span className="reg-unsaved-note">{sectionEdited.length === 1 ? 'Unsaved changes' : `Unsaved changes in ${sectionEdited.length} ${section.records.plural}`}. Press Save changes to save them all.</span> : <span className="reg-saved" role="status">{savedNote && <><Check size={15} strokeWidth={3} aria-hidden="true" />{savedNote}</>}</span>}
-          </div>
         </form>
       )}
     </div>
@@ -2078,9 +2121,12 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
           {recordsCard}
 
           {section.records && !locked && (
-            <div className="reg-panel-actions">
+            // Save changes and Continue together, under the form (the user, 22 Dec 2026).
+            <div className="reg-panel-actions reg-record-actions" ref={watchSaveBar}>
               <Alert>{sectionError}</Alert>
+              {currentRecord && <button type="submit" form="record-form" className="reg-btn reg-btn-primary" disabled={busy}>{busy ? 'Saving…' : sectionEdited.length > 1 ? `Save changes (${sectionEdited.length})` : 'Save changes'}</button>}
               <button type="button" className="reg-btn reg-btn-secondary" disabled={busy} onClick={finishRecords}>Continue <ArrowRight size={18} aria-hidden="true" /></button>
+              {sectionEdited.length ? <span className="reg-unsaved-note">{unsavedText}. Press Save changes to save them all.</span> : <span className="reg-saved" role="status">{savedNote && <><Check size={15} strokeWidth={3} aria-hidden="true" />{savedNote}</>}</span>}
             </div>
           )}
 
@@ -2093,21 +2139,29 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
       </div>
     </div>
 
-    {removal && (
-      <div className="reg-toast" role="status">
-        <span>{removal.name} removed.</span>
-        <button type="button" ref={undoRef} className="reg-toast-undo" onClick={undoRemoval}>Undo</button>
-      </div>
-    )}
+    <div className="reg-toasts">
+      {removal && (
+        <div className="reg-toast" role="status">
+          <span>{removal.name} removed.</span>
+          <button type="button" ref={undoRef} className="reg-toast-undo" onClick={undoRemoval}>Undo</button>
+        </div>
+      )}
+      {section.records && !locked && (
+        <SavePill count={sectionEdited.length} text={unsavedText} error={sectionError} busy={busy} wanted={!barInView && !ask}
+          onSave={async () => { let ok = false; await run(async () => { ok = Boolean(await saveAll()) }); return ok }} />
+      )}
+    </div>
 
-    {/* The safe answer is the filled button on the right, where people click without reading, and has the focus;
-        Escape gives it too. Leaving or removing is plain red text on the left. */}
+    {/* The safe answer is the filled button on the right, where people click without reading, and has the focus: it
+        saves first (the user, 22 Dec 2026). The cross and Escape stay on the page. Leaving without saving is plain red
+        text on the left. */}
     <dialog ref={askRef} className="reg-dialog" aria-labelledby="ask-title" aria-describedby="ask-text" onClose={() => setAsk(null)}>
+      <button type="button" className="reg-dialog-close" aria-label="Keep editing" onClick={() => askRef.current?.close()}><X size={20} aria-hidden="true" /></button>
       <h2 id="ask-title">{ask?.title}</h2>
       <p id="ask-text">{ask?.text}</p>
       <div className="reg-dialog-actions">
         <button type="button" className="reg-btn reg-btn-danger" onClick={answer}>{ask?.go}</button>
-        <button type="button" className="reg-btn reg-btn-primary" ref={stayRef} onClick={() => askRef.current?.close()}>{ask?.stay}</button>
+        <button type="button" className="reg-btn reg-btn-primary" ref={stayRef} onClick={() => { const save = ask?.save; askRef.current?.close(); save?.() }}>{ask?.save ? 'Save and exit' : 'Keep editing'}</button>
       </div>
     </dialog>
   </>
