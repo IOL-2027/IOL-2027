@@ -164,6 +164,8 @@
 .reg-field > label:not(.reg-dropzone), .reg-field > legend, .reg-label-text { display: block; padding: 0; font-size: var(--reg-fs-md); font-weight: 600; line-height: 1.35; }
 .reg-optional { font-weight: 400; color: var(--reg-muted); }
 .reg-hint { margin: 4px 0 0; font-size: var(--reg-fs-sm); line-height: 1.45; color: var(--reg-muted); }
+.reg-hint-list { margin-top: 4px; padding-left: 20px; }
+.reg-hint-list li + li { margin-top: 2px; }
 .reg-error { display: flex; align-items: flex-start; gap: 8px; margin: 8px 0 0; font-size: var(--reg-fs-sm); font-weight: 600; line-height: 1.4; color: var(--reg-error); }
 .reg-error svg { flex: none; margin-top: 1px; }
 .reg-control { display: block; width: 100%; min-height: 48px; margin-top: 8px; padding: 12px 16px; border: 1.5px solid var(--reg-input-border); border-radius: var(--reg-radius); background: var(--reg-field-bg); color: var(--ink); font: 400 var(--reg-fs-md)/1.4 'Manrope', 'Noto Sans Thai', sans-serif; transition: border-color var(--reg-fast) ease; }
@@ -1341,3 +1343,9 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
   .reg-head-compact .reg-head-signout { flex: none; }
   .reg-shell.reg-workspace { padding-top: 16px; }
 }
+
+/* The Jury coordinator's Contest page (IOL Board, 21 Dec 2026): contestants and their languages, one per line, with any
+   accessibility requirement in the attention colour so it stands out in a long table. */
+.reg-contest-people { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.reg-table small.reg-contest-access { color: var(--reg-attn-text); font-weight: 700; }
+.reg-staff-downloads { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }

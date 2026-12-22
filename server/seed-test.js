@@ -22,13 +22,14 @@ const staff = [
   ['content@iol2027.test', 'Content Editor (TEST)', 'content_editor'],
   ['viewer@iol2027.test', 'Viewer (TEST)', 'viewer'],
   ['superadmin@iol2027.test', 'Super Admin (TEST)', 'super_admin'],
+  ['jurycoord@iol2027.test', 'Jury Coordinator (TEST)', 'jury_coordinator'],
 ]
 
 const delegations = [
   {
     code: 'IOL2027-THA-SEED', country: 'Thailand (TEST)', org: 'National Linguistics Olympiad Thailand',
     leader: ['tl.thailand@iol2027.test', 'Dr. Ananya Somchai'], teams: ['Thailand A', 'Thailand B'], codes: ['THA-A', 'THA-B'],
-    contestLanguage: ['English', null],
+    contestLanguage: ['English (British)', null],
     people: [
       { name: 'Narin Chaiwat', team: 0, gender: 'Male', dob: '2009-02-12', passport: 'AA1234567', passportName: 'CHAIWAT NARIN', shirt: 'M', diet: ['Seafood or shellfish allergy'], food: 'Shellfish; mild reaction', medical: 'No special requirements', emergency: 'Somchai Chaiwat, +66 82 111 2233' },
       { name: 'Mali Phan', team: 0, gender: 'Female', dob: null, passport: 'AA7654321', passportName: 'PHAN MALI', shirt: 'S', diet: ['Vegetarian'], food: null, medical: 'No special requirements', emergency: 'Nok Phan, +66 82 222 3344' },
@@ -38,7 +39,7 @@ const delegations = [
   },
   {
     code: 'IOL2027-JPN-SEED', country: 'Japan (TEST)', org: 'Japan Linguistics Olympiad',
-    leader: ['tl.japan@iol2027.test', 'Prof. Haruki Sato'], teams: ['Japan A'], codes: ['JAP-A'], contestLanguage: ['English'],
+    leader: ['tl.japan@iol2027.test', 'Prof. Haruki Sato'], teams: ['Japan A'], codes: ['JAP-A'], contestLanguage: ['English (British)'],
     people: [
       { name: 'Yui Tanaka', team: 0, gender: 'Female', dob: '2008-09-30', passport: 'TK0012345', passportName: 'TANAKA YUI', shirt: 'S', diet: ['No special diet'], food: null, medical: 'No special requirements', emergency: 'Kenji Tanaka, +81 90 1234 5678' },
     ],
@@ -105,8 +106,8 @@ try {
     for (const p of d.people) {
       const id = (await db.query(
         `INSERT INTO members (delegation_id, team_id, role, display_name, badge_name, official_name, passport_name, passport_number, passport_nationality,
-           date_of_birth, gender_for_room_allocation, exam_language, tshirt_size, polo_size, food_allergy_notes, medical_accessibility_notes, emergency_contact, emergency_contact_phone, diet, photo_consent)
-         VALUES ($1, $2, 'contestant', $3, $4, $3, $5, $6, $7, $8, $9, 'English', $10, $10, $11, $12, $13, $14, $15, true) RETURNING id`,
+           date_of_birth, gender_for_room_allocation, exam_language, tshirt_size, polo_size, food_allergy_notes, medical_accessibility_notes, emergency_contact, emergency_contact_phone, diet, photo_consent, contest_access_needs)
+         VALUES ($1, $2, 'contestant', $3, $4, $3, $5, $6, $7, $8, $9, 'English (British)', $10, $10, $11, $12, $13, $14, $15, true, false) RETURNING id`,
         // The emergency contact is "Name, phone" in the list above; name and phone are separate fields (17 Dec 2026).
         [delegation.id, teamIds[p.team], p.name, p.name.split(' ')[0], p.passportName, p.passport, d.country.replace(' (TEST)', ''), p.dob, p.gender, p.shirt, p.food, p.medical,
           p.emergency?.split(', ')[0] ?? null, p.emergency?.split(', ').slice(1).join(', ') || null, p.diet],

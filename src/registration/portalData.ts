@@ -19,6 +19,8 @@ export type Field = {
   /** Half the row, beside its partner (passport name and number, date and time, the two shirt sizes). Other fields
    *  in a form that pairs fields take the whole row (UX overhaul, 17 Dec 2026). */
   half?: boolean
+  /** Points under the hint, as a list (the IOL Board's rooming wording under Gender for room allocation). */
+  helpList?: string[]
   /** What each option shows, when it says more than its value ("M · chest 90 cm"). */
   optionLabels?: Record<string, string>
   /** Earliest and latest dates a date field takes. */
@@ -87,19 +89,15 @@ export type Section = {
 export const programmeWindow = { first: '2027-07-21', last: '2027-07-28' }
 
 /**
- * Contest languages, so nobody types one in under "Other" (testers' feedback, 14 Dec 2026): the languages IOL papers
- * are usually translated into, and the national languages of the countries likely to take part. A language missing
- * here is added by the organisers on request.
+ * Contest languages: the working languages of IOL 2026 (https://ioling.org/previous_languages/), as the IOL Board asked
+ * (21 Dec 2026), so nobody types one in under "Other". A language that is not on the list is asked for by email: a new
+ * working language must be requested by 31 January 2027.
  */
 export const contestLanguages = [
-  'Afrikaans', 'Albanian', 'Amharic', 'Arabic', 'Armenian', 'Azerbaijani', 'Basque', 'Belarusian', 'Bengali', 'Bosnian', 'Bulgarian',
-  'Burmese', 'Catalan', 'Chinese (Simplified)', 'Chinese (Traditional)', 'Croatian', 'Czech', 'Danish', 'Dutch', 'English', 'Esperanto',
-  'Estonian', 'Filipino', 'Finnish', 'French', 'Galician', 'Georgian', 'German', 'Greek', 'Gujarati', 'Hebrew', 'Hindi', 'Hungarian',
-  'Icelandic', 'Indonesian', 'Irish', 'Italian', 'Japanese', 'Kannada', 'Kazakh', 'Khmer', 'Korean', 'Kyrgyz', 'Lao', 'Latvian',
-  'Lithuanian', 'Luxembourgish', 'Macedonian', 'Malay', 'Malayalam', 'Maltese', 'Marathi', 'Mongolian', 'Nepali', 'Norwegian',
-  'Pashto', 'Persian', 'Polish', 'Portuguese', 'Punjabi', 'Romanian', 'Russian', 'Serbian', 'Sinhala', 'Slovak', 'Slovenian',
-  'Spanish', 'Swahili', 'Swedish', 'Tajik', 'Tamil', 'Telugu', 'Thai', 'Turkish', 'Turkmen', 'Ukrainian', 'Urdu', 'Uzbek',
-  'Vietnamese', 'Welsh',
+  'Bulgarian', 'Chinese (simplified)', 'Chinese (traditional)', 'Czech', 'Dutch', 'English (American)', 'English (British)', 'Estonian',
+  'Finnish', 'French (Canadian)', 'German', 'Greek', 'Hebrew', 'Hungarian', 'Japanese', 'Kazakh', 'Korean', 'Latvian', 'Polish',
+  'Portuguese (Brazilian)', 'Romanian', 'Russian', 'Slovenian', 'Spanish (European)', 'Spanish (Latin American)', 'Swedish', 'Thai',
+  'Turkish', 'Ukrainian',
 ]
 
 export const selectOptions: Record<string, string[]> = {
@@ -119,19 +117,22 @@ export const selectOptions: Record<string, string[]> = {
 
 /** People fields are shown in these groups, in this order. Unlisted fields go last. */
 export const personFieldGroups: { legend: string; note?: string; labels: string[] }[] = [
-  { legend: 'Role and names', note: 'Most people use the same name in the display, official and passport name fields. The badge name is usually a first name.', labels: ['Role', 'Team assignment', 'Display name', 'Badge name', 'Official name', 'Email'] },
+  // The note on names went (IOL Board, 21 Dec 2026): it read as advice on what to write in each name field.
+  { legend: 'Role and names', labels: ['Role', 'Team assignment', 'Display name', 'Badge name', 'Official name', 'Phone (WhatsApp)'] },
   { legend: 'Passport or Thai ID card', note: 'Only used to match travel and hotel records. Thai nationals without a passport can give their Thai ID card instead.', labels: ['Thai national', 'Passport name', 'Passport number', 'Passport nationality', 'Date of birth'] },
-  { legend: 'Contest and stay', labels: ['Individual contest language', 'Gender for room allocation', 'T-shirt size', 'Polo shirt size', 'T-shirt style'] },
+  { legend: 'Contest and stay', labels: ['Individual contest language', 'Does the student have any accessibility requirements for the individual or team contests?', 'Contest accessibility requirements', 'Gender for room allocation', 'T-shirt size', 'Polo shirt size', 'T-shirt style'] },
   { legend: 'Food', note: 'Seen only by the organising team and the caterers.', labels: ['Special diet or food allergy', 'Diet and allergies', 'Food details'] },
-  { legend: 'Welfare and safety', note: 'Seen only by the organising team, to keep everyone safe.', labels: ['Medical or accessibility notes', 'Emergency contact name', 'Emergency contact phone'] },
+  // No emergency contact fields (IOL Board, 21 Dec 2026): in a country's delegation it is the Team Leader (the line is
+  // added for countries only, in Workspace).
+  { legend: 'Welfare and safety', note: 'Seen only by the organising team, to keep everyone safe.', labels: ['Medical or accessibility notes'] },
 ]
 
 export const sections: Section[] = [
   { id: 'start', title: 'Before you begin', required: false, intro: 'Registration happens in stages. To start, you only need to know how many people are coming; names and travel can follow.' },
-  { id: 'setup', title: 'Team and observers', required: true, intro: 'Who registers your country and who leads each team, how many teams are coming, whether each brings an observer, and who would like a single room. This sets your fees; the other names come later, in People.' },
+  { id: 'setup', title: 'Team and observers', required: true, intro: 'Who registers your country and whether you lead a team, how many teams are coming, whether each brings an observer, and who would like a single room. This sets your fees; the names of the Team Leaders, contestants and observers come later, in People, after the payment.' },
   { id: 'payment', title: 'Payment', required: true, intro: 'Your invoice details are kept once saved, so you can transfer later and come back to upload the proof.' },
   { id: 'teams', title: 'Teams', required: true, intro: 'Each team needs its team contest language. Contestants are assigned to a team on their own record in People.', records: { noun: 'team', plural: 'teams' } },
-  { id: 'people', title: 'People', required: true, intro: 'Everyone coming with your delegation. Add as many as you like, then press Save changes to save them all. You can fill this in over several sittings.', records: { noun: 'person', plural: 'people' } },
+  { id: 'people', title: 'People', required: true, intro: 'Everyone coming with your delegation. Add the Team Leaders, contestants and observers you registered in Team and observers, then press Save changes to save them all. You can fill this in over several sittings.', records: { noun: 'person', plural: 'people' } },
   { id: 'travel', title: 'Travel', required: true, intro: 'Each person’s arrival and departure, added once flights are booked. Everyone needs both, including those who make their own way. Once all of them are in and the payment is confirmed, we email you everyone’s badges.', records: { noun: 'trip', plural: 'trips' } },
   // Was "Rooms and welfare", before People and Travel were summed up here (meeting of 24 Nov 2026).
   { id: 'welfare', title: 'Review and requests', required: true, intro: 'Check what the organisers will work from, built from People and Travel, and tell the welfare team about any room requests.' },

@@ -47,8 +47,10 @@ function SelectWithOther({ field, id, options, common }: { field: Field; id: str
 export function FieldControl({ field, idPrefix, error, wide, disabled, tools }: FieldProps) {
   const id = `${idPrefix}-${slug(field.label)}`
   const hintId = field.help || field.thai?.help ? `${id}-hint` : undefined
+  const listId = field.helpList?.length ? `${id}-hint-list` : undefined
   const errorId = error ? `${id}-error` : undefined
-  const describedBy = [hintId, errorId].filter(Boolean).join(' ') || undefined
+  const describedBy = [hintId, listId, errorId].filter(Boolean).join(' ') || undefined
+  const hintList = listId && <ul className="reg-hint reg-hint-list" id={listId}>{field.helpList!.map((item) => <li key={item}>{item}</li>)}</ul>
   const kind = field.kind ?? 'text'
   const options = field.options ?? selectOptions[field.label] ?? []
   const isWide = wide || kind === 'textarea' || kind === 'checkboxes'
@@ -63,6 +65,7 @@ export function FieldControl({ field, idPrefix, error, wide, disabled, tools }: 
       <fieldset id={`${id}-group`} className={`reg-field reg-field-wide${error ? ' has-error' : ''}${field.hidden ? ' reg-is-hidden' : ''}`} aria-describedby={describedBy} disabled={off}>
         <legend>{field.label}{field.optional && <span className="reg-optional"> (optional)</span>}</legend>
         {field.help && <p className="reg-hint" id={hintId}>{field.help}</p>}
+        {hintList}
         {error && <p className="reg-error" id={errorId}><CircleAlert size={16} aria-hidden="true" />{error}</p>}
         {tools && options.length > 0 && <div className="reg-tick-tools">{tools}</div>}
         {options.length ? (
@@ -95,6 +98,7 @@ export function FieldControl({ field, idPrefix, error, wide, disabled, tools }: 
       {/* A passport field reads differently for someone using a Thai ID card; the form's class decides which shows. */}
       <label htmlFor={id}>{field.thai ? <><span className="reg-when-passport">{field.label}</span><span className="reg-when-thai">{field.thai.label}</span></> : field.label}{field.optional && <span className="reg-optional"> (optional)</span>}</label>
       {(field.help || field.thai?.help) && <p className="reg-hint" id={hintId ?? `${id}-hint`}>{field.thai ? <><span className="reg-when-passport">{field.help}</span><span className="reg-when-thai">{field.thai.help}</span></> : field.help}</p>}
+      {hintList}
       {error && <p className="reg-error" id={errorId}><CircleAlert size={16} aria-hidden="true" />{error}</p>}
       {kind === 'select' && field.other ? (
         <SelectWithOther field={field} id={id} options={options} common={common} />

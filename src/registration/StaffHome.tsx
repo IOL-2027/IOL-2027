@@ -1,13 +1,14 @@
 // The staff back office: a section list on the left, one section at a time on the right, opening on a home page
 // with what is waiting and quick actions. Each role sees only its sections; the API enforces the same rules (docs/ROLES.md).
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
-import { BarChart3, Banknote, Bus, CalendarClock, CreditCard, Download, GalleryHorizontal, Globe2, HeartPulse, History, House, IdCardLanyard, Images, Inbox, ListTodo, Mail, QrCode, ShieldCheck, UserCog, Users } from 'lucide-react'
+import { BarChart3, Banknote, Bus, CalendarClock, CreditCard, Download, GalleryHorizontal, Globe2, HeartPulse, History, House, IdCardLanyard, Images, Inbox, Languages, ListTodo, Mail, QrCode, ShieldCheck, UserCog, Users } from 'lucide-react'
 import { portalPath } from '../launch'
 import { roleLabel, type Role, type User } from './api'
 import Workspace from './Workspace'
 import { PageHead, daysBetween } from './ui'
 import Accounts from './staff/Accounts'
 import Badges from './staff/Badges'
+import Contest from './staff/Contest'
 import { GalleryPanel, SlidesPanel } from './staff/Content'
 import Home from './staff/Home'
 import Invites from './staff/Invites'
@@ -54,6 +55,8 @@ const sectionDefs: SectionDef[] = [
   { id: 'people', label: 'People', group: 'Registration', icon: Users, roles: ['registration_admin', 'finance_admin', 'checkin_staff'] },
   { id: 'incomplete', label: 'Incomplete', group: 'Registration', icon: ListTodo, roles: ['registration_admin', 'viewer'] },
   { id: 'transport', label: 'Transport', group: 'Registration', icon: Bus, roles: ['registration_admin', 'welfare_staff', 'viewer'] },
+  // The Jury coordinator's own page (IOL Board, 21 Dec 2026): countries, contest languages and accessibility requirements.
+  { id: 'contest', label: 'Contest', group: 'Registration', icon: Languages, roles: ['jury_coordinator', 'registration_admin'] },
   { id: 'invites', label: 'Invitation codes', group: 'Registration', icon: Mail, roles: ['registration_admin'] },
   { id: 'badges', label: 'Badges', group: 'Registration', icon: IdCardLanyard, roles: ['registration_admin'] },
   { id: 'welfare', label: 'Welfare', group: 'Registration', icon: HeartPulse, roles: ['welfare_staff'] },
@@ -62,7 +65,7 @@ const sectionDefs: SectionDef[] = [
   { id: 'fees', label: 'Fees and invoice', group: 'Finance', icon: Banknote, roles: ['finance_admin', 'registration_admin'] },
   { id: 'slides', label: 'Homepage slides', group: 'Website', icon: GalleryHorizontal, roles: ['content_editor'] },
   { id: 'gallery', label: 'Gallery', group: 'Website', icon: Images, roles: ['content_editor'] },
-  { id: 'exports', label: 'Exports', group: 'Records', icon: Download, roles: ['registration_admin', 'finance_admin', 'checkin_staff', 'welfare_staff', 'viewer', 'content_editor'] },
+  { id: 'exports', label: 'Exports', group: 'Records', icon: Download, roles: ['registration_admin', 'finance_admin', 'checkin_staff', 'welfare_staff', 'viewer', 'content_editor', 'jury_coordinator'] },
   { id: 'activity', label: 'Activity log', group: 'Records', icon: History, roles: ['registration_admin'] },
   { id: 'email', label: 'Email log', group: 'Records', icon: Inbox, roles: ['registration_admin'] },
   { id: 'event', label: 'Dates and notices', group: 'Settings', icon: CalendarClock, roles: ['registration_admin'] },
@@ -148,6 +151,7 @@ export default function StaffHome({ user, onSessionEnd, session }: { user: User;
     checkin: () => <CheckinPanel />,
     payments: () => <Payments canReview={role === 'finance_admin' || isSuper} />,
     fees: () => <><FeeSettingsPanel canEdit={role === 'finance_admin' || isSuper} /><InvoiceSettingsPanel canEdit={role === 'finance_admin' || isSuper} /></>,
+    contest: () => <Contest />,
     exports: () => <Exports />,
     slides: () => <SlidesPanel />,
     gallery: () => <GalleryPanel />,
