@@ -21,7 +21,7 @@ export type User = {
 export type DelegationKind = 'country' | 'jury' | 'volunteer'
 
 export type FeeLine = { key: string; label: string; detail: string; amount: number | null }
-/** dueDate is when an invoice at this tier must be paid: the last early-bird day, or the last day of registration. */
+/** dueDate is when the invoice must be paid: the last early-bird day at that rate (countries only), or the last day of registration. */
 export type Fees = {
   tier: string; tierLabel: string; category: FeeCategory; categoryLabel: string; currency: string; lines: FeeLine[]; total: number
   observersPending: boolean; dueDate: string
