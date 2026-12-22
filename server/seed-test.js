@@ -1,5 +1,5 @@
 // Creates (or recreates) the test accounts and test delegations listed in docs/ROLES.md.
-// Only rows belonging to @iol2027.test accounts and TEST invite codes are touched.
+// Only rows belonging to @iol2027.test and @iol2027.web.app (staff) accounts and TEST invite codes are touched.
 // usage: TEST_ACCOUNT_PASSWORD=... npm run db:seed-test
 import 'dotenv/config'
 import pg from 'pg'
@@ -15,20 +15,21 @@ const db = new pg.Client({ connectionString: process.env.DATABASE_URL })
 await db.connect()
 
 const staff = [
-  ['admin@iol2027.test', 'Registration Admin (TEST)', 'registration_admin'],
-  ['finance@iol2027.test', 'Finance Admin (TEST)', 'finance_admin'],
-  ['checkin@iol2027.test', 'Check-in Staff (TEST)', 'checkin_staff'],
-  ['welfare@iol2027.test', 'Welfare Staff (TEST)', 'welfare_staff'],
-  ['content@iol2027.test', 'Content Editor (TEST)', 'content_editor'],
-  ['viewer@iol2027.test', 'Viewer (TEST)', 'viewer'],
-  ['superadmin@iol2027.test', 'Super Admin (TEST)', 'super_admin'],
+  ['admin@iol2027.web.app', 'Registration Admin (TEST)', 'registration_admin'],
+  ['finance@iol2027.web.app', 'Finance Admin (TEST)', 'finance_admin'],
+  ['checkin@iol2027.web.app', 'Check-in Staff (TEST)', 'checkin_staff'],
+  ['welfare@iol2027.web.app', 'Welfare Staff (TEST)', 'welfare_staff'],
+  ['content@iol2027.web.app', 'Content Editor (TEST)', 'content_editor'],
+  ['viewer@iol2027.web.app', 'Viewer (TEST)', 'viewer'],
+  ['superadmin@iol2027.web.app', 'Super Admin (TEST)', 'super_admin'],
+  ['jurycoord@iol2027.web.app', 'Jury Coordinator (TEST)', 'jury_coordinator'],
 ]
 
 const delegations = [
   {
     code: 'IOL2027-THA-SEED', country: 'Thailand (TEST)', org: 'National Linguistics Olympiad Thailand',
     leader: ['tl.thailand@iol2027.test', 'Dr. Ananya Somchai'], teams: ['Thailand A', 'Thailand B'], codes: ['THA-A', 'THA-B'],
-    contestLanguage: ['English', null],
+    contestLanguage: ['English (British)', null],
     people: [
       { name: 'Narin Chaiwat', team: 0, gender: 'Male', dob: '2009-02-12', passport: 'AA1234567', passportName: 'CHAIWAT NARIN', shirt: 'M', diet: ['Seafood or shellfish allergy'], food: 'Shellfish; mild reaction', medical: 'No special requirements', emergency: 'Somchai Chaiwat, +66 82 111 2233' },
       { name: 'Mali Phan', team: 0, gender: 'Female', dob: null, passport: 'AA7654321', passportName: 'PHAN MALI', shirt: 'S', diet: ['Vegetarian'], food: null, medical: 'No special requirements', emergency: 'Nok Phan, +66 82 222 3344' },
@@ -38,7 +39,7 @@ const delegations = [
   },
   {
     code: 'IOL2027-JPN-SEED', country: 'Japan (TEST)', org: 'Japan Linguistics Olympiad',
-    leader: ['tl.japan@iol2027.test', 'Prof. Haruki Sato'], teams: ['Japan A'], codes: ['JAP-A'], contestLanguage: ['English'],
+    leader: ['tl.japan@iol2027.test', 'Prof. Haruki Sato'], teams: ['Japan A'], codes: ['JAP-A'], contestLanguage: ['English (British)'],
     people: [
       { name: 'Yui Tanaka', team: 0, gender: 'Female', dob: '2008-09-30', passport: 'TK0012345', passportName: 'TANAKA YUI', shirt: 'S', diet: ['No special diet'], food: null, medical: 'No special requirements', emergency: 'Kenji Tanaka, +81 90 1234 5678' },
     ],
@@ -57,11 +58,11 @@ const hash = hashPassword(password)
 try {
   await db.query('BEGIN')
   // Remove previous test data: delegations first (members cascade), then accounts, then codes. Test accounts are
-  // @iol2027.test addresses, the demo address, and anyone who signed up with a test code (e.g. the demo pointed at a
+  // @iol2027.test addresses, the staff ones at @iol2027.web.app, the demo address, and anyone who signed up with a test code (e.g. the demo pointed at a
   // real inbox on an earlier run, or someone trying the sign-up with IOL2027-TST-0001).
   const testCodes = `code LIKE 'IOL2027-%-TEST' OR code LIKE 'IOL2027-TST-%' OR country_territory LIKE '%(TEST)'`
   const testAccounts = (await db.query(
-    `SELECT id FROM accounts WHERE email LIKE '%@iol2027.test' OR email = $1 OR id IN (SELECT used_by_account_id FROM invite_codes WHERE ${testCodes})
+    `SELECT id FROM accounts WHERE email LIKE '%@iol2027.test' OR email LIKE '%@iol2027.web.app' OR email = $1 OR id IN (SELECT used_by_account_id FROM invite_codes WHERE ${testCodes})
        OR id IN (SELECT account_id FROM delegations WHERE invite_code_id IN (SELECT id FROM invite_codes WHERE ${testCodes}))`,
     [demo.email],
   )).rows.map((row) => row.id)
@@ -105,8 +106,8 @@ try {
     for (const p of d.people) {
       const id = (await db.query(
         `INSERT INTO members (delegation_id, team_id, role, display_name, badge_name, official_name, passport_name, passport_number, passport_nationality,
-           date_of_birth, gender_for_room_allocation, exam_language, tshirt_size, polo_size, food_allergy_notes, medical_accessibility_notes, emergency_contact, emergency_contact_phone, diet, photo_consent)
-         VALUES ($1, $2, 'contestant', $3, $4, $3, $5, $6, $7, $8, $9, 'English', $10, $10, $11, $12, $13, $14, $15, true) RETURNING id`,
+           date_of_birth, gender_for_room_allocation, exam_language, tshirt_size, polo_size, food_allergy_notes, medical_accessibility_notes, emergency_contact, emergency_contact_phone, diet, photo_consent, contest_access_needs)
+         VALUES ($1, $2, 'contestant', $3, $4, $3, $5, $6, $7, $8, $9, 'English (British)', $10, $10, $11, $12, $13, $14, $15, true, false) RETURNING id`,
         // The emergency contact is "Name, phone" in the list above; name and phone are separate fields (17 Dec 2026).
         [delegation.id, teamIds[p.team], p.name, p.name.split(' ')[0], p.passportName, p.passport, d.country.replace(' (TEST)', ''), p.dob, p.gender, p.shirt, p.food, p.medical,
           p.emergency?.split(', ')[0] ?? null, p.emergency?.split(', ').slice(1).join(', ') || null, p.diet],
@@ -158,8 +159,8 @@ try {
   )).rows[0]
   await db.query(`INSERT INTO teams (delegation_id, name, code, status) VALUES ($1, 'Demoland A', 'DEM-A', 'draft')`, [demoDelegation.id])
   await db.query('COMMIT')
-  const count = (await db.query(`SELECT count(*)::int AS n FROM accounts WHERE email LIKE '%@iol2027.test'`)).rows[0].n
-  console.log(`test data ready: ${count} @iol2027.test accounts, 3 delegations (demo leader ${demo.email}), 2 unused invite codes, the reusable IOL2027-TST-LOOP and IOL2027-REV-0001 to -0008, 23 country codes (IOL2027-THA-TEST and so on), 3 signed-up representatives (bulgaria@, hungary@ and argentina@iol2027.test), and the shared IOL2027-JUR-TEST and IOL2027-VOL-TEST`)
+  const count = (await db.query(`SELECT count(*)::int AS n FROM accounts WHERE email LIKE '%@iol2027.test' OR email LIKE '%@iol2027.web.app'`)).rows[0].n
+  console.log(`test data ready: ${count} test accounts (staff at @iol2027.web.app, the rest at @iol2027.test), 3 delegations (demo leader ${demo.email}), 2 unused invite codes, the reusable IOL2027-TST-LOOP and IOL2027-REV-0001 to -0008, 23 country codes (IOL2027-THA-TEST and so on), 3 signed-up representatives (bulgaria@, hungary@ and argentina@iol2027.test), and the shared IOL2027-JUR-TEST and IOL2027-VOL-TEST`)
 } catch (error) {
   await db.query('ROLLBACK')
   throw error

@@ -128,7 +128,7 @@ export default function Payments({ canReview }: { canReview: boolean }) {
                 <button type="button" className="reg-btn-link" onClick={() => openReceipt({
                   organisation: p.invoiceRecipientName ?? p.countryTerritory, country: p.countryTerritory, recipientAddress: p.invoiceRecipientAddress,
                   reference: p.paymentReference, receiptNumber: p.receiptNumber!, amountPaid: Number(p.amountDue), currency: p.currency,
-                  tierLabel: p.feeTier === 'early_bird' ? 'Early bird' : 'Regular', approvedAt: p.reviewedAt,
+                  tierLabel: p.kind && p.kind !== 'country' ? null : p.feeTier === 'early_bird' ? 'Early bird' : 'Regular', approvedAt: p.reviewedAt,
                 })}><FileText size={16} aria-hidden="true" />Receipt {p.receiptNumber}</button>
               )}
               {!proofFilesOf(p).length && <span className="reg-muted">No proof uploaded yet{p.status === 'awaiting_proof' ? ` · invoice saved ${day(p.updatedAt)}` : ''}</span>}

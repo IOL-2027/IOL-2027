@@ -554,7 +554,7 @@ function Registration() {
   // The portal is part of this site, so its address is this site's plus /portal.
   const portalHost = `${window.location.host}${portalUrl}`
   const stages = [
-    'Team and observer numbers, which set the fees, and each team’s Team Leader',
+    'Team and observer numbers, which set the fees, and the national representative',
     'Invoice details, bank transfer and proof of payment',
     'Teams, their working language, and each person’s details',
     'Travel: each person’s flights, once they are booked',
@@ -615,11 +615,13 @@ function PortalRedirect({ to }: { to: string }) {
 // In the order the registration portal asks for things (src/registration/portalData.ts).
 const registrationReady = [
   'The invitation code, sent to your country’s official contact',
-  'How many teams (up to two for an accredited country, one otherwise) and observers you are bringing',
+  'How many teams (up to two for an accredited country, one otherwise) and observers you are bringing: one observer per team',
   'Invoice details: the organisation to invoice, and how many invoices',
   'A bank that can make an international transfer, with its charges paid by the sender',
   'For each person: official and passport names, passport number and nationality, date of birth, shirt sizes and food',
-  'Time to collect signed consent forms: for anyone under 18 on 21 July 2027, a parent or guardian signs',
+  'A phone number on WhatsApp for each Team Leader and observer, and any accessibility requirements each contestant has for the contests',
+  'Team Leaders who are 20 or over on 21 July 2027, and contestants who are under 20 on 23 July 2027, the day of the individual contest',
+  'Time to collect signed consent forms: for anyone under 20 on 21 July 2027, a parent or guardian signs',
   'Everyone’s flights, once they are booked',
 ]
 const registrationJourney: { phase: string; steps: { title: string; detail: string; tag?: string; href?: string }[] }[] = [
@@ -628,13 +630,13 @@ const registrationJourney: { phase: string; steps: { title: string; detail: stri
     { title: 'Country account', detail: 'The national representative creates the country’s account with the code and verifies their email address.' },
   ] },
   { phase: 'In the portal', steps: [
-    { title: 'Team and observers', detail: 'How many teams (up to two for an accredited country or territory, one for any other) and how many observers, which set the fees, and who the national representative and each Team Leader are.', tag: 'Sets the fees' },
-    { title: 'Payment', detail: 'Give the invoice details, transfer the full amount, then upload the bank’s proof of transfer. Finance checks it and issues an e-receipt.', tag: 'Bank transfer only' },
+    { title: 'Team and observers', detail: 'How many teams (up to two for an accredited country or territory, one for any other) and how many observers, which set the fees, and the national representative’s name. The names of the Team Leaders are to be provided in People, after the payment.', tag: 'Sets the fees' },
+    { title: 'Payment', detail: 'Give the invoice details, transfer the full amount, then upload the bank’s proof of transfer. Finance checks it and issues an e-receipt. If you cannot pay by bank transfer, email iol2027.th@gmail.com.', tag: 'Bank transfer only' },
     { title: 'Teams', detail: 'Choose each team’s working language for the team contest.' },
-    { title: 'People', detail: 'Each Team Leader’s, contestant’s and observer’s details: names, passport details, contest language, shirt sizes, food, and any medical or accessibility notes. It can be filled in over several sittings.', tag: 'Opens after proof of payment' },
-    { title: 'Travel', detail: 'Each person’s arrival and departure once flights are booked, including those who make their own way. The organisers provide the hotel from the night of 21 July to the night of 27 July, and airport pick-up at BKK and DMK.', tag: 'Flights can wait' },
+    { title: 'People', detail: 'Each Team Leader’s, contestant’s and observer’s details: names, passport details, a WhatsApp phone number for Team Leaders and observers, each contestant’s contest language and any accessibility requirements for the contests, shirt sizes, food, and any medical notes. It can be filled in over several sittings.', tag: 'Opens after proof of payment' },
+    { title: 'Travel', detail: 'Each person’s arrival and departure once flights are booked, including those who make their own way. The organisers provide the hotel from the night of 21 July to the night of 27 July, and airport pick-up at BKK and DMK on 21 July, with drop-off on 28 July.', tag: 'Flights can wait' },
     { title: 'Review and requests', detail: 'A summary built from People and Travel, and any room requests, which are handled privately.' },
-    { title: 'Consent forms', detail: 'A consent form for each person about photos, videos and personal data, sent filled in with their name. Anyone under 18 on 21 July 2027 needs a parent or guardian to sign. The signed forms are uploaded, with a tick for each person’s answer.', tag: 'Allow time for signatures' },
+    { title: 'Consent forms', detail: 'A consent form for each person about photos, videos and personal data, sent filled in with their name. Anyone under 20 on 21 July 2027 needs a parent or guardian to sign. The signed forms are uploaded, with a tick for each person’s answer.', tag: 'Allow time for signatures' },
     { title: 'Submit', detail: 'Read the royal reception’s dress code and the travel insurance notice, tick both, and submit. People and travel can still be updated afterwards, until their deadlines.' },
   ] },
   { phase: 'Before the Olympiad', steps: [
@@ -712,7 +714,7 @@ function Transportation() {
       <article><span>DMK</span><h3>Don Mueang International Airport</h3><p>Bangkok’s older airport, used by many regional and low-cost airlines.</p><p className="transport-service"><Check size={16} aria-hidden="true" />Pick-up and drop-off provided</p></article>
       <article className="transport-flights"><h3>Share your flights</h3><p>National representatives add everyone’s flights in the registration portal once they are booked. The organising team plans the pick-ups from them. Arriving after 21 July may mean missing the opening ceremony.</p><a className="text-link" href="/registration/how-to-register">How to register <ArrowRight size={15} /></a></article>
     </section>
-    <section className="transport-timetable wrap"><div><p className="transport-status">To be confirmed</p><h2>Airport pick-up timetable</h2><p>It will be published here once the transport plan is confirmed.</p></div>
+    <section className="transport-timetable wrap"><div><p className="transport-status">21 and 28 July 2027</p><h2>Airport pick-up timetable</h2><p>Pick-up runs on 21 July 2027 and drop-off on 28 July 2027, at several times through each day. The exact times will be sent by email once the transport plan is confirmed.</p></div>
       <ul>{['Pick-up windows', 'Airport meeting points', 'Who to contact on arrival', 'Coach departure times'].map((item) => <li key={item}><Clock size={16} aria-hidden="true" />{item}</li>)}</ul>
     </section>
     <section className="transport-walk wrap"><RoutePanel /></section></>
@@ -1065,7 +1067,7 @@ function PeopleSubpage({ kind }: { kind: 'committee' | 'jury' | 'volunteers' }) 
     </div></section>
     <section className="two-col wrap"><div><p className="eyebrow">Registering</p><h2>Each jury member registers on their own.</h2></div><div className="prose">
       <p>Invited jury members receive an invitation code by email from iol2027.th@gmail.com, and use it to register in the IOL 2027 registration portal: their own details and photo, their flights once booked, and a signed consent form about photos, videos and personal data.</p>
-      <p>There is nothing to pay, unless you bring an observer or ask for a single room. The organisers provide the hotel from the night of 21 July to the night of 27 July, and airport pick-up at Suvarnabhumi (BKK) and Don Mueang (DMK).</p>
+      <p>The organisers provide the hotel from the night of 21 July to the night of 27 July, and airport pick-up at Suvarnabhumi (BKK) and Don Mueang (DMK) on 21 July, with drop-off on 28 July. Bringing an observer or asking for a single room has a fee.</p>
       <p>Details are due by 31 May 2027, and flights by 30 June 2027. No code yet? Write to <a className="inline-link" href="mailto:iol2027.th@gmail.com">iol2027.th@gmail.com</a>.</p>
     </div></section></>
   return <><PageIntro eyebrow="People / Volunteers" title="Volunteers" body="Volunteers welcome every team, guide them around Bangkok and help the Olympiad run day to day." />
@@ -1077,7 +1079,7 @@ function PeopleSubpage({ kind }: { kind: 'committee' | 'jury' | 'volunteers' }) 
         <li>familiarity with the IOL and its activities;</li>
         <li>the maturity and sense of responsibility to assist Team Leaders and support contestants.</li>
       </ul>
-      <p>Priority goes to adults based in Thailand, or otherwise available locally during the event. Selected volunteers receive an invitation code to register in the registration portal.</p>
+      <p>Volunteers must be 20 or over on 21 July 2027, the arrival day. Priority goes to those based in Thailand, or otherwise available locally during the event. Selected volunteers receive an invitation code to register in the registration portal.</p>
     </div></section></>
 }
 

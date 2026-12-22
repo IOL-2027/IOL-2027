@@ -44,7 +44,9 @@ export function ReviewSummary({ data }: { data: DelegationData }) {
   const otherGender = contestants.length - male - female
   const singles = members.filter((m) => m.role !== 'contestant' && m.roomTypePreference === 'single').map((m) => m.displayName)
   const noRoom = delegation.needsAccommodation === false
-  const health = members.filter((m) => (m.diet ?? []).some((x) => x !== 'No special diet') || !none(m.medicalAccessibilityNotes))
+  // A contestant's accessibility requirements for the contests show here too (IOL Board, 21 Dec 2026).
+  const contestNeeds = (m: Member) => (m.role === 'contestant' && m.contestAccessNeeds === true ? m.contestAccessNotes?.trim() || 'Yes, details still to give' : '')
+  const health = members.filter((m) => (m.diet ?? []).some((x) => x !== 'No special diet') || !none(m.medicalAccessibilityNotes) || contestNeeds(m))
   const on = (dir: 'arrival' | 'departure') => new Set(travelRecords.filter((t) => t.direction === dir).flatMap((t) => t.memberIds))
   const offTrip = members.filter((m) => !on('arrival').has(m.id) || !on('departure').has(m.id)).map(nameOf)
   const peopleStep = country ? 'People' : 'Your details'
@@ -83,14 +85,14 @@ export function ReviewSummary({ data }: { data: DelegationData }) {
                   <tr key={m.id}>
                     <th scope="row">{nameOf(m)}</th>
                     <td>{diet.length ? diet.join(', ') : <span className="reg-muted">No special diet</span>}{m.foodAllergyNotes?.trim() && diet.length > 0 && <small>{m.foodAllergyNotes.trim()}</small>}</td>
-                    <td>{none(m.medicalAccessibilityNotes) ? <span className="reg-muted">None</span> : m.medicalAccessibilityNotes!.trim()}</td>
+                    <td>{none(m.medicalAccessibilityNotes) ? <span className="reg-muted">None</span> : m.medicalAccessibilityNotes!.trim()}{contestNeeds(m) && <small>Contests: {contestNeeds(m)}</small>}</td>
                   </tr>
                 )
               })}
             </tbody>
           </table>
         ) : <p className="reg-review-empty">Nobody has a special diet or a medical or accessibility note.</p>}
-        <p className="reg-hint">From each person’s food options and medical or accessibility notes in {peopleStep}.</p>
+        <p className="reg-hint">From each person’s food options and medical or accessibility notes in {peopleStep}, and each contestant’s accessibility requirements for the contests.</p>
       </section>
 
       <section className="reg-review-group" aria-labelledby="review-travel-title">

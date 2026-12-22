@@ -70,7 +70,7 @@ export const defaultSettings = {
   },
   // Off until the organisers confirm the policy. When on, contestants under the age threshold on the
   // reference date need a signed consent form before their Team Leader can submit.
-  guardianConsent: { required: false, ageThreshold: 18, referenceDate: '2027-07-21' },
+  guardianConsent: { required: false, ageThreshold: 20, referenceDate: '2027-07-21' },
   // Who the invoice is from, as on Finance's invoice template. The bank account is entered by Finance in the
   // back office rather than kept here, since this repository is public; until then invoices say it is to come.
   invoice: {
@@ -92,10 +92,11 @@ export const defaultSettings = {
     // The hotel nights the organisers provide: the night of the first date to the night of the last.
     hotelFirstNight: '2027-07-21',
     hotelLastNight: '2027-07-27',
-    pickup: 'Times to be confirmed. We will add them here once the transport plan is ready.',
+    // The transfer days (21 and 28 July) show beside this text, from the hotel nights (IOL Board, 21 Dec 2026).
+    pickup: 'At several times through each day. We will email you the exact times once the transport plan is ready.',
     // Confirmed by the ceremonies team (feedback of 14 Dec 2026, v2): one of three. A notice for everyone, not a choice
     // made per person in People (17 Dec 2026). Lines starting "- " show as a list.
-    dressCode: 'A member of the Thai royal family attends the opening ceremony. Everyone at the reception wears one of:\n- Business attire\n- National dress\n- The IOL 2027 jacket\nPictures of each, and the rest of the protocol, will be published here before registration opens.',
+    dressCode: 'A member of the Thai royal family attends the opening ceremony. Everyone at the reception wears one of:\n- Business attire\n- National dress\n- The IOL 2027 jacket\nPictures of each, and the rest of the protocol, will be sent to you by email.',
   },
   // The contacts on the back of every badge (format in badge-pdf.js parseBack). Numbers are from each place's own
   // website, October 2026; the hotel's still needs confirming with the hotel.
@@ -279,6 +280,12 @@ export const singleRoomCount = (singleRooms) => [...(singleRooms?.teamLeaders ??
 export const maxObservers = (fees, numberOfTeams) => fees.maxObserversPerTeam * Math.max(1, Number(numberOfTeams) || 1)
 
 /**
+ * The last day to pay. The early bird rate is for team fees only, so jury members and volunteers, who have one rate,
+ * always have until the last day of registration (IOL Board, 21 Dec 2026).
+ */
+export const dueDateFor = (fees, tier, kind = 'country') => (kind === 'country' && tier === 'early_bird' ? fees.earlyBirdEnds : fees.registrationEnds)
+
+/**
  * Fee lines and total for a delegation: its fee category, teams, observers and single rooms. `tier` defaults to the
  * rate on the given day; an invoice already issued passes its own tier so its amounts and due date stay put.
  */
@@ -316,7 +323,7 @@ export function calculateFees(fees, { numberOfTeams = 1, numberOfObservers = 0, 
     },
   ]
   const total = lines.reduce((sum, line) => sum + (line.amount ?? 0), 0)
-  const dueDate = tier === 'early_bird' ? fees.earlyBirdEnds : fees.registrationEnds
+  const dueDate = dueDateFor(fees, tier, kind)
   return {
     tier, tierLabel: tierLabels[tier], category, categoryLabel: feeCategoryLabel[category] ?? feeCategoryLabel.accredited, currency: fees.currency,
     lines, total, observersPending: observers > 0 && observerRate === null, dueDate,
@@ -337,7 +344,7 @@ export function ageOn(dateOfBirth, onDate) {
   return oy - by - (om < bm || (om === bm && od < bd) ? 1 : 0)
 }
 
-// The old guardian consent upload is superseded by the Consent forms step (meeting of 24 Nov 2026), which asks a parent's signature for everyone under 18:
+// The old guardian consent upload is superseded by the Consent forms step (meeting of 24 Nov 2026), which asks a parent's signature for everyone under 20:
 // the old per-contestant upload is never asked for, whatever the stored policy says (review of 27 Nov 2026).
 export function needsGuardianConsent() {
   return false

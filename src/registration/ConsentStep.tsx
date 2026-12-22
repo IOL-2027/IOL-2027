@@ -1,5 +1,6 @@
 // Consent forms (meeting of 24 Nov 2026). Each person signs a form about the photos, videos and personal data of IOL
-// 2027: Form A at 18 or over on 21 July 2027, Form B, signed by a parent or guardian, under 18. The forms come filled in
+// 2027: Form A at 20 or over on 21 July 2027, Form B, signed by a parent or guardian, under 20 (adults under Thai law are
+// 20 or over; IOL Board, 21 Dec 2026). The forms come filled in
 // with the name and country, by email once People is complete and here to download. The national representative
 // uploads each signed form on that person's row, beside its download, so whose forms are missing shows at a glance
 // (testers' feedback, 14 Dec 2026), or all of them in one file; then ticks for each person whether they consent. The
@@ -7,17 +8,17 @@
 import type { FormEvent } from 'react'
 import { Check, Download, FileText, Mail, Upload } from 'lucide-react'
 import type { DelegationData, Member } from './api'
-import { roleToLabel } from './live'
+import { isOwnLeader, isSelf, roleToLabel } from './live'
 import { mail } from './portalData'
 import { Alert, Card, EmailName, Handoff } from './ui'
 
 /** Ages count on the first day of the Olympiad, as on the server (server/consent-pdf.js). */
 const AGE_DAY = '2027-07-21'
-export function consentForm(member: Member): 'adult' | 'under18' | null {
+export function consentForm(member: Member): 'adult' | 'under20' | null {
   if (!member.dateOfBirth) return null
   const [by, bm, bd] = member.dateOfBirth.slice(0, 10).split('-').map(Number)
   const [y, m, d] = AGE_DAY.split('-').map(Number)
-  return y - by - (m < bm || (m === bm && d < bd) ? 1 : 0) >= 18 ? 'adult' : 'under18'
+  return y - by - (m < bm || (m === bm && d < bd) ? 1 : 0) >= 20 ? 'adult' : 'under20'
 }
 
 export const consentFiles = (data: DelegationData) => data.attachments.filter((a) => a.kind === 'consent_form').sort((a, b) => a.createdAt.localeCompare(b.createdAt))
@@ -49,8 +50,8 @@ export function ConsentStep({ data, busy, country, error, onUpload, onRemove, on
   const withForm = people.filter((m) => fileOf(m)).length
   // Only one person, the one registering: the form and the answer are in the first person.
   const self = !country && people.length === 1
-  // The national representative's own row, when they are also a Team Leader.
-  const isMe = (m: Member) => m.displayName === d.nationalRepresentativeName && (m.role === 'team_leader' || !country)
+  // The row of the person registering: a representative who leads a team, a jury member or a volunteer.
+  const isMe = (m: Member) => isOwnLeader(m, data) || isSelf(m.role)
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
@@ -61,7 +62,7 @@ export function ConsentStep({ data, busy, country, error, onUpload, onRemove, on
   }
   const formName = (m: Member) => {
     const f = consentForm(m)
-    return f === 'adult' ? 'Form A: signs it themselves' : f === 'under18' ? 'Form B: a parent or guardian signs' : 'Date of birth needed in People'
+    return f === 'adult' ? 'Form A: signs it themselves' : f === 'under20' ? 'Form B: a parent or guardian signs' : 'Date of birth needed in People'
   }
 
   return (
@@ -69,7 +70,7 @@ export function ConsentStep({ data, busy, country, error, onUpload, onRemove, on
       <div className="reg-cards">
         {!self && !files.length && (
           <Handoff id="consent-handoff" title="Consent for personal data and photos / video recordings"
-            who="Each person signs their own form; for anyone under 18 on 21 July 2027, a parent or guardian signs."
+            who="Each person signs their own form; for anyone under 20 on 21 July 2027, a parent or guardian signs."
             when="Collecting the signatures can take a week or two, especially where parents sign."
             know={<>When the signed forms are back with you: upload each one on that person’s row in part 1, then tick each person’s answer in part 2. Both parts are needed to submit.</>}
             meanwhile={<>The forms are in your inbox too, in <EmailName subject={mail.consentForms} />. Everything here is saved, so you can sign out and come back with the signed forms.</>} />
@@ -77,7 +78,7 @@ export function ConsentStep({ data, busy, country, error, onUpload, onRemove, on
         <Card id="consent-forms" number={1} done={self ? files.length > 0 : people.length > 0 && (withForm === people.length || combined.length > 0)} title={self ? 'Your form: download, sign, upload' : 'Each person’s form: download, sign, upload'}
           intro={self
             ? 'The form covers the photos, videos and personal data of IOL 2027. Your name is already filled in: type the rest in on a computer or tablet, or print it, sign it and take a photo. Then upload it beside the download.'
-            : 'Each form covers the photos, videos and personal data of IOL 2027, with the person’s name and country already filled in. Anyone under 18 on 21 July 2027 needs a parent or guardian to sign. The forms can be typed in on a computer or tablet, or printed, signed and photographed. Upload each signed form on the same row, so you can see whose are still missing.'}>
+            : 'Each form covers the photos, videos and personal data of IOL 2027, with the person’s name and country already filled in. Anyone under 20 on 21 July 2027 needs a parent or guardian to sign. The forms can be typed in on a computer or tablet, or printed, signed and photographed. Upload each signed form on the same row, so you can see whose are still missing.'}>
           <p className="reg-consent-status">
             <Mail size={18} aria-hidden="true" />
             <span>{d.consentFormsEmailedAt
@@ -148,7 +149,7 @@ export function ConsentStep({ data, busy, country, error, onUpload, onRemove, on
               : 'Does each person consent to the use and publication of photographs and video recordings in which they appear for the purposes stated above?'}</strong></p>
             {!self && (
               <ul>
-                <li>For anyone under 18, a parent or guardian gives consent: please ask them.</li>
+                <li>For anyone under 20, a parent or guardian gives consent: please ask them.</li>
                 <li>Anyone who does not consent can step out of group photos.</li>
               </ul>
             )}

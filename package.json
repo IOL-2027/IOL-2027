@@ -26,6 +26,7 @@
     "google-auth-library": "^9.15.1",
     "heic2any": "0.0.4",
     "html5-qrcode": "^2.3.8",
+    "libphonenumber-js": "^1.13.19",
     "lucide-react": "latest",
     "multer": "^2.0.2",
     "nodemailer": "^10.1.1",
@@ -40,6 +41,7 @@
   },
   "devDependencies": {
     "@types/react": "latest",
-    "@types/react-dom": "latest"
+    "@types/react-dom": "latest",
+    "country-flag-icons": "^1.6.20"
   }
 }

@@ -103,17 +103,52 @@ export function buildUpdate(body, fieldMap) {
   return { sets, values }
 }
 
-/** Person details that must be filled in before submission, by role. Mirrors the portal (src/registration/live.ts). */
+/**
+ * Person details that must be filled in before submission, by role. Mirrors the portal (src/registration/live.ts).
+ * IOL Board, 21 Dec 2026: no emergency contact (everyone's is their Team Leader) and no observer email (the organisers
+ * write to the national representative only); a phone for the WhatsApp groups from everyone but contestants; and for
+ * contestants, whether they have accessibility requirements for the contests.
+ */
 export const requiredMemberColumns = {
-  all: [['badge_name', 'badge name'], ['official_name', 'official name'], ['passport_name', 'passport name'], ['passport_number', 'passport number'],
-    ['passport_nationality', 'passport nationality'], ['date_of_birth', 'date of birth'], ['gender_for_room_allocation', 'gender for room allocation'],
-    ['tshirt_size', 'T-shirt size'], ['polo_size', 'polo shirt size'], ['emergency_contact', 'emergency contact name'],
-    ['emergency_contact_phone', 'emergency contact phone']],
-  contestant: [['team_id', 'team assignment'], ['exam_language', 'individual contest language']],
-  team_leader: [['team_id', 'team assignment'], ['room_type_preference', 'single room']],
-  observer: [['email', 'email'], ['room_type_preference', 'single room']],
-  jury: [['room_type_preference', 'single room']],
-  volunteer: [],
+  // One name is asked, the official name (meeting of 22 Dec 2026); the badge has the same one unless they choose another.
+  all: [['official_name', 'official name'], ['passport_name', 'passport name'], ['passport_number', 'passport number'],
+    ['passport_nationality', 'nationality (country)'], ['date_of_birth', 'date of birth'], ['gender_for_room_allocation', 'gender for room allocation'],
+    ['tshirt_size', 'T-shirt size'], ['polo_size', 'polo shirt size']],
+  contestant: [['team_id', 'team assignment'], ['exam_language', 'individual contest language'], ['contest_access_needs', 'contest accessibility requirements']],
+  team_leader: [['team_id', 'team assignment'], ['mobile_whatsapp', 'phone (WhatsApp)'], ['room_type_preference', 'single room']],
+  observer: [['mobile_whatsapp', 'phone (WhatsApp)'], ['room_type_preference', 'single room']],
+  jury: [['mobile_whatsapp', 'phone (WhatsApp)'], ['room_type_preference', 'single room']],
+  volunteer: [['mobile_whatsapp', 'phone (WhatsApp)']],
+}
+
+/**
+ * Ages (IOL Board, 21 Dec 2026): Team Leaders and volunteers are adults under Thai law, 20 or over, on the arrival day;
+ * contestants are under 20 on the day of the individual contest. Anyone younger than 8 on the arrival day is taken to be
+ * a slip of the year (a Team Leader born in 2024 was saved in testing).
+ */
+export const ARRIVAL_DAY = '2027-07-21'
+export const INDIVIDUAL_CONTEST_DAY = '2027-07-23'
+export const ADULT_AGE = 20
+const YOUNGEST = 8
+export function yearsOn(dateOfBirth, day) {
+  const [by, bm, bd] = String(dateOfBirth).slice(0, 10).split('-').map(Number)
+  const [y, m, d] = day.split('-').map(Number)
+  return y - by - (m < bm || (m === bm && d < bd) ? 1 : 0)
+}
+/** What is wrong with this date of birth for this role, if anything: `gap` for the checklist, `message` for the form. */
+export function ageProblem(role, dateOfBirth) {
+  if (!dateOfBirth) return null
+  const onArrival = yearsOn(dateOfBirth, ARRIVAL_DAY)
+  if (role === 'contestant') {
+    const onContest = yearsOn(dateOfBirth, INDIVIDUAL_CONTEST_DAY)
+    if (onContest >= ADULT_AGE) return { gap: 'date of birth (contestants must be under 20 on 23 July 2027)', message: `Date of birth: contestants must be under 20 on 23 July 2027, the day of the individual contest. This date makes them ${onContest}.` }
+  }
+  if (role === 'team_leader' || role === 'volunteer') {
+    const who = role === 'team_leader' ? 'Team Leaders' : 'Volunteers'
+    if (onArrival < ADULT_AGE && onArrival >= YOUNGEST) return { gap: `date of birth (${who.toLowerCase()} must be 20 or over on 21 July 2027)`, message: `Date of birth: ${who} must be adults under Thai law, 20 or over on 21 July 2027, the arrival day. This date makes them ${onArrival}.` }
+  }
+  if (onArrival < YOUNGEST) return { gap: 'date of birth (check the year)', message: `Date of birth: check the year. This date makes them ${Math.max(onArrival, 0)} on 21 July 2027.` }
+  return null
 }
 
 /** Labels of required details this member is still missing. */
@@ -127,5 +162,8 @@ export function missingMemberDetails(member) {
   const diet = member.diet ?? []
   if (!diet.length) gaps.push('food')
   else if (diet.some((d) => d === 'Other' || d.endsWith('allergy')) && !String(member.food_allergy_notes ?? '').trim()) gaps.push('food details')
+  if (member.role === 'contestant' && member.contest_access_needs === true && !String(member.contest_access_notes ?? '').trim()) gaps.push('contest accessibility details')
+  const age = ageProblem(member.role, member.date_of_birth)
+  if (age) gaps.push(age.gap)
   return gaps
 }
