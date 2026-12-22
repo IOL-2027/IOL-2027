@@ -31,7 +31,7 @@ Database: database `iol2027` on Cloud SQL instance `research-trend-analysis:asia
    TEST_ACCOUNT_PASSWORD=... npm run db:seed-test
    ```
 
-   `db:migrate` applies `schema.sql` and then every new file in `migrations/`. `db:seed-test` only touches test data (`@iol2027.test` accounts, `TEST` invite codes and countries, and accounts made with those codes), so it is safe to rerun to reset it; that includes putting the demo Team Leader (Demoland) back at the start. Add `DEMO_LEADER_EMAIL=<real inbox>` to have the demo's emails delivered (docs/ROLES.md). The shared password is in Secret Manager: `gcloud secrets versions access latest --secret=iol2027-test-account-password --project=iol2027`.
+   `db:migrate` applies `schema.sql` and then every new file in `migrations/`. `db:seed-test` only touches test data (`@iol2027.test` accounts, the staff test accounts at `@iol2027.web.app`, `TEST` invite codes and countries, and accounts made with those codes), so it is safe to rerun to reset it; that includes putting the demo Team Leader (Demoland) back at the start. Add `DEMO_LEADER_EMAIL=<real inbox>` to have the demo's emails delivered (docs/ROLES.md). The shared password is in Secret Manager: `gcloud secrets versions access latest --secret=iol2027-test-account-password --project=iol2027`.
 
 3. Start the API with `npm run dev:api` and the site with `npm run dev`.
 

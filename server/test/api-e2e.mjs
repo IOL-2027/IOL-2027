@@ -38,15 +38,15 @@ const anon = new Client()
 check('health', (await anon.get('/api/health')).json?.ok === true)
 check('me without session is null', (await anon.get('/api/auth/me')).json?.user === null)
 check('POST without X-IOL-Request is refused (403)', (await anon.req('POST', '/api/auth/login', { email: 'x', password: 'y' }, { header: false })).status === 403)
-check('wrong password -> 401', (await anon.post('/api/auth/login', { email: 'admin@iol2027.test', password: 'wrong-password-123' })).status === 401)
+check('wrong password -> 401', (await anon.post('/api/auth/login', { email: 'admin@iol2027.web.app', password: 'wrong-password-123' })).status === 401)
 check('unknown route -> 404 JSON', (await anon.get('/api/nope')).status === 404)
 
 // --- every role signs in, cookie flags
 const roles = {
   'tl.thailand@iol2027.test': 'team_leader', 'tl.japan@iol2027.test': 'team_leader', 'participant.thailand@iol2027.test': 'participant',
-  'admin@iol2027.test': 'registration_admin', 'finance@iol2027.test': 'finance_admin', 'checkin@iol2027.test': 'checkin_staff',
-  'welfare@iol2027.test': 'welfare_staff', 'content@iol2027.test': 'content_editor',
-  'viewer@iol2027.test': 'viewer', 'superadmin@iol2027.test': 'super_admin', 'jurycoord@iol2027.test': 'jury_coordinator',
+  'admin@iol2027.web.app': 'registration_admin', 'finance@iol2027.web.app': 'finance_admin', 'checkin@iol2027.web.app': 'checkin_staff',
+  'welfare@iol2027.web.app': 'welfare_staff', 'content@iol2027.web.app': 'content_editor',
+  'viewer@iol2027.web.app': 'viewer', 'superadmin@iol2027.web.app': 'super_admin', 'jurycoord@iol2027.web.app': 'jury_coordinator',
 }
 const S = {}
 for (const [email, role] of Object.entries(roles)) {
@@ -54,7 +54,7 @@ for (const [email, role] of Object.entries(roles)) {
   S[email.split('@')[0]] = c
   check(`login ${email} -> role ${role}`, r.status === 200 && r.json?.user?.role === role, `${r.status} ${JSON.stringify(r.json)}`)
 }
-const raw = await new Client().post('/api/auth/login', { email: 'admin@iol2027.test', password: PW })
+const raw = await new Client().post('/api/auth/login', { email: 'admin@iol2027.web.app', password: PW })
 const setCookie = raw.headers.get('set-cookie') ?? ''
 check('session cookie is HttpOnly + SameSite=Lax + named __session', /__session=/.test(setCookie) && /HttpOnly/i.test(setCookie) && /SameSite=Lax/i.test(setCookie), setCookie)
 check('API responses are not cacheable', raw.headers.get('cache-control') === 'no-store')
@@ -452,10 +452,10 @@ check('the incomplete list shows the jury member, not the submitted volunteer', 
 
 // --- super admin changes a role; that user's sessions end
 const accounts = (await S.superadmin.get('/api/admin/accounts')).json.accounts
-const viewerAcc = accounts.find((a) => a.email === 'viewer@iol2027.test')
+const viewerAcc = accounts.find((a) => a.email === 'viewer@iol2027.web.app')
 check('super admin changes a role', (await S.superadmin.patch(`/api/admin/accounts/${viewerAcc.id}`, { role: 'checkin_staff' })).status === 200)
 check('changed user is signed out', (await S.viewer.get('/api/auth/me')).json.user === null)
-check('super admin cannot change own role', (await S.superadmin.patch(`/api/admin/accounts/${accounts.find((a) => a.email === 'superadmin@iol2027.test').id}`, { role: 'viewer' })).status === 400)
+check('super admin cannot change own role', (await S.superadmin.patch(`/api/admin/accounts/${accounts.find((a) => a.email === 'superadmin@iol2027.web.app').id}`, { role: 'viewer' })).status === 400)
 
 // --- people status
 const people = await S.admin.get('/api/admin/people')
@@ -506,7 +506,7 @@ check('the registration admin can', (await S.admin.get('/api/admin/contest')).st
 
 // --- activity log
 const audit = await S.admin.get(`/api/admin/audit?delegationId=${thaiId}`)
-check('activity log shows the approval by Finance', audit.json.events.some((e) => e.eventType === 'payment_approved' && e.actorEmail === 'finance@iol2027.test'))
+check('activity log shows the approval by Finance', audit.json.events.some((e) => e.eventType === 'payment_approved' && e.actorEmail === 'finance@iol2027.web.app'))
 check('activity log records exports', (await S.admin.get('/api/admin/audit?eventType=export_downloaded')).json.events.length >= 3)
 check('Finance cannot read the activity log (403)', await can(S.finance, '/api/admin/audit') === 403)
 
@@ -560,19 +560,19 @@ check('submission never asks for the old guardian consent form', consentMissing.
 check('consent policy switched back off', (await S.admin.put('/api/admin/settings/guardian-consent', { required: false, ageThreshold: 18, referenceDate: '2027-07-21' })).json?.guardianConsent?.required === false)
 
 // --- staff accounts
-check('Admin cannot create accounts (403)', (await S.admin.post('/api/admin/accounts', { email: 'x@iol2027.test', fullName: 'X', role: 'viewer' })).status === 403)
+check('Admin cannot create accounts (403)', (await S.admin.post('/api/admin/accounts', { email: 'x@iol2027.web.app', fullName: 'X', role: 'viewer' })).status === 403)
 check('a Team Leader cannot be created directly (400)', (await S.superadmin.post('/api/admin/accounts', { email: 'tl.direct@iol2027.test', fullName: 'X', role: 'team_leader' })).status === 400)
-const staff = await S.superadmin.post('/api/admin/accounts', { email: 'new.staff@iol2027.test', fullName: 'New Staff (TEST)', role: 'welfare_staff' })
+const staff = await S.superadmin.post('/api/admin/accounts', { email: 'new.staff@iol2027.web.app', fullName: 'New Staff (TEST)', role: 'welfare_staff' })
 check('super admin creates a staff account with a setup code', staff.status === 201 && /^\d{6}$/.test(staff.json.developmentCode ?? ''), JSON.stringify(staff.json))
-check('the same email twice -> 409', (await S.superadmin.post('/api/admin/accounts', { email: 'NEW.staff@iol2027.test', fullName: 'Dup', role: 'viewer' })).status === 409)
+check('the same email twice -> 409', (await S.superadmin.post('/api/admin/accounts', { email: 'NEW.staff@iol2027.web.app', fullName: 'Dup', role: 'viewer' })).status === 409)
 const staffClient = new Client()
-const staffSetup = await staffClient.post('/api/auth/password-reset/confirm', { email: 'new.staff@iol2027.test', code: staff.json.developmentCode, password: 'new-staff-password-2027' })
+const staffSetup = await staffClient.post('/api/auth/password-reset/confirm', { email: 'new.staff@iol2027.web.app', code: staff.json.developmentCode, password: 'new-staff-password-2027' })
 check('new staff set a password with the code and are verified', staffSetup.status === 200 && staffSetup.json.user.emailVerified === true && staffSetup.json.user.role === 'welfare_staff', JSON.stringify(staffSetup.json))
 check('new staff can use their role', (await staffClient.get('/api/admin/welfare')).status === 200)
 check('a staff account cannot become a Team Leader (400)', (await S.superadmin.patch(`/api/admin/accounts/${staff.json.account.id}`, { role: 'team_leader' })).status === 400)
 const disabled = await S.superadmin.patch(`/api/admin/accounts/${staff.json.account.id}`, { disabled: true })
 check('disabling an account signs that person out', disabled.status === 200 && Boolean(disabled.json.account.disabledAt) && (await staffClient.get('/api/auth/me')).json.user === null)
-check('a disabled account cannot sign in', (await new Client().post('/api/auth/login', { email: 'new.staff@iol2027.test', password: 'new-staff-password-2027' })).status === 401)
+check('a disabled account cannot sign in', (await new Client().post('/api/auth/login', { email: 'new.staff@iol2027.web.app', password: 'new-staff-password-2027' })).status === 401)
 
 // --- password reset
 const resetAsk = await new Client().post('/api/auth/password-reset/request', { email: 'TL.Japan@iol2027.test' })
@@ -589,9 +589,9 @@ check('existing sessions end after a reset', (await jp.get('/api/auth/me')).json
 check('the old password stops working', (await new Client().post('/api/auth/login', { email: 'tl.japan@iol2027.test', password: PW })).status === 401)
 check('the new password works', (await new Client().post('/api/auth/login', { email: 'tl.japan@iol2027.test', password: 'japan-new-password-2027' })).status === 200)
 check('a used code cannot be reused', (await new Client().post('/api/auth/password-reset/confirm', { email: 'tl.japan@iol2027.test', code: resetAsk.json.developmentCode, password: 'another-new-password-1' })).status === 400)
-const guessed = await new Client().post('/api/auth/password-reset/request', { email: 'viewer@iol2027.test' })
-for (let i = 0; i < 5; i++) await new Client().post('/api/auth/password-reset/confirm', { email: 'viewer@iol2027.test', code: String(100000 + i), password: 'guessing-password-123' })
-check('five wrong guesses retire the code', (await new Client().post('/api/auth/password-reset/confirm', { email: 'viewer@iol2027.test', code: guessed.json.developmentCode, password: 'guessing-password-123' })).status === 400)
+const guessed = await new Client().post('/api/auth/password-reset/request', { email: 'viewer@iol2027.web.app' })
+for (let i = 0; i < 5; i++) await new Client().post('/api/auth/password-reset/confirm', { email: 'viewer@iol2027.web.app', code: String(100000 + i), password: 'guessing-password-123' })
+check('five wrong guesses retire the code', (await new Client().post('/api/auth/password-reset/confirm', { email: 'viewer@iol2027.web.app', code: guessed.json.developmentCode, password: 'guessing-password-123' })).status === 400)
 
 // --- logout, lockout
 // --- "Emails we sent you" and "Since your last visit" (29 Nov 2026)
@@ -709,7 +709,7 @@ check('a hidden item is not on the website', !(await anon.get('/api/site/gallery
 check('check-in staff cannot change the gallery (403)', (await S.checkin.patch(`/api/content/gallery/${galleryPhoto.json.item.id}`, { published: true })).status === 403)
 for (const item of [galleryPhoto, galleryVideo]) check(`the content editor removes a ${item.json.item.kind} (204)`, (await ed.req('DELETE', `/api/content/gallery/${item.json.item.id}`)).status === 204)
 check('a removed photo can no longer be loaded (404)', (await anon.req('GET', galleryPhoto.json.item.imageUrl, undefined, { header: false })).status === 404)
-check('results staff is no longer a role (400)', (await S.superadmin.post('/api/admin/accounts', { email: 'scorer@iol2027.test', fullName: 'Scorer', role: 'results_staff' })).status === 400)
+check('results staff is no longer a role (400)', (await S.superadmin.post('/api/admin/accounts', { email: 'scorer@iol2027.web.app', fullName: 'Scorer', role: 'results_staff' })).status === 400)
 
 check('logout ends the session',(await tl.post('/api/auth/logout')).status === 204 && (await tl.get('/api/auth/me')).json.user === null)
 const lock = new Client()

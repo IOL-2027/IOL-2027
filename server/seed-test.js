@@ -1,5 +1,5 @@
 // Creates (or recreates) the test accounts and test delegations listed in docs/ROLES.md.
-// Only rows belonging to @iol2027.test accounts and TEST invite codes are touched.
+// Only rows belonging to @iol2027.test and @iol2027.web.app (staff) accounts and TEST invite codes are touched.
 // usage: TEST_ACCOUNT_PASSWORD=... npm run db:seed-test
 import 'dotenv/config'
 import pg from 'pg'
@@ -15,14 +15,14 @@ const db = new pg.Client({ connectionString: process.env.DATABASE_URL })
 await db.connect()
 
 const staff = [
-  ['admin@iol2027.test', 'Registration Admin (TEST)', 'registration_admin'],
-  ['finance@iol2027.test', 'Finance Admin (TEST)', 'finance_admin'],
-  ['checkin@iol2027.test', 'Check-in Staff (TEST)', 'checkin_staff'],
-  ['welfare@iol2027.test', 'Welfare Staff (TEST)', 'welfare_staff'],
-  ['content@iol2027.test', 'Content Editor (TEST)', 'content_editor'],
-  ['viewer@iol2027.test', 'Viewer (TEST)', 'viewer'],
-  ['superadmin@iol2027.test', 'Super Admin (TEST)', 'super_admin'],
-  ['jurycoord@iol2027.test', 'Jury Coordinator (TEST)', 'jury_coordinator'],
+  ['admin@iol2027.web.app', 'Registration Admin (TEST)', 'registration_admin'],
+  ['finance@iol2027.web.app', 'Finance Admin (TEST)', 'finance_admin'],
+  ['checkin@iol2027.web.app', 'Check-in Staff (TEST)', 'checkin_staff'],
+  ['welfare@iol2027.web.app', 'Welfare Staff (TEST)', 'welfare_staff'],
+  ['content@iol2027.web.app', 'Content Editor (TEST)', 'content_editor'],
+  ['viewer@iol2027.web.app', 'Viewer (TEST)', 'viewer'],
+  ['superadmin@iol2027.web.app', 'Super Admin (TEST)', 'super_admin'],
+  ['jurycoord@iol2027.web.app', 'Jury Coordinator (TEST)', 'jury_coordinator'],
 ]
 
 const delegations = [
@@ -58,11 +58,11 @@ const hash = hashPassword(password)
 try {
   await db.query('BEGIN')
   // Remove previous test data: delegations first (members cascade), then accounts, then codes. Test accounts are
-  // @iol2027.test addresses, the demo address, and anyone who signed up with a test code (e.g. the demo pointed at a
+  // @iol2027.test addresses, the staff ones at @iol2027.web.app, the demo address, and anyone who signed up with a test code (e.g. the demo pointed at a
   // real inbox on an earlier run, or someone trying the sign-up with IOL2027-TST-0001).
   const testCodes = `code LIKE 'IOL2027-%-TEST' OR code LIKE 'IOL2027-TST-%' OR country_territory LIKE '%(TEST)'`
   const testAccounts = (await db.query(
-    `SELECT id FROM accounts WHERE email LIKE '%@iol2027.test' OR email = $1 OR id IN (SELECT used_by_account_id FROM invite_codes WHERE ${testCodes})
+    `SELECT id FROM accounts WHERE email LIKE '%@iol2027.test' OR email LIKE '%@iol2027.web.app' OR email = $1 OR id IN (SELECT used_by_account_id FROM invite_codes WHERE ${testCodes})
        OR id IN (SELECT account_id FROM delegations WHERE invite_code_id IN (SELECT id FROM invite_codes WHERE ${testCodes}))`,
     [demo.email],
   )).rows.map((row) => row.id)
@@ -159,8 +159,8 @@ try {
   )).rows[0]
   await db.query(`INSERT INTO teams (delegation_id, name, code, status) VALUES ($1, 'Demoland A', 'DEM-A', 'draft')`, [demoDelegation.id])
   await db.query('COMMIT')
-  const count = (await db.query(`SELECT count(*)::int AS n FROM accounts WHERE email LIKE '%@iol2027.test'`)).rows[0].n
-  console.log(`test data ready: ${count} @iol2027.test accounts, 3 delegations (demo leader ${demo.email}), 2 unused invite codes, the reusable IOL2027-TST-LOOP and IOL2027-REV-0001 to -0008, 23 country codes (IOL2027-THA-TEST and so on), 3 signed-up representatives (bulgaria@, hungary@ and argentina@iol2027.test), and the shared IOL2027-JUR-TEST and IOL2027-VOL-TEST`)
+  const count = (await db.query(`SELECT count(*)::int AS n FROM accounts WHERE email LIKE '%@iol2027.test' OR email LIKE '%@iol2027.web.app'`)).rows[0].n
+  console.log(`test data ready: ${count} test accounts (staff at @iol2027.web.app, the rest at @iol2027.test), 3 delegations (demo leader ${demo.email}), 2 unused invite codes, the reusable IOL2027-TST-LOOP and IOL2027-REV-0001 to -0008, 23 country codes (IOL2027-THA-TEST and so on), 3 signed-up representatives (bulgaria@, hungary@ and argentina@iol2027.test), and the shared IOL2027-JUR-TEST and IOL2027-VOL-TEST`)
 } catch (error) {
   await db.query('ROLLBACK')
   throw error
