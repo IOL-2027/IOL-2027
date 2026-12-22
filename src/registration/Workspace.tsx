@@ -54,14 +54,15 @@ const formOf = (entries: Draft) => { const form = new FormData(); entries.forEac
  * The fields an answer in the same form opens, closes or greys out. This is the only place that decides it: when a form
  * also switched them by hand, the "required" mark drew them again and shut the box just opened (23 Dec 2026).
  */
-type Opens = Record<string, Pick<Field, 'hidden' | 'disabled'>>
+type Opens = Record<string, Pick<Field, 'hidden' | 'disabled' | 'optional'>>
 function opensOf(form: FormData, fields: Field[]): Opens {
   // A question the form does not ask yet (someone just made a contestant) keeps its saved answer.
   const yes = (label: string) => String(form.get(label) ?? fields.find((f) => f.label === label)?.value ?? '') === 'Yes'
   const food = yes(DIET_ANSWER)
+  const details = needsFoodDetails(dietOf(form))
   return {
     [DIET_LIST]: { hidden: !food },
-    'Food details': { hidden: !food, disabled: !needsFoodDetails(dietOf(form)) },
+    'Food details': { hidden: !food, disabled: !details, optional: !details },
     [ACCESS_DETAILS]: { hidden: !yes(ACCESS_ANSWER) },
   }
 }
