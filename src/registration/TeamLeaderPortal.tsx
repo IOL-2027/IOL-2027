@@ -35,12 +35,12 @@ const personalCopy: Record<'jury' | 'volunteer', { eyebrow: string; title: React
   jury: {
     eyebrow: 'Jury registration',
     title: <>Register for the <em>IOL&nbsp;2027 jury.</em></>,
-    lede: 'Each invited jury member registers on their own, with the code from their invitation: your details, your travel and a consent form. There is nothing to pay unless you bring an observer or ask for a single room.',
+    lede: 'Each invited jury member registers on their own, with the code from their invitation: your details, your travel and a consent form. Bringing an observer or asking for a single room has a fee.',
   },
   volunteer: {
     eyebrow: 'Volunteer registration',
     title: <>Register as an <em>IOL&nbsp;2027 volunteer.</em></>,
-    lede: 'Each selected volunteer registers on their own, with the code from their invitation: your details and a consent form, and your flights only if you fly in. There is nothing to pay.',
+    lede: 'Each selected volunteer registers on their own, with the code from their invitation: your details and a consent form, and your flights only if you fly in.',
   },
 }
 

@@ -13,7 +13,7 @@ type PersonRow = {
 }
 type WelfareRow = {
   id: string; displayName: string; role: string; countryTerritory: string; genderForRoomAllocation: string | null
-  foodAllergyNotes: string | null; medicalAccessibilityNotes: string | null; emergencyContact: string | null; emergencyContactPhone: string | null; roomTypePreference: string | null
+  foodAllergyNotes: string | null; medicalAccessibilityNotes: string | null; contestAccessNotes: string | null; mobileWhatsapp: string | null; roomTypePreference: string | null
 }
 
 const roleName = (role: string) => (role === 'team_leader' ? 'Team Leader' : role === 'jury' ? 'Jury member' : human(role))
@@ -129,9 +129,9 @@ export function Welfare() {
   const { data, error } = useLoad<{ people: WelfareRow[]; requests: { countryTerritory: string; welfareNote: string }[] }>('/api/admin/welfare')
   const [onlyNotes, setOnlyNotes] = useState(false)
   const quiet = (text: string | null) => !text || /^(no restrictions|no special requirements)$/i.test(text.trim())
-  const rows = (data?.people ?? []).filter((p) => !onlyNotes || !quiet(p.foodAllergyNotes) || !quiet(p.medicalAccessibilityNotes))
+  const rows = (data?.people ?? []).filter((p) => !onlyNotes || !quiet(p.foodAllergyNotes) || !quiet(p.medicalAccessibilityNotes) || !quiet(p.contestAccessNotes))
   return (
-    <Panel id="welfare" title="Welfare" intro="Food, medical and emergency information for everyone, and any room requests from national representatives. Passport data is not shown here.">
+    <Panel id="welfare" title="Welfare" intro="Food, medical and accessibility information for everyone, their phone for the WhatsApp groups, and any room requests from national representatives. Everyone’s emergency contact is their Team Leader. Passport data is not shown here.">
       <div className="reg-filter-bar">
         <label className="reg-check reg-filter-check"><input type="checkbox" checked={onlyNotes} onChange={(e) => setOnlyNotes(e.target.checked)} /><span>Only people with food or medical notes</span></label>
       </div>
@@ -144,11 +144,13 @@ export function Welfare() {
         <h3 className="reg-staff-subhead">Everyone</h3>
       </>}
       {data && <TableWrap label="Welfare">
-        <thead><tr><th scope="col">Person</th><th scope="col">Country</th><th scope="col">Food</th><th scope="col">Medical / access</th><th scope="col">Emergency contact</th><th scope="col">Rooming</th></tr></thead>
+        <thead><tr><th scope="col">Person</th><th scope="col">Country</th><th scope="col">Food</th><th scope="col">Medical / access</th><th scope="col">Phone (WhatsApp)</th><th scope="col">Rooming</th></tr></thead>
         <tbody>{rows.map((p) => (
           <tr key={p.id}>
             <th scope="row">{p.displayName}<small>{roleName(p.role)}</small></th><td>{p.countryTerritory}</td>
-            <td>{p.foodAllergyNotes ?? '—'}</td><td>{p.medicalAccessibilityNotes ?? '—'}</td><td>{p.emergencyContact ?? '—'}{p.emergencyContactPhone && <><br />{p.emergencyContactPhone}</>}</td>
+            <td>{p.foodAllergyNotes ?? '—'}</td>
+            <td>{p.medicalAccessibilityNotes ?? (p.contestAccessNotes ? null : '—')}{p.contestAccessNotes && <small>Contests: {p.contestAccessNotes}</small>}</td>
+            <td>{p.mobileWhatsapp ?? '—'}</td>
             <td>{p.genderForRoomAllocation ?? 'Gender not given'}{p.roomTypePreference && <small>{p.roomTypePreference === 'single' ? 'Single room' : p.roomTypePreference === 'shared' ? 'Shares a twin room' : p.roomTypePreference}</small>}</td>
           </tr>
         ))}</tbody>

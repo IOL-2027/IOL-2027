@@ -14,16 +14,17 @@ const exportInfo: Record<string, { title: string; description: string }> = {
   invoices: { title: 'Invoices', description: 'One row per invoice. A payment split between payers has a row for each payer and amount.' },
   travel: { title: 'Travel', description: 'Arrival and departure trips in date order, with how many people and who is on each.' },
   checkins: { title: 'Check-ins', description: 'Every badge scan: time, checkpoint, result, person and who scanned.' },
-  rooming: { title: 'Rooming', description: 'One row per person: gender for rooming, single room, under 18 or not, stay dates and their country’s room requests.' },
-  welfare: { title: 'Food, health and emergency contacts', description: 'One row per person. No passport data.' },
-  contestants: { title: 'Contestants and languages', description: 'Every contestant with their team and their individual and team contest languages, for the Problem Committee and results.' },
+  rooming: { title: 'Rooming', description: 'One row per person: gender for rooming, single room, under 20 or not, stay dates and their country’s room requests.' },
+  welfare: { title: 'Food, health and phones', description: 'One row per person: food, medical and accessibility notes, and their phone for the WhatsApp groups. No passport data.' },
+  contest: { title: 'Contest overview', description: 'One row per team: the country, its registration and payment, the team contest language, the individual contest languages and how many contestants have accessibility requirements. For the Jury coordinator.' },
+  contestants: { title: 'Contestants and languages', description: 'Every contestant with their team, their individual and team contest languages, and any accessibility requirements for the contests. For the Jury and the Problem Committee.' },
 }
 const exportOrder = Object.keys(exportInfo)
 
 export function Exports() {
   const { data, error } = useLoad<{ kinds: string[] }>('/api/admin/exports')
   return (
-    <Panel id="exports" title="Exports" intro="Spreadsheet downloads (CSV, opens in Excel, Google Sheets or any data tool). Every staff role can download every file; each download is recorded in the activity log.">
+    <Panel id="exports" title="Exports" intro="Spreadsheet downloads (CSV, opens in Excel, Google Sheets or any data tool). Each role sees the files it may download; each download is recorded in the activity log.">
       <Problem message={error} />
       {data && (
         <ul className="reg-export-list">

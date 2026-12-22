@@ -6,7 +6,7 @@ import { api, ApiError, type DelegationData, type DelegationKind, type EmailsDat
 import { mail, personFieldGroups, sections, type Field, type PortalRecord, type Section, type SectionId } from './portalData'
 import { ConsentStep, consentDone, consentFiles, consentUnanswered } from './ConsentStep'
 import { ReviewSummary } from './ReviewStep'
-import { consentFor, DIET_ANSWER, DIET_LIST, dietOf, listNames, needsFoodDetails, personFields, sameNameAs, personPayload, personRecord, photoFor, teamRecord, transferDays, transportChoices, transportLabel, tripComplete, tripPayload, tripRecord } from './live'
+import { ACCESS_ANSWER, ACCESS_DETAILS, consentFor, DIET_ANSWER, DIET_LIST, dietOf, isOwnLeader, listNames, needsFoodDetails, personFields, roleFromLabel, sameNameAs, personPayload, personRecord, photoFor, teamRecord, transferDays, transportChoices, transportLabel, tripComplete, tripPayload, tripRecord } from './live'
 import { FeeTable, InvoiceDetails, SelfSetup, TeamSetup, UnsavedNote, invoiceProblems, readInvoices, usd, type SetupBody } from './SetupForms'
 import { openReceipt } from './invoice'
 import { PhotoField } from './PhotoField'
@@ -54,6 +54,7 @@ function withDraft(record: PortalRecord, entries: Draft | undefined, people: boo
   const fields = record.fields.map((f) => {
     if (f.label === 'Food details') return { ...f, hidden: form.get(DIET_ANSWER) !== 'Yes', disabled: !needsFoodDetails(dietOf(form)), value: form.has(f.label) ? String(form.get(f.label)) : f.value }
     if (f.label === DIET_LIST) return { ...f, hidden: form.get(DIET_ANSWER) !== 'Yes', value: form.getAll(f.label).map(String).join(', ') }
+    if (f.label === ACCESS_DETAILS) return { ...f, hidden: form.get(ACCESS_ANSWER) !== 'Yes', value: form.has(f.label) ? String(form.get(f.label)) : f.value }
     if (f.disabled) return f
     if (f.kind === 'checkboxes') return { ...f, value: form.getAll(f.label).map(String).join(', ') }
     if (f.kind === 'radio') return { ...f, value: String(form.get(f.label) ?? f.value) }
@@ -172,6 +173,9 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   const [infoNote, setInfoNote] = useState<{ tone: 'ok' | 'warn'; text: string } | null>(null)
   // The transport chosen in each trip form, which decides whether its airport and flight are asked.
   const [tripModes, setTripModes] = useState<Record<string, 'organisers' | 'own'>>({})
+  // The role chosen in each open person form, which decides the fields it asks (IOL Board, 21 Dec 2026: an observer
+  // was still asked a contest language after the role was changed, until the form was saved).
+  const [personRoles, setPersonRoles] = useState<Record<string, Member['role']>>({})
   // The date typed in an open trip, which decides whether the organisers' transfer can be chosen.
   // People, Teams and Travel keep each record's changes until "Save changes" saves the whole step (25 Nov 2026), so
   // records can be filled in any order and several people or trips added before saving. Keys are "step:record id".
@@ -372,19 +376,24 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     const submitted = d.registrationStatus !== 'draft'
     // People holds what Team and observers chose (IOL Board, 16 Nov 2026): four contestants for each team, the Team
     // Leaders named there, and the observers chosen; a jury member's observer. "Add person" stops when all are in.
+    // Team Leaders are added in People too, one for each team (IOL Board, 21 Dec 2026).
+    const leaderless = country ? data.teams.filter((t) => !data.members.some((m) => m.role === 'team_leader' && m.teamId === t.id)) : []
     const placesLeft = {
       contestant: country ? 4 * d.numberOfTeams - data.members.filter((m) => m.role === 'contestant').length : 0,
+      team_leader: leaderless.length,
       observer: d.numberOfObservers - data.members.filter((m) => m.role === 'observer').length,
     }
-    // New people fill the places left in order: contestants first, team by team, then observers.
+    // New people fill the places left in order: contestants first, team by team, then Team Leaders, then observers. The
+    // Role field changes that.
     const teamCounts = new Map(data.teams.map((t) => [t.id, data.members.filter((m) => m.role === 'contestant' && m.teamId === t.id).length]))
+    const freeLeads = [...leaderless]
     // The role each new person will be saved with (a jury member's observer has no Role field to read it from).
-    const newRoles: Record<string, 'contestant' | 'observer'> = {}
+    const newRoles: Record<string, Member['role']> = {}
     const newPersonRecords = newPeople.map((id, i): PortalRecord => {
-      const role = i < placesLeft.contestant ? 'contestant' as const : 'observer' as const
+      const role = personRoles[id] ?? (i < placesLeft.contestant ? 'contestant' : i < placesLeft.contestant + placesLeft.team_leader ? 'team_leader' : 'observer')
       newRoles[id] = role
-      const team = role === 'contestant' ? data.teams.find((t) => (teamCounts.get(t.id) ?? 0) < 4) : undefined
-      if (team) teamCounts.set(team.id, (teamCounts.get(team.id) ?? 0) + 1)
+      const team = role === 'contestant' ? data.teams.find((t) => (teamCounts.get(t.id) ?? 0) < 4) : role === 'team_leader' ? freeLeads.shift() : undefined
+      if (team && role === 'contestant') teamCounts.set(team.id, (teamCounts.get(team.id) ?? 0) + 1)
       return withDraft({ id, label: 'New person', meta: 'Not saved yet', status: 'attention', issue: 'Not saved yet', group: country ? 'Not saved yet' : undefined, fields: personFields({ role, teamId: team?.id ?? null }, data) }, drafts[`people:${id}`], true)
     })
     // The trips as they stand with unsaved changes, so someone ticked on one trip shows as taken on the others.
@@ -402,7 +411,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
       teams: data.teams.map((t) => withDraft(teamRecord(t, data), drafts[`teams:${t.id}`], false)),
       // By team, A before B, each with its Team Leader first; then the observers (testers' feedback, 14 Dec 2026, and
       // the meeting of 15 Dec 2026: a Team B leader listed first read as Team B before Team A).
-      people: [...peopleInOrder(data).map(({ member, group }) => withDraft({ ...personRecord(member, data), group: country ? group : undefined }, drafts[`people:${member.id}`], true)), ...newPersonRecords],
+      people: [...peopleInOrder(data).map(({ member, group }) => withDraft({ ...personRecord(personRoles[member.id] ? { ...member, role: personRoles[member.id] } : member, data), group: country ? group : undefined }, drafts[`people:${member.id}`], true)), ...newPersonRecords],
       // Every arrival and departure saved, by date, then those added and not saved yet; an empty one to fill when a
       // direction has none.
       travel: (['arrival', 'departure'] as const).flatMap((dir) => {
@@ -417,7 +426,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
       }),
     }
     return { d, kind, country, flow, steps, payment, paymentDone, proofIn, peopleOpen, submitted, records, placesLeft, newRoles }
-  }, [data, drafts, newPeople, newTrips, tripModes])
+  }, [data, drafts, newPeople, newTrips, tripModes, personRoles])
 
   // A step can leave the flow while it is open: Payment, when a jury member or volunteer takes back the single room or
   // the observer. The page then moves to the next step not yet done, rather than showing Payment under another step's
@@ -459,14 +468,14 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   // What a step needs beyond being saved: unfinished teams and people, stay dates, observers that match the fees.
   const todo: Partial<Record<SectionId, string[]>> = {}
   const needs = (step: SectionId, item: string) => { (todo[step] ??= []).push(item) }
-  // Names asked in Team and observers since sign-up stopped asking for one (12 Nov 2026): the national representative,
-  // and a Team Leader for each team.
+  // Team and observers asks the national representative's name and whether they lead a team (12 Nov 2026). The other
+  // Team Leaders are added in People, after the payment (IOL Board, 21 Dec 2026).
   if (country) {
     if (!d.nationalRepresentativeName) needs('setup', 'Enter the national representative’s name')
-    const leaders = data.members.filter((m) => m.role === 'team_leader').length
-    if (leaders < d.numberOfTeams) needs('setup', d.numberOfTeams === 1 ? 'Name the Team Leader' : 'Name a Team Leader for each team')
-    // Each team brings four contestants (IOL Board, 16 Nov 2026).
+    if (d.representativeIsTeamLeader == null) needs('setup', 'Say whether you are also a Team Leader')
+    // Each team brings four contestants and its Team Leader (IOL Board, 16 Nov and 21 Dec 2026).
     if (peopleOpen) for (const t of data.teams) {
+      if (!data.members.some((m) => m.role === 'team_leader' && m.teamId === t.id)) needs('people', `${t.name}: add its Team Leader`)
       const n = data.members.filter((m) => m.role === 'contestant' && m.teamId === t.id).length
       if (n !== 4) needs('people', `${t.name}: ${n} of 4 contestants`)
     }
@@ -628,6 +637,11 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
       details?.closest('.reg-field')?.classList.toggle('reg-is-hidden', !yes)
       if (details) details.disabled = !needsFoodDetails(boxes.filter((b) => b.checked).map((b) => b.value))
     }
+    // Contest accessibility: Yes opens the details box, No closes it.
+    if (target instanceof HTMLInputElement && target.name === ACCESS_ANSWER && target.form) {
+      const yes = target.form.querySelector<HTMLInputElement>(`input[name="${ACCESS_ANSWER}"][value="Yes"]`)?.checked ?? false
+      target.form.querySelector<HTMLTextAreaElement>(`textarea[name="${ACCESS_DETAILS}"]`)?.closest('.reg-field')?.classList.toggle('reg-is-hidden', !yes)
+    }
   }
   const clean = (...keys: string[]) => setDirty((now) => {
     const next = { ...now }
@@ -650,7 +664,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     navigated.current = true
     setActiveId(id); setNavOpen(false); setRecordOpen(false)
     setFieldErrors({}); setSectionError(null); setSavedNote(''); setInfoNote(null)
-    setDrafts({}); setEdited([]); setNewPeople([]); setNewTrips([]); setTripModes({})
+    setDrafts({}); setEdited([]); setNewPeople([]); setNewTrips([]); setTripModes({}); setPersonRoles({})
   }
   const open = (id: SectionId) => guard(() => go(id))
 
@@ -746,9 +760,9 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
       else await api(`/api/registration/travel/${id}`, { method: 'PATCH', body })
     } else if (step === 'people') {
       const member = data.members.find((m) => m.id === id)
-      const chosen = String(form.get('Role') ?? '')
-      const role = member?.role ?? (chosen ? (chosen === 'Observer' ? 'observer' : 'contestant') : newRoles[id] ?? 'observer')
-      const payload = personPayload(form, role, data)
+      // The role as chosen in the form decides what is sent: an observer's form has no contest language to send.
+      const role = roleFromLabel(String(form.get('Role') ?? '')) ?? member?.role ?? newRoles[id] ?? 'observer'
+      const payload = personPayload(form, role, data, member ? isOwnLeader(member, data) : false)
       if (!payload.displayName) throw new SaveProblem('Enter a name so we can save this person.', 'Display name')
       // A jury member's observer has no Role field, so the role goes with the new person explicitly; without it the
       // server took a contestant, and refused it (the professor, 30 Nov 2026).
@@ -810,7 +824,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
       return null
     }
     if (savedNew.includes(selected[step] ?? '')) setSelected((s) => ({ ...s, [step]: undefined }))
-    clean('record'); setFieldErrors({}); setTripModes({})
+    clean('record'); setFieldErrors({}); setTripModes({}); setPersonRoles({})
     setSavedNote(done === 1 ? 'Saved.' : `${done} saved.`)
     // Two people with the same name: saved, and pointed out in case one was entered twice (testers' feedback, 14 Dec 2026).
     if (step === 'people' && fresh) {
@@ -887,7 +901,9 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   const focusField = (label: string) => {
     const form = editorRef.current
     if (!form) return
-    const target = [...form.querySelectorAll<HTMLInputElement>('input, select, textarea')].find((el) => el.name === label && el.type !== 'hidden')
+    // "Contest accessibility" in the list stands for the long question the field asks.
+    const name = label === 'Contest accessibility' ? ACCESS_ANSWER : label
+    const target = [...form.querySelectorAll<HTMLInputElement>('input, select, textarea')].find((el) => el.name === name && el.type !== 'hidden')
       ?? form.querySelector<HTMLElement>(`#${CSS.escape(`${activeId}-${currentRecord?.id}-${slug(label)}`)}`)
     target?.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
     target?.focus({ preventScroll: true })
@@ -1041,7 +1057,8 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     const groups = personFieldGroups.map((g) => {
       const list = g.labels.map((l) => fields.find((f) => f.label === l)).filter((f): f is Field => Boolean(f))
       list.forEach((f) => used.add(f.label))
-      return { legend: !country && g.legend === 'Contest and stay' ? 'Stay' : g.legend, note: g.note, fields: list }
+      const note = country && g.legend === 'Welfare and safety' ? `${g.note} Everyone’s emergency contact at IOL 2027 is their Team Leader.` : g.note
+      return { legend: !country && g.legend === 'Contest and stay' ? 'Stay' : g.legend, note, fields: list }
     }).filter((g) => g.fields.length)
     const rest = fields.filter((f) => !used.has(f.label))
     return rest.length ? [...groups, { legend: 'Other', note: undefined, fields: rest }] : groups
@@ -1194,8 +1211,9 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     : stepNumber(sectionList.find((s) => s.id === (step.to ?? step.key)) ?? sectionList[0])
 
   // Before submitting (IOL Board, 16 Nov 2026): the royal reception's dress code and protocol, and travel insurance. Until the
-  // dress code is written, the tick promises to read it once it is published, rather than to have read it.
-  const dressPending = /will be published/i.test(ev.dressCode)
+  // protocol is written, the tick promises to read it when it comes by email (IOL Board, 21 Dec 2026: people do not come
+  // back to the portal once registered), rather than to have read it.
+  const dressPending = /will be (published|sent)/i.test(ev.dressCode)
   const notices = (
     <Card id="submit-notices" title={submitted ? 'What you confirmed' : 'Before you submit'} intro={submitted ? undefined : 'Please read both and tick each box. Submitting needs both.'}>
       <div className="reg-notices">
@@ -1206,7 +1224,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
             ? <p className="reg-hint"><Check size={14} strokeWidth={3} aria-hidden="true" /> Confirmed{d.dressCodeAcknowledgedAt ? ` on ${dayOf(d.dressCodeAcknowledgedAt)}` : ''}.</p>
             : <label className="reg-check"><input type="checkbox" id="ack-dress-code" checked={acks.dressCode} onChange={(e) => { setAcks((a) => ({ ...a, dressCode: e.target.checked })); setSectionError(null) }} />
               <span>{dressPending
-                ? (country ? 'I have read the dress code, will read the protocol once it is published here, and will make sure everyone in my delegation follows them.' : 'I have read the dress code, will read the protocol once it is published here, and will follow them.')
+                ? (country ? 'I have read the dress code, will read the protocol when it is sent to me by email, and will make sure everyone in my delegation follows them.' : 'I have read the dress code, will read the protocol when it is sent to me by email, and will follow them.')
                 : (country ? 'I have read the dress code and protocol, and will make sure everyone in my delegation follows them.' : 'I have read the dress code and protocol, and will follow them.')}</span></label>}
         </div>
         <div className="reg-notice">
@@ -1267,7 +1285,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   const withUs: { key: string; text: ReactNode; to?: SectionId }[] = []
   if (owesFor(data) && (!payment || payment.status === 'awaiting_proof')) withYou.push({ key: 'transfer', to: 'payment', text: <>The bank transfer{country && data.fees.tier === 'early_bird' ? <> (by {longDate(ev.earlyBirdEnds)} for the early bird rate)</> : <> (by {longDate(country ? ev.registrationEnds : data.fees.dueDate)})</>}, then its proof uploaded in Payment.</> })
   if (payment?.status === 'rejected') withYou.push({ key: 'reproof', to: 'payment', text: 'A new proof of payment: the last one was returned.' })
-  if (peopleOpen && consentFiles(data).length === 0 && data.members.length > 0) withYou.push({ key: 'consent', to: 'consent', text: country || data.members.length > 1 ? 'The signed consent forms (a parent or guardian signs for anyone under 18 on 21 July 2027).' : 'Your signed consent form.' })
+  if (peopleOpen && consentFiles(data).length === 0 && data.members.length > 0) withYou.push({ key: 'consent', to: 'consent', text: country || data.members.length > 1 ? 'The signed consent forms (a parent or guardian signs for anyone under 20 on 21 July 2027).' : 'Your signed consent form.' })
   if (travelOutstanding && data.members.length > 0) withYou.push({ key: 'flights', to: 'travel', text: <>Flights, once booked: everyone on an arrival and a departure by {longDate(ev.travelDeadline)}.</> })
   if (paymentStatus === 'awaiting_review') withUs.push({ key: 'finance', to: 'payment', text: <>Your proof of payment is being verified{proofDay ? ` (uploaded ${proofDay})` : ''}, typically within 5 business days. Then <EmailName subject={mail.paymentConfirmed} />.</> })
   if (badgesDue && !badgesSent) withUs.push({ key: 'badges', to: 'badges', text: <>Your QR badges are on their way: <EmailName subject={mail.badges(country, d.countryTerritory)} />.</> })
@@ -1366,11 +1384,12 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     askRef.current?.close()
     question?.onGo()
   }
-  // Team Leaders are named in Team and observers, and a jury member's or volunteer's own record comes from About you.
-  const fixedRecord = (id: string) => ['team_leader', 'jury', 'volunteer'].includes(data.members.find((m) => m.id === id)?.role ?? '')
+  // The national representative as a Team Leader comes from Team and observers, and a jury member's or volunteer's own
+  // record from the first step: those cannot be removed here.
+  const fixedRecord = (id: string) => { const m = data.members.find((x) => x.id === id); return Boolean(m && (isOwnLeader(m, data) || ['jury', 'volunteer'].includes(m.role))) }
   // After the People deadline only the organisers change people (1 Dec 2026), from the back office.
   const peopleClosed = Boolean(ev.peopleLocked && !staff)
-  const canAdd = !peopleClosed && newPeople.length < placesLeft.contestant + placesLeft.observer
+  const canAdd = !peopleClosed && newPeople.length < placesLeft.contestant + placesLeft.team_leader + placesLeft.observer
 
   // Quick ways to fill a trip's people, shown under "People on this trip" (feedback of 17 Dec 2026): everyone not
   // already on another trip in the same direction, or, on a departure, the people of one arrival.
@@ -1401,7 +1420,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
           // More people than chosen: an observer taken off in the first step after being added (recheck of 30 Nov 2026).
           ? <>More people here than chosen in {setupTitle}. Remove the extra one, or change {setupTitle}{proofIn ? ' (email the organisers, now that the proof of payment is in)' : ''}.</>
           : <>Everyone is in: {country ? `four contestants for each team, the Team Leaders and ${d.numberOfObservers === 1 ? 'the observer' : d.numberOfObservers ? `the ${d.numberOfObservers} observers` : 'no observers'} chosen in ${setupTitle}` : 'you, and your observer if you bring one'}. To add someone, change {setupTitle} (before the proof of payment), or email the organisers.</>}</p>}
-        {activeId === 'people' && canAdd && country && <p className="reg-hint">Still to add: {[placesLeft.contestant > 0 && `${placesLeft.contestant} ${placesLeft.contestant === 1 ? 'contestant' : 'contestants'}`, placesLeft.observer > 0 && `${placesLeft.observer} ${placesLeft.observer === 1 ? 'observer' : 'observers'}`].filter(Boolean).join(' and ')}.</p>}
+        {activeId === 'people' && canAdd && country && <p className="reg-hint">Still to add: {listNames([placesLeft.team_leader > 0 && `${placesLeft.team_leader} ${placesLeft.team_leader === 1 ? 'Team Leader' : 'Team Leaders'}`, placesLeft.contestant > 0 && `${placesLeft.contestant} ${placesLeft.contestant === 1 ? 'contestant' : 'contestants'}`, placesLeft.observer > 0 && `${placesLeft.observer} ${placesLeft.observer === 1 ? 'observer' : 'observers'}`].filter((x): x is string => Boolean(x)))}.</p>}
         {activeId === 'travel' && <p className="reg-hint">Add each flight once it is booked. People on different flights? Add an arrival or departure for each flight, and tick who is on it.</p>}
         <ul ref={listRef}>
           {sectionRecords.map((record, i) => (
@@ -1438,6 +1457,11 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
             touch(currentRecord.id)
             if (target.name === 'People on this trip') setAllTicked(everyoneTicked())
             if (activeId === 'people' && isNew(currentRecord.id)) followDisplayName(e.currentTarget, target)
+            // A new role asks its own questions: the form is drawn again for it, keeping what is typed.
+            if (activeId === 'people' && target.name === 'Role' && roleFromLabel(target.value)) {
+              snapshot()
+              setPersonRoles((r) => ({ ...r, [currentRecord.id]: roleFromLabel(target.value)! }))
+            }
             if (activeId === 'travel' && (target.name === transportLabel('arrival') || target.name === transportLabel('departure'))) {
               const own = target.value === transportChoices.arrival[1] || target.value === transportChoices.departure[1]
               setTripModes((m) => ({ ...m, [currentRecord.id]: own ? 'own' : 'organisers' }))
@@ -1453,7 +1477,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
           </div>
           {currentRecord.missing && currentRecord.missing.length > 0 && (
             <p className="reg-aside reg-aside-warn reg-still"><CircleAlert size={18} aria-hidden="true" /><span><strong>Still needed:</strong> {currentRecord.missing.map((label, i) => (
-              <span key={label}>{i > 0 && ', '}<button type="button" className="reg-inline-btn" onClick={() => focusField(label)}>{/^(Thai|T-shirt)/.test(label) ? label : label.toLowerCase()}</button></span>
+              <span key={label}>{i > 0 && ', '}<button type="button" className="reg-inline-btn" onClick={() => focusField(label)}>{/^(Thai|T-shirt)/.test(label) ? label : label.charAt(0).toLowerCase() + label.slice(1)}</button></span>
             ))}.</span></p>
           )}
           {currentRecord.notice && <p className="reg-aside reg-aside-warn"><CircleAlert size={18} aria-hidden="true" /><span>{currentRecord.notice}</span></p>}
@@ -1506,11 +1530,12 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
           )}
         </div>
       }>
-      <ul className="reg-ws-summary" aria-label="Delegation summary">
+      {(country || d.numberOfObservers > 0 || submitted || owesFor(data)) && <ul className="reg-ws-summary" aria-label="Delegation summary">
         {country && <li>{d.numberOfTeams} {d.numberOfTeams === 1 ? 'team' : 'teams'} · {d.numberOfTeams * 4} contestants</li>}
         {(country || d.numberOfObservers > 0) && <li>{d.numberOfObservers} {d.numberOfObservers === 1 ? 'observer' : 'observers'}</li>}
-        <li>{submitted ? 'Registration submitted' : owesFor(data) ? paymentLabel[payment?.status ?? 'none'] : 'Nothing to pay'}</li>
-      </ul>
+        {/* Nothing shown when there is nothing to pay (IOL Board, 21 Dec 2026): "Nothing to pay" read oddly to jury members and volunteers. */}
+        {(submitted || owesFor(data)) && <li>{submitted ? 'Registration submitted' : paymentLabel[payment?.status ?? 'none']}</li>}
+      </ul>}
     </PageHead>
     <div className="reg-shell wrap reg-workspace">
       {staff && (
@@ -1607,13 +1632,13 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
               <Card id="start-steps" title="How registration works" intro="Eight steps, the last of them submitting. Everything you save is kept, so you can stop at any point and come back later, on any device.">
                 <p className="reg-hint reg-card-lead">As national representative, you are the organisers’ single contact for your whole delegation, even with two teams, so please pass on to your teams and observers what you read here.</p>
                 <ol className="reg-journey">
-                  <li><strong>Team and observers.</strong> How many teams, each team’s Team Leader, whether each team brings an observer, and who would like a single room. This sets your fees.</li>
+                  <li><strong>Team and observers.</strong> How many teams, whether you lead one of them, whether each team brings an observer, and who would like a single room. This sets your fees.</li>
                   <li><strong>Payment.</strong> Your invoice details, the bank transfer, then the bank’s proof of transfer. Early bird rate until <strong className="reg-date">{longDate(ev.earlyBirdEnds)}</strong>, regular rate until <strong className="reg-date">{longDate(ev.registrationEnds)}</strong>.</li>
                   <li><strong>Teams.</strong> Each team’s contest language, which can change until <strong className="reg-date">{longDate(ev.languageLock)}</strong>.</li>
-                  <li><strong>People.</strong> Opens after payment. Fill it in stages, by <strong className="reg-date">{longDate(ev.peopleDeadline)}</strong>.</li>
+                  <li><strong>People.</strong> Opens after payment: the Team Leaders, contestants and observers. Fill it in stages, by <strong className="reg-date">{longDate(ev.peopleDeadline)}</strong>.</li>
                   <li><strong>Travel.</strong> Each person’s flights once they are booked, by <strong className="reg-date">{longDate(ev.travelDeadline)}</strong>. Everyone needs an arrival and a departure, including those who make their own way.</li>
                   <li><strong>Review and requests.</strong> Check the summary built from People and Travel, and add any room requests.</li>
-                  <li><strong>Consent forms.</strong> A form for each person about photos, videos and personal data, which we email you filled in with their name. <strong>Anyone under 18 on 21 July 2027 needs a parent or guardian to sign</strong>, so allow time to collect the signatures. You upload the signed forms and tick each person’s answer.</li>
+                  <li><strong>Consent forms.</strong> A form for each person about photos, videos and personal data, which we email you filled in with their name. <strong>Anyone under 20 on 21 July 2027 needs a parent or guardian to sign</strong>, so allow time to collect the signatures. You upload the signed forms and tick each person’s answer.</li>
                   <li><strong>Submit.</strong> Shows where every step stands. Once the seven above are done, you read the dress code and travel insurance notices and submit here.</li>
                 </ol>
                 <p className="reg-hint reg-card-foot">Do steps 1 to 7 in whatever order suits you, except that People, and the steps built from it, open after payment. You can still update people and travel after you submit, until the dates above.</p>
@@ -1642,7 +1667,8 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
           {activeId === 'submit' && overview}
 
           {activeId === 'setup' && (country
-            ? <TeamSetup key={`${d.numberOfTeams}-${d.numberOfObservers}`} data={data} locked={proofIn} busy={busy} error={sectionError} dirty={Boolean(dirty.setup)} onTouched={() => markDirty('setup')} onSave={saveSetup} onContinue={() => go(nextOf('setup'))} />
+            // The organisers can still change it after the proof, from the back office (the API allows them too).
+            ? <TeamSetup key={`${d.numberOfTeams}-${d.numberOfObservers}`} data={data} locked={proofIn && !staff} staff={Boolean(staff)} busy={busy} error={sectionError} dirty={Boolean(dirty.setup)} onTouched={() => markDirty('setup')} onSave={saveSetup} onContinue={() => go(nextOf('setup'))} />
             // After submitting, the room and the observer are locked too: a single room or an observer added then would owe a
             // payment the submitted registration never asked for (recheck of 30 Nov 2026).
             : <SelfSetup key={`${d.numberOfObservers}-${d.needsAccommodation}`} data={data} locked={proofIn || submitted} submitted={submitted} busy={busy} error={sectionError} dirty={Boolean(dirty.setup)} onTouched={() => markDirty('setup')} onSave={saveSetup} onContinue={() => go(nextOf('setup'))} />)}
@@ -1656,19 +1682,11 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
             <form onSubmit={saveWelfare} noValidate data-dirty-key="welfare">
               <div className="reg-cards">
                 <ReviewSummary data={data} />
-                <Card id="welfare-requests" title="Requests" intro={country ? undefined : 'Anything about your room or your stay that the welfare team should know, such as an access need or a room request.'}>
-                  {/* The IOL Board's wording, word for word (16 Nov 2026), set out as a list to read more easily (24 Nov 2026).
-                      It is about contestants, so jury members and volunteers get the short line above instead. */}
-                  {country && <div className="reg-card-lead reg-requests-text">
-                    <p>We are committed to ensuring that all participants, including trans and non-binary contestants, feel safe, comfortable, and welcome in their accommodation arrangements. Therefore, if any of the participants has specific justifiable accommodation requests or access requirements, please outline them below.</p>
-                    <p>This may include, but is not limited to:</p>
-                    <ul>
-                      <li>requests to share a room with a specific contestant from the same country/territory whom they know well,</li>
-                      <li>requests to avoid sharing a room with contestants from another country/territory whom they do not know,</li>
-                      <li>preferences regarding sharing a room with contestants of their gender assigned at birth,</li>
-                      <li>requests for a single room or any alternative accommodation arrangements that would support their wellbeing.</li>
-                    </ul>
-                  </div>}
+                {/* The IOL Board's rooming wording moved to Gender for room allocation in People (IOL Board, 21 Dec 2026), where
+                    the gender is chosen; this box is where those requests are written. */}
+                <Card id="welfare-requests" title="Requests" intro={country
+                  ? 'Any accommodation requests or access requirements for your delegation, such as those listed under Gender for room allocation in People: a room shared with someone they know well, or a single room or other arrangement that would support their wellbeing.'
+                  : 'Anything about your room or your stay that the welfare team should know, such as an access need or a room request.'}>
                   <div className="reg-grid">
                     <FieldControl idPrefix="welfare" field={{ label: welfareNoteLabel, value: d.welfareNote ?? '', kind: 'textarea', optional: true, help: 'Leave it blank if there is nothing to add.' }} />
                   </div>
@@ -1732,7 +1750,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
                     </dd></div>}
                   </dl>}
                   <span className="reg-visually-hidden" role="status">{copied ? `${copied} copied` : ''}</span>
-                  {(!payment || payment.status === 'awaiting_proof') && data.fees.tier === 'early_bird' && (
+                  {country && (!payment || payment.status === 'awaiting_proof') && data.fees.tier === 'early_bird' && (
                     <p className="reg-hint reg-card-foot">The early bird rate goes by the date of your transfer: a transfer made by {longDate(ev.earlyBirdEnds)} keeps it, even if the proof is uploaded later. Fees are in US dollars, so exchange rates do not change the amount.</p>
                   )}
                 </Card>
@@ -1788,7 +1806,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
                     : <p className="reg-aside"><Info size={18} aria-hidden="true" />The account name, number and SWIFT code appear here, and on the invoice, once they are confirmed.</p>}
                   <h4 className="reg-card-subhead">Charges and exchange rates</h4>
                   <ul className="reg-rules">
-                    <li><strong>Bank transfer only.</strong> There is no card or online payment.</li>
+                    <li><strong>Bank transfer only.</strong> There is no card or online payment. If you cannot pay by bank transfer, email us at <a href="mailto:iol2027.th@gmail.com">iol2027.th@gmail.com</a>.</li>
                     <li><strong>All bank charges are paid by you.</strong> Your bank’s transfer fee, any intermediary (correspondent) bank fees and the receiving bank’s fee for an incoming transfer. Choose <strong>OUR</strong> as the charge option, so none of them is taken from the amount.</li>
                     <li><strong>Currency conversion is paid by you.</strong> If your account is in another currency, the exchange rate and conversion fees are yours. Send enough for the full amount to arrive in US dollars.</li>
                     <li><strong>The full amount must arrive.</strong> Partial payments are not accepted. If less arrives, you will be asked to send the difference before the payment is confirmed.</li>
@@ -1891,9 +1909,10 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
                 <li>
                   <Bus size={20} aria-hidden="true" />
                   <p className="reg-info-label">Airport pickup and drop-off</p>
-                  <p className="reg-info-fact">Suvarnabhumi (BKK) and Don Mueang (DMK) only</p>
-                  <p>{ev.pickup}</p>
-                  <p>Outside these times, or from anywhere else, please make your own way to and from the hotel.</p>
+                  {/* The days, from the hotel nights (IOL Board, 21 Dec 2026: "Times to be confirmed" alone did not say when). */}
+                  <p className="reg-info-fact">Pickup on {longDate(transferDays(ev).arrival)}, drop-off on {longDate(transferDays(ev).departure)}</p>
+                  <p>At Suvarnabhumi (BKK) and Don Mueang (DMK) only. {ev.pickup}</p>
+                  <p>Arriving or leaving on another day, or at another airport? Please make your own way to and from the hotel.</p>
                 </li>
                 <li>
                   <CalendarClock size={20} aria-hidden="true" />

@@ -3,7 +3,7 @@
 
 export type Role =
   | 'team_leader' | 'participant' | 'registration_admin' | 'finance_admin' | 'checkin_staff'
-  | 'welfare_staff' | 'content_editor' | 'viewer' | 'super_admin'
+  | 'welfare_staff' | 'content_editor' | 'viewer' | 'super_admin' | 'jury_coordinator'
 
 export type User = {
   id: string
@@ -48,6 +48,10 @@ export type Member = {
   genderForRoomAllocation: string | null; examLanguage: string | null; tshirtSize: string | null; poloSize: string | null
   foodAllergyNotes?: string | null; medicalAccessibilityNotes?: string | null; emergencyContact?: string | null; emergencyContactPhone?: string | null
   roomTypePreference: string | null; email: string | null
+  /** The phone for the IOL 2027 WhatsApp groups (IOL Board, 21 Dec 2026): everyone but contestants. */
+  mobileWhatsapp?: string | null
+  /** A contestant's accessibility requirements for the contests: yes or no, and what they are. */
+  contestAccessNeeds?: boolean | null; contestAccessNotes?: string | null
   /** Set by the server from the guardian consent policy and the date of birth. */
   needsGuardianConsent?: boolean
 }
@@ -149,5 +153,5 @@ export async function api<T>(path: string, { method = 'GET', body, form }: Optio
 export const roleLabel: Record<Role, string> = {
   team_leader: 'National representative', participant: 'Participant', registration_admin: 'Registration admin',
   finance_admin: 'Finance admin', checkin_staff: 'Check-in staff', welfare_staff: 'Welfare staff',
-  content_editor: 'Content editor', viewer: 'Viewer', super_admin: 'Super admin',
+  content_editor: 'Content editor', viewer: 'Viewer', super_admin: 'Super admin', jury_coordinator: 'Jury coordinator',
 }

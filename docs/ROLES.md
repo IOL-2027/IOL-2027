@@ -1,6 +1,6 @@
 # Roles and test accounts
 
-Every signed-in user has exactly one role. Permissions follow least privilege: a role sees only the data its job needs, which matters because most participants are minors and the system holds passport, health and emergency-contact data (PDPA).
+Every signed-in user has exactly one role. Permissions follow least privilege: a role sees only the data its job needs, which matters because most participants are minors and the system holds passport and health data (PDPA).
 
 The source requirements list Guest, Team Leader and Admin, and later Super Admin, Registration admin, Finance admin, Check-in admin and Viewer. The roles below split "Admin" further so that sensitive data stays with the people who need it.
 
@@ -12,11 +12,12 @@ The source requirements list Guest, Team Leader and Admin, and later Super Admin
 | **Team Leader** (`team_leader`) | One per country, created with that country's invite code | Manage **their own** delegation: team counts, payment details and proof, teams, people, travel, submission | Any other country's data; staff tools |
 | **Participant** (`participant`) | Contestants and observers, invited by their Team Leader (planned) | See their own record, badge and invitation letter status | Other people's records, including their teammates' sensitive fields |
 | **Registration admin** (`registration_admin`) | Registration team | View and edit every delegation, issue and print badges (including for staff, guides, volunteers and guests), read the email log and send failed emails again, manage invite codes. Gets the daily summary email (as do super admins) | Payment approval (Finance only) |
-| **Finance admin** (`finance_admin`) | Finance team | Payment review queue, approve or reject proofs, see amounts and contacts | Passport numbers, health and food notes, emergency contacts |
+| **Finance admin** (`finance_admin`) | Finance team | Payment review queue, approve or reject proofs, see amounts and contacts | Passport numbers, health and food notes |
 | **Check-in staff** (`checkin_staff`) | Event-week desk volunteers | Scan badges and search people by name | Passport numbers, health notes, payment data |
-| **Welfare staff** (`welfare_staff`) | Welfare, food and medical team | Read food, medical, accessibility and emergency-contact data for everyone | Payment data; cannot edit registrations |
+| **Welfare staff** (`welfare_staff`) | Welfare, food and medical team | Read food, medical and accessibility data, and the phones, for everyone | Payment data; cannot edit registrations |
 | **Content editor** (`content_editor`) | PR and web content | The website's homepage slides and its gallery (photos, YouTube videos, sorted into the day and venue albums); the registration exports | All participant data |
 | **Viewer** (`viewer`) | Committee members who need numbers | Read-only dashboard totals | All personal data |
+| **Jury coordinator** (`jury_coordinator`) | The IOL jury's contact (IOL Board, 21 Dec 2026) | The Contest page: which countries have signed up, each team's and contestant's contest language, and each contestant's accessibility requirements for the individual and team contests; the contest and contestants CSVs only | Passports, dates of birth, food, medical notes, phones, payments; cannot open a registration |
 | **Super admin** (`super_admin`) | Web/Dev leads | Everything, including assigning roles | Nothing hidden; use only for administration |
 
 ## Permission matrix
@@ -35,13 +36,14 @@ The source requirements list Guest, Team Leader and Admin, and later Super Admin
 | Invitation codes: create, send, revoke | | | ✅ | | | | | ✅ |
 | People status list (all countries) | | | ✅ with missing details | ✅ names and stage | ✅ names and stage | | | ✅ |
 | Open any country's registration and edit it | | | ✅ | | | | | ✅ |
-| Exports (CSV): every file, content editor too | | | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Exports (CSV): every file, content editor too (the Jury coordinator: the contest and contestants files only) | | | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Contest page: countries, contest languages, contest accessibility | | | ✅ | | | | | ✅ |
 | Activity log | | | ✅ | | | | | ✅ |
 | Fees (settings) | | | read | ✅ edit | | | | ✅ |
 | Scan badges at check-in | | | ✅ | | ✅ | | | ✅ |
 | Email delivery log | | | ✅ | | | | | ✅ |
 | Passport numbers | own | own | ✅ | | | | | ✅ |
-| Food, medical, emergency contact | own | own | ✅ | | | ✅ | | ✅ |
+| Food, medical, contest accessibility, phone | own | own | ✅ | | | ✅ | | ✅ |
 | Manage roles; create and disable staff accounts | | | | | | | | ✅ |
 | Reset own password | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
@@ -73,6 +75,7 @@ These exist **only on the development environment**. Team Leaders sign in at htt
 | Finance admin | `finance@iol2027.test` | |
 | Check-in staff | `checkin@iol2027.test` | |
 | Welfare staff | `welfare@iol2027.test` | |
+| Jury coordinator | `jurycoord@iol2027.test` | |
 | Content editor | `content@iol2027.test` | |
 | Viewer | `viewer@iol2027.test` | |
 | Super admin | `superadmin@iol2027.test` | |
