@@ -124,7 +124,7 @@ export const selectOptions: Record<string, string[]> = {
 export const personFieldGroups: { legend: string; note?: string; labels: string[] }[] = [
   // The note on names went (IOL Board, 21 Dec 2026): it read as advice on what to write in each name field.
   { legend: 'Role and names', labels: ['Role', 'Team assignment', 'Official name', 'Display name', 'Badge name', 'Phone (WhatsApp)'] },
-  { legend: 'Passport or Thai ID card', note: 'Only used to match travel and hotel records. Thai nationals without a passport can give their Thai ID card instead.', labels: ['Thai national', 'Passport nationality', 'Passport name', 'Passport number', 'Date of birth'] },
+  { legend: 'Passport or Thai ID card', note: 'Only used to match travel and hotel records. Thai nationals without a passport can give their Thai ID card instead.', labels: ['Thai national', 'Nationality (country)', 'Passport name', 'Passport number', 'Date of birth'] },
   { legend: 'Contest and stay', labels: ['Individual contest language', 'Does the student have any accessibility requirements for the individual or team contests?', 'Contest accessibility requirements', 'Gender for room allocation', 'T-shirt size', 'Polo shirt size', 'T-shirt style'] },
   { legend: 'Food', note: 'Seen only by the organising team and the caterers.', labels: ['Special diet or food allergy', 'Diet and allergies', 'Food details'] },
   // No emergency contact fields (IOL Board, 21 Dec 2026): in a country's delegation it is the Team Leader (the line is

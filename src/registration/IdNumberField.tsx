@@ -23,7 +23,7 @@ export function IdNumberField({ id, name, value, disabled, describedBy, invalid 
     const form = input.current?.form
     if (!form) return
     const answers = () => {
-      const country = form.elements.namedItem('Passport nationality'), tick = form.elements.namedItem('Thai national')
+      const country = form.elements.namedItem('Nationality (country)'), tick = form.elements.namedItem('Thai national')
       return { country: country instanceof HTMLInputElement ? country.value : '', thaiId: tick instanceof HTMLInputElement && tick.checked }
     }
     const read = () => {

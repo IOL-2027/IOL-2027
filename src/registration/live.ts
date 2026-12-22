@@ -84,7 +84,7 @@ const memberFieldDefs: MemberFieldDef[] = [
   // Thai nationals may use their Thai ID card instead (the professor, 30 Nov 2026): the same columns, other labels.
   { key: 'idDocument', label: 'Thai national', value: '', kind: 'checkboxes', optional: true, options: [THAI_ID] },
   // Before the number, which is checked against it; chosen from a list (the user, 22 Dec 2026).
-  { key: 'passportNationality', label: 'Passport nationality', value: '', kind: 'nationality', hideWhenThai: true, help: 'The country that issued the passport.' },
+  { key: 'passportNationality', label: 'Nationality (country)', value: '', kind: 'nationality', hideWhenThai: true, help: 'The country that issued the passport.' },
   { key: 'passportName', label: 'Passport name', value: '', half: true, help: 'Exactly as printed in the passport.', thai: { label: 'Name on Thai ID card', help: 'In English, exactly as printed on the card.' } },
   { key: 'passportNumber', label: 'Passport number', value: '', kind: 'id-number', half: true, help: 'Letters and digits, as printed.', thai: { label: 'Thai ID card number', help: 'The 13 digits on the card.' } },
   { key: 'dateOfBirth', label: 'Date of birth', value: '', kind: 'date' },
