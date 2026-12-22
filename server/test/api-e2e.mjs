@@ -508,14 +508,26 @@ check('the Jury coordinator sees each country with its teams, languages and cont
   && thaiContest.teams.every((t) => t.contestLanguage) && ployContest?.examLanguage === 'English (British)' && ployContest?.accessNeeds === true && ployContest?.accessNotes === 'Large-print papers', JSON.stringify(thaiContest))
 check('…and only countries, not jury or volunteers', contest.json.countries.every((c) => !/jury|volunteer/i.test(c.countryTerritory)))
 // The jury and their observers, in a tab of their own (meeting of 22 Dec 2026)
+{
+  const people = (await juror.c.get(`/api/registration/delegations/${juror.id}`)).json.members
+  const self = people.find((m) => m.role === 'jury'), guest = people.find((m) => m.role === 'observer')
+  check('a jury member gives their phone, and their observer’s', (await juror.c.patch(`/api/registration/members/${self.id}`, { mobileWhatsapp: '+66 81 234 5678' })).status === 200
+    && (await juror.c.patch(`/api/registration/members/${guest.id}`, { mobileWhatsapp: '+44 20 7946 0018' })).status === 200)
+  const flown = await juror.c.post(`/api/registration/delegations/${juror.id}/travel`, { direction: 'arrival', transport: 'own', localDate: '2027-07-22', localTime: '14:20', peopleIds: [self.id] })
+  check('…and when they arrive', flown.status === 201, JSON.stringify(flown.json))
+}
 const juryTab = await jc.get('/api/admin/jury')
 const anna = juryTab.json?.jury?.find((j) => j.id === juror.id)
 check('the Jury coordinator sees each jury member with the observer they bring', juryTab.status === 200 && anna?.name === 'Anna Juror' && anna.observers.map((o) => o.name).join() === 'Jury Guest', JSON.stringify(anna))
-check('…with names and registration only', Object.keys(anna ?? {}).sort().join() === 'id,name,observers,observersChosen,officialName,registrationStatus,submittedAt' && !juryTab.text?.includes('@'), Object.keys(anna ?? {}).join())
+check('…with their contact details and travel, and nothing else about them', Object.keys(anna ?? {}).sort().join() === 'arrival,departure,email,id,name,observers,observersChosen,officialName,phone,registrationStatus,submittedAt'
+  && Object.keys(anna.observers[0]).sort().join() === 'arrival,departure,email,id,name,officialName,phone' && anna.email === 'juror.one@iol2027.test', JSON.stringify(anna))
+check('…the phones and arrival as entered in the portal', anna.phone === '+66 81 234 5678' && anna.observers[0].phone === '+44 20 7946 0018'
+  && anna.arrival?.date === '2027-07-22' && anna.arrival?.time === '14:20' && anna.departure === null && anna.observers[0].arrival === null, JSON.stringify([anna.phone, anna.observers[0], anna.arrival]))
+check('the contest page still carries no contact details', !contest.text.includes('@') && !/phone/i.test(contest.text))
 check('…and no country in it', !juryTab.json.jury.some((j) => j.id === thaiId))
 check('Finance and a representative cannot open the jury list (403)', await can(S.finance, '/api/admin/jury') === 403 && await can(tl, '/api/admin/jury') === 403)
 const juryCsv = await jc.get('/api/admin/exports/jury')
-check('the jury file lists the jury and their observers', juryCsv.status === 200 && juryCsv.text.includes('Anna Juror') && juryCsv.text.includes('Jury Guest'), juryCsv.text.slice(0, 200))
+check('the jury file lists the jury and their observers', juryCsv.status === 200 && juryCsv.text.includes('Anna Juror') && juryCsv.text.includes('Jury Guest') && juryCsv.text.includes('juror.one@iol2027.test') && juryCsv.text.includes('81 234 5678') && juryCsv.text.includes('2027-07-22'), juryCsv.text.slice(0, 200))
 check('the Jury coordinator cannot list people (403)', await can(jc, '/api/admin/people') === 403)
 check('…nor welfare (403)', await can(jc, '/api/admin/welfare') === 403)
 check('…nor open a delegation (404)', (await jc.get(`/api/registration/delegations/${thaiId}`)).status === 404)
