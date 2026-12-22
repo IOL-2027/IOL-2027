@@ -972,7 +972,7 @@ function checkPrintedNames(body) {
 // like 31/12/2000 gave a server error.
 const MEMBER_TEXT = {
   displayName: ['Display name', 200], badgeName: ['Badge name', 60], officialName: ['Official name', 200], passportName: ['Passport or ID card name', 200],
-  passportNumber: ['Passport or ID card number', 40], passportNationality: ['Passport nationality', 100], observerCategory: ['Observer category', 100],
+  passportNumber: ['Passport or ID card number', 40], passportNationality: ['Nationality (country)', 100], observerCategory: ['Observer category', 100],
   genderForRoomAllocation: ['Gender for room allocation', 100], examLanguage: ['Contest language', 100], tshirtSize: ['T-shirt size', 10], poloSize: ['Polo shirt size', 10],
   foodAllergyNotes: ['Food details', 2000], medicalAccessibilityNotes: ['Medical or accessibility notes', 4000], emergencyContact: ['Emergency contact name', 500], emergencyContactPhone: ['Emergency contact phone', 40],
   email: ['Email', 254], mobileWhatsapp: ['Phone (WhatsApp)', 40], contestAccessNotes: ['Contest accessibility details', 2000],
@@ -1046,7 +1046,7 @@ function cleanIdDocument(body, before = {}) {
   if (now === 'thai_id') body.passportNationality = 'Thailand'
   else if (body.passportNationality) {
     const country = cleanNationality(body.passportNationality)
-    if (!country) throw new HttpError(400, 'Passport nationality: choose the country from the list.')
+    if (!country) throw new HttpError(400, 'Nationality: choose the country from the list.')
     body.passportNationality = country
   }
   // A number left from the other document is not this one's.

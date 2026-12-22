@@ -2,17 +2,20 @@
 // (server/identity.js) and shares the list of countries (server/nationalities.json).
 import list from '../../server/nationalities.json'
 
-export type Nationality = { code: string; name: string; words?: string[]; passport?: number }
-export const nationalities: Nationality[] = list
+/** `people`: the nationality in a word ("Thai"), shown beside the country in the list; `words`: what else is read as the country. */
+export type Nationality = { code: string; name: string; people?: string; words?: string[]; passport?: number; note?: string }
+export const nationalities: Nationality[] = (list as Nationality[]).map((n) => ({ ...n, note: n.people }))
 
 const plain = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’‘]/g, "'").toLowerCase().trim()
 const search = new Map(nationalities.map((n) => [n.name, [n.name, ...(n.words ?? [])].map(plain)]))
+// Searched as well, but never read as one country: two countries' people are "Dominican", and two "Congolese".
+const people = new Map(nationalities.map((n) => [n.name, plain(n.people ?? '')]))
 
 /** The countries whose name, or a word for them ("Thai", "UK"), matches; those starting with it come first. */
 export function findNationalities(text: string) {
   const term = plain(text)
   if (!term) return nationalities
-  const rank = (n: Nationality) => { const words = search.get(n.name)!; return words.includes(term) ? 0 : words[0].startsWith(term) ? 1 : words.some((w) => w.startsWith(term)) ? 2 : words.some((w) => w.includes(term)) ? 3 : 4 }
+  const rank = (n: Nationality) => { const words = [...search.get(n.name)!, people.get(n.name)!]; return words.includes(term) ? 0 : words[0].startsWith(term) ? 1 : words.some((w) => w.startsWith(term)) ? 2 : words.some((w) => w.includes(term)) ? 3 : 4 }
   return nationalities.map((n) => ({ n, at: rank(n) })).filter((x) => x.at < 4).sort((a, b) => a.at - b.at).map((x) => x.n)
 }
 /** The country in the list for its name or a word for it, or nothing when it is neither. */
