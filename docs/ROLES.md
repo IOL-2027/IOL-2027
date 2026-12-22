@@ -17,7 +17,7 @@ The source requirements list Guest, Team Leader and Admin, and later Super Admin
 | **Welfare staff** (`welfare_staff`) | Welfare, food and medical team | Read food, medical and accessibility data, and the phones, for everyone | Payment data; cannot edit registrations |
 | **Content editor** (`content_editor`) | PR and web content | The website's homepage slides and its gallery (photos, YouTube videos, sorted into the day and venue albums); the registration exports | All participant data |
 | **Viewer** (`viewer`) | Committee members who need numbers | Read-only dashboard totals | All personal data |
-| **Jury coordinator** (`jury_coordinator`) | The IOL jury's contact (IOL Board, 21 Dec 2026) | The Contest page: which countries have signed up, each team's and contestant's contest language, and each contestant's accessibility requirements for the individual and team contests; the contest and contestants CSVs only | Passports, dates of birth, food, medical notes, phones, payments; cannot open a registration |
+| **Jury coordinator** (`jury_coordinator`) | The IOL jury's contact (IOL Board, 21 Dec 2026) | The Contest page: which countries have signed up, each team's and contestant's contest language, and each contestant's accessibility requirements for the individual and team contests. The Jury page (meeting of 22 Dec 2026): each jury member who has signed up, where their registration stands, and the observer they bring. The contest, contestants and jury CSVs only | Passports, dates of birth, food, medical notes, phones, payments; cannot open a registration |
 | **Super admin** (`super_admin`) | Web/Dev leads | Everything, including assigning roles | Nothing hidden; use only for administration |
 
 ## Permission matrix
@@ -36,8 +36,9 @@ The source requirements list Guest, Team Leader and Admin, and later Super Admin
 | Invitation codes: create, send, revoke | | | ✅ | | | | | ✅ |
 | People status list (all countries) | | | ✅ with missing details | ✅ names and stage | ✅ names and stage | | | ✅ |
 | Open any country's registration and edit it | | | ✅ | | | | | ✅ |
-| Exports (CSV): every file, content editor too (the Jury coordinator: the contest and contestants files only) | | | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Exports (CSV): every file, content editor too (the Jury coordinator: the contest, contestants and jury files only) | | | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Contest page: countries, contest languages, contest accessibility | | | ✅ | | | | | ✅ |
+| Jury page: jury members and their observers | | | ✅ | | | | | ✅ |
 | Activity log | | | ✅ | | | | | ✅ |
 | Fees (settings) | | | read | ✅ edit | | | | ✅ |
 | Scan badges at check-in | | | ✅ | | ✅ | | | ✅ |

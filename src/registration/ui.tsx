@@ -1,5 +1,5 @@
 // Form pieces shared by the national representative portal, sign-in screens and the staff back office.
-import { useState, type InputHTMLAttributes, type ReactNode } from 'react'
+import { useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react'
 import { Check, CircleAlert, Clock, Eye, EyeOff, Hourglass, LogOut } from 'lucide-react'
 import { ApiError, type User } from './api'
 import { mail, selectOptions, type Field } from './portalData'
@@ -41,6 +41,30 @@ function SelectWithOther({ field, id, options, common }: { field: Field; id: str
       <input id={`${id}-other`} className="reg-control" value={other} disabled={Boolean(common.disabled)} onChange={(e) => setOther(e.target.value)} />
     </>}
     <input type="hidden" name={field.label} value={choice === 'Other' ? other.trim() : choice} />
+  </>
+}
+
+/**
+ * A display or badge name (meeting of 22 Dec 2026): the official name, greyed out, until the box below is ticked. The
+ * form copies the official name here as it is typed (Workspace); read-only rather than disabled, so it is still sent.
+ */
+function FollowingInput({ field, follows, id, common }: { field: Field; follows: NonNullable<Field['follows']>; id: string; common: Record<string, unknown> }) {
+  const [own, setOwn] = useState(Boolean(follows.own))
+  const input = useRef<HTMLInputElement>(null)
+  const toggle = (on: boolean) => {
+    setOwn(on)
+    const el = input.current
+    if (!el) return
+    const source = el.form?.elements.namedItem(follows.field)
+    if (!on && source instanceof HTMLInputElement && source.value.trim()) el.value = source.value
+    if (on) window.setTimeout(() => { el.focus(); el.select() }, 0)
+  }
+  return <>
+    <input {...common} ref={input} type="text" readOnly={!own} />
+    <label className="reg-follow-tick">
+      <input type="checkbox" id={`${id}-own`} name={`${field.label} is different`} value="yes" defaultChecked={own} disabled={Boolean(common.disabled)} onChange={(e) => toggle(e.target.checked)} />
+      <span>{follows.tick}</span>
+    </label>
   </>
 }
 
@@ -110,6 +134,8 @@ export function FieldControl({ field, idPrefix, error, wide, disabled, tools }: 
         </select>
       ) : kind === 'textarea' ? (
         <textarea {...common} rows={3} />
+      ) : field.follows ? (
+        <FollowingInput field={field} follows={field.follows} id={id} common={common} />
       ) : (
         <input {...common} type={kind} min={kind === 'number' ? 0 : field.min} max={field.max} inputMode={kind === 'number' ? 'numeric' : undefined} />
       )}

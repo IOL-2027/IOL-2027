@@ -8,7 +8,7 @@
 import type { FormEvent } from 'react'
 import { Check, Download, FileText, Mail, Upload } from 'lucide-react'
 import type { DelegationData, Member } from './api'
-import { roleToLabel } from './live'
+import { isOwnLeader, isSelf, roleToLabel } from './live'
 import { mail } from './portalData'
 import { Alert, Card, EmailName, Handoff } from './ui'
 
@@ -50,8 +50,8 @@ export function ConsentStep({ data, busy, country, error, onUpload, onRemove, on
   const withForm = people.filter((m) => fileOf(m)).length
   // Only one person, the one registering: the form and the answer are in the first person.
   const self = !country && people.length === 1
-  // The national representative's own row, when they are also a Team Leader.
-  const isMe = (m: Member) => m.displayName === d.nationalRepresentativeName && (m.role === 'team_leader' || !country)
+  // The row of the person registering: a representative who leads a team, a jury member or a volunteer.
+  const isMe = (m: Member) => isOwnLeader(m, data) || isSelf(m.role)
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const form = new FormData(event.currentTarget)

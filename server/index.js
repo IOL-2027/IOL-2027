@@ -500,7 +500,7 @@ app.get('/api/registration/delegations/:delegationId', ...signedIn, delegationAc
 
 app.patch('/api/registration/delegations/:delegationId', ...signedIn, delegationAccess('write'), asyncHandler(async (req, res) => {
   const body = { ...req.body }
-  const current = (await query('SELECT number_of_teams, number_of_observers, fee_category, single_rooms, kind, needs_accommodation, registration_status FROM delegations WHERE id = $1', [req.params.delegationId])).rows[0]
+  const current = (await query('SELECT number_of_teams, number_of_observers, fee_category, single_rooms, kind, needs_accommodation, registration_status, national_representative_name FROM delegations WHERE id = $1', [req.params.delegationId])).rows[0]
   if (!current) throw new HttpError(404, 'Delegation not found.')
   const country = current.kind === 'country'
   // A jury member registers themselves and may bring one observer; a volunteer comes alone.
@@ -631,8 +631,8 @@ app.patch('/api/registration/delegations/:delegationId', ...signedIn, delegation
       }
     }
     if (country && ('numberOfTeams' in body || leaderNames)) await ensureTeams(client, result.rows[0])
-    if (leaderNames) await syncTeamLeaders(client, result.rows[0], leaderNames)
-    if (selfName) await syncSelf(client, result.rows[0], selfName)
+    if (leaderNames) await syncTeamLeaders(client, result.rows[0], leaderNames, current.national_representative_name)
+    if (selfName) await syncSelf(client, result.rows[0], selfName, current.national_representative_name)
     if (leaderNames || selfName) {
       // The account is the representative's (or the jury member's or volunteer's own): emails and the page header greet them by this name.
       await client.query('UPDATE accounts SET full_name = $1, updated_at = now() WHERE id = $2', [body.nationalRepresentativeName, result.rows[0].account_id])
@@ -813,8 +813,13 @@ async function proofIsIn(db, delegationId) {
   return result.rowCount > 0
 }
 
-/** Renames a person's record; their badge and official names follow when they still matched the old name. */
-async function renameMember(db, member, name, email, teamId = member.team_id) {
+/**
+ * Renames a person's record; their badge and official names follow when they still matched the old name. `was` is the
+ * name the first step had before this save: when it has not changed there, a name corrected in People since then stays
+ * (meeting of 22 Dec 2026, when the display name began to follow the official name).
+ */
+async function renameMember(db, member, given, email, teamId = member.team_id, was = null) {
+  const name = given === was && member.display_name ? member.display_name : given
   if (member.display_name === name && member.email === email && member.team_id === teamId) return
   await db.query(
     `UPDATE members SET display_name = $1, email = $3, team_id = $4,
@@ -835,7 +840,7 @@ const isOwnLeader = (member, accountEmail) => member.role === 'team_leader' && B
  * details entered in People stay. Names of the other Team Leaders, sent by pages from before then, are kept as before:
  * each team's record is renamed, or one is added.
  */
-async function syncTeamLeaders(db, delegation, names) {
+async function syncTeamLeaders(db, delegation, names, was = null) {
   const teams = (await db.query('SELECT id, name FROM teams WHERE delegation_id = $1 ORDER BY code', [delegation.id])).rows
   const leaders = (await db.query(`SELECT * FROM members WHERE delegation_id = $1 AND role = 'team_leader' ORDER BY created_at`, [delegation.id])).rows
   const own = leaders.find((l) => isOwnLeader(l, delegation.team_leader_email))
@@ -847,7 +852,7 @@ async function syncTeamLeaders(db, delegation, names) {
     const holder = others.find((l) => l.team_id === repTeam.id)
     if (holder) throw new HttpError(409, `${holder.display_name} is already the Team Leader of ${repTeam.name} in People. Remove them there first, or choose another answer.`)
     const name = names[delegation.representative_team] || delegation.national_representative_name
-    if (own) await renameMember(db, own, name, own.email, repTeam.id)
+    if (own) await renameMember(db, own, name, own.email, repTeam.id, was)
     else {
       await db.query(
         `INSERT INTO members (delegation_id, team_id, role, display_name, badge_name, official_name, email, mobile_whatsapp) VALUES ($1, $2, 'team_leader', $3, $3, $3, $4, $5)`,
@@ -869,9 +874,9 @@ async function syncTeamLeaders(db, delegation, names) {
 }
 
 /** A jury member's or volunteer's own record in People, named from their setup step, with the account's email. */
-async function syncSelf(db, delegation, name) {
+async function syncSelf(db, delegation, name, was = null) {
   const self = (await db.query('SELECT * FROM members WHERE delegation_id = $1 AND role = $2 ORDER BY created_at LIMIT 1', [delegation.id, delegation.kind])).rows[0]
-  if (self) await renameMember(db, self, name, delegation.team_leader_email)
+  if (self) await renameMember(db, self, name, delegation.team_leader_email, self.team_id, was)
   else {
     await db.query(
       'INSERT INTO members (delegation_id, role, display_name, badge_name, official_name, email, mobile_whatsapp) VALUES ($1, $2, $3, $3, $3, $4, $5)',
@@ -1056,7 +1061,9 @@ app.post('/api/registration/delegations/:delegationId/members', ...signedIn, del
   checkPrintedNames(body)
   checkAge(body.role, body.dateOfBirth)
   if ('photoConsent' in body && body.photoConsent !== null && typeof body.photoConsent !== 'boolean') throw new HttpError(400, 'Answer yes or no to photo and video consent.')
-  requiredString(body.displayName, 'Display name')
+  // The display name is the official name unless another is given (meeting of 22 Dec 2026).
+  if (!optionalString(body.displayName) && optionalString(body.officialName)) body.displayName = body.officialName
+  requiredString(body.displayName, 'Official name')
   const entries = Object.entries(memberFields).filter(([key]) => key in body)
   const columns = ['delegation_id', ...entries.map(([, column]) => column)]
   const values = [req.params.delegationId, ...entries.map(([key]) => (body[key] === '' ? null : body[key]))]

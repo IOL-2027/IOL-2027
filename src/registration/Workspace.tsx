@@ -6,7 +6,7 @@ import { api, ApiError, type DelegationData, type DelegationKind, type EmailsDat
 import { mail, personFieldGroups, sections, type Field, type PortalRecord, type Section, type SectionId } from './portalData'
 import { ConsentStep, consentDone, consentFiles, consentUnanswered } from './ConsentStep'
 import { ReviewSummary } from './ReviewStep'
-import { ACCESS_ANSWER, ACCESS_DETAILS, consentFor, DIET_ANSWER, DIET_LIST, dietOf, isOwnLeader, listNames, needsFoodDetails, personFields, roleFromLabel, sameNameAs, personPayload, personRecord, photoFor, teamRecord, transferDays, transportChoices, transportLabel, tripComplete, tripPayload, tripRecord } from './live'
+import { ACCESS_ANSWER, ACCESS_DETAILS, consentFor, DIET_ANSWER, DIET_LIST, dietOf, isOwnLeader, listNames, needsFoodDetails, OFFICIAL_NAME, ownNameKey, personFields, roleFromLabel, sameNameAs, personPayload, personRecord, photoFor, teamRecord, transferDays, transportChoices, transportLabel, tripComplete, tripPayload, tripRecord } from './live'
 import { FeeTable, InvoiceDetails, SelfSetup, TeamSetup, UnsavedNote, invoiceProblems, readInvoices, usd, type SetupBody } from './SetupForms'
 import { openReceipt } from './invoice'
 import { PhotoField } from './PhotoField'
@@ -56,6 +56,7 @@ function withDraft(record: PortalRecord, entries: Draft | undefined, people: boo
     if (f.label === DIET_LIST) return { ...f, hidden: form.get(DIET_ANSWER) !== 'Yes', value: form.getAll(f.label).map(String).join(', ') }
     if (f.label === ACCESS_DETAILS) return { ...f, hidden: form.get(ACCESS_ANSWER) !== 'Yes', value: form.has(f.label) ? String(form.get(f.label)) : f.value }
     if (f.disabled) return f
+    if (f.follows) return form.has(f.label) ? { ...f, value: String(form.get(f.label)), follows: { ...f.follows, own: form.has(ownNameKey(f.label)) } } : f
     if (f.kind === 'checkboxes') return { ...f, value: form.getAll(f.label).map(String).join(', ') }
     if (f.kind === 'radio') return { ...f, value: String(form.get(f.label) ?? f.value) }
     return form.has(f.label) ? { ...f, value: String(form.get(f.label)) } : f
@@ -724,11 +725,17 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     setRecordOpen(true); setFieldErrors({}); setSavedNote('')
   }
 
-  /** On a new person, the official and passport names copy the display name as it is typed, until someone edits them. */
-  const followDisplayName = (form: HTMLFormElement, target: HTMLInputElement) => {
-    const copies = ['Official name', 'Passport name'].map((name) => form.elements.namedItem(name)).filter((el): el is HTMLInputElement => el instanceof HTMLInputElement)
-    if (target.name === 'Display name') copies.forEach((el) => { if (!el.value || el.dataset.copied === 'yes') { el.value = target.value; el.dataset.copied = 'yes' } })
-    else if (copies.includes(target)) target.dataset.copied = 'no'
+  /**
+   * The display and badge names copy the official name as it is typed, unless their box is ticked (meeting of 22 Dec
+   * 2026). On a new person the passport name does too, until someone edits it.
+   */
+  const followOfficialName = (form: HTMLFormElement, target: HTMLInputElement, fresh: boolean) => {
+    const input = (name: string) => { const el = form.elements.namedItem(name); return el instanceof HTMLInputElement ? el : null }
+    const passport = input('Passport name')
+    if (target.name === OFFICIAL_NAME) {
+      for (const el of [input('Display name'), input('Badge name')]) if (el?.readOnly) el.value = target.value
+      if (fresh && passport && (!passport.value || passport.dataset.copied === 'yes')) { passport.value = target.value; passport.dataset.copied = 'yes' }
+    } else if (target === passport) passport.dataset.copied = 'no'
   }
   /** Who is ticked on a trip, with unsaved changes. */
   const namesOn = (tripId: string) => {
@@ -763,7 +770,8 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
       // The role as chosen in the form decides what is sent: an observer's form has no contest language to send.
       const role = roleFromLabel(String(form.get('Role') ?? '')) ?? member?.role ?? newRoles[id] ?? 'observer'
       const payload = personPayload(form, role, data, member ? isOwnLeader(member, data) : false)
-      if (!payload.displayName) throw new SaveProblem('Enter a name so we can save this person.', 'Display name')
+      if (!payload.displayName) throw new SaveProblem('Enter a name so we can save this person.', form.has(ownNameKey('Display name')) ? 'Display name' : OFFICIAL_NAME)
+      if (String(payload.badgeName ?? '').length > 60) throw new SaveProblem('A badge holds at most 60 characters. Tick “Use a different badge name” and enter a shorter one.', 'Badge name')
       // A jury member's observer has no Role field, so the role goes with the new person explicitly; without it the
       // server took a contestant, and refused it (the professor, 30 Nov 2026).
       if (isNew(id)) await api(`/api/registration/delegations/${d.id}/members`, { method: 'POST', body: { ...payload, role: payload.role ?? role } })
@@ -1408,6 +1416,8 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
       ))}
     </>
   })()
+  // Each team has its own colour in the People list, so two teams are told apart at a glance (meeting of 22 Dec 2026).
+  const groupTone = (group: string) => { const i = data.teams.findIndex((t) => t.name === group); return i < 0 ? '' : ` is-team-${i + 1}` }
   const recordsCard = section.records && !locked && (
     <div className={`reg-card reg-records${recordOpen ? ' is-open' : ''}`}>
       <div className="reg-record-list">
@@ -1424,8 +1434,10 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
         {activeId === 'travel' && <p className="reg-hint">Add each flight once it is booked. People on different flights? Add an arrival or departure for each flight, and tick who is on it.</p>}
         <ul ref={listRef}>
           {sectionRecords.map((record, i) => (
-            <li key={record.id} data-record={record.id}>
-              {record.group && record.group !== sectionRecords[i - 1]?.group && <span className="reg-record-group">{record.group}</span>}
+            <li key={record.id} data-record={record.id} className={record.group ? `reg-in-group${groupTone(record.group)}` : undefined}>
+              {record.group && record.group !== sectionRecords[i - 1]?.group && (
+                <span className={`reg-record-group${groupTone(record.group)}`}>{record.group}<small>{sectionRecords.filter((r) => r.group === record.group).length}<span className="reg-visually-hidden"> in this group</span></small></span>
+              )}
               <button type="button" className={`reg-record${record.id === currentRecord?.id ? ' is-current' : ''}`} aria-current={record.id === currentRecord?.id ? 'true' : undefined} onClick={() => chooseRecord(record.id)}>
                 <span className="reg-record-name"><strong>{record.label}</strong><small>{record.meta}</small></span>
                 {edited.includes(keyOf(record.id)) ? <span className="reg-chip is-unsaved">Unsaved</span> : recordChip(record)}
@@ -1456,7 +1468,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
             if (target.type === 'file') return
             touch(currentRecord.id)
             if (target.name === 'People on this trip') setAllTicked(everyoneTicked())
-            if (activeId === 'people' && isNew(currentRecord.id)) followDisplayName(e.currentTarget, target)
+            if (activeId === 'people') followOfficialName(e.currentTarget, target, isNew(currentRecord.id))
             // A new role asks its own questions: the form is drawn again for it, keeping what is typed.
             if (activeId === 'people' && target.name === 'Role' && roleFromLabel(target.value)) {
               snapshot()

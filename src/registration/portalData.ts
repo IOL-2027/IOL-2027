@@ -16,6 +16,9 @@ export type Field = {
   disabled?: boolean
   /** Not shown until an earlier answer opens it (the diet list, after Yes). */
   hidden?: boolean
+  /** A name that is the same as another field's unless its box is ticked (meeting of 22 Dec 2026): shown greyed out,
+   *  copying `field` as it is typed; `tick` is the box's text and `own` whether it is ticked. */
+  follows?: { field: string; tick: string; own?: boolean }
   /** Half the row, beside its partner (passport name and number, date and time, the two shirt sizes). Other fields
    *  in a form that pairs fields take the whole row (UX overhaul, 17 Dec 2026). */
   half?: boolean
@@ -118,7 +121,7 @@ export const selectOptions: Record<string, string[]> = {
 /** People fields are shown in these groups, in this order. Unlisted fields go last. */
 export const personFieldGroups: { legend: string; note?: string; labels: string[] }[] = [
   // The note on names went (IOL Board, 21 Dec 2026): it read as advice on what to write in each name field.
-  { legend: 'Role and names', labels: ['Role', 'Team assignment', 'Display name', 'Badge name', 'Official name', 'Phone (WhatsApp)'] },
+  { legend: 'Role and names', labels: ['Role', 'Team assignment', 'Official name', 'Display name', 'Badge name', 'Phone (WhatsApp)'] },
   { legend: 'Passport or Thai ID card', note: 'Only used to match travel and hotel records. Thai nationals without a passport can give their Thai ID card instead.', labels: ['Thai national', 'Passport name', 'Passport number', 'Passport nationality', 'Date of birth'] },
   { legend: 'Contest and stay', labels: ['Individual contest language', 'Does the student have any accessibility requirements for the individual or team contests?', 'Contest accessibility requirements', 'Gender for room allocation', 'T-shirt size', 'Polo shirt size', 'T-shirt style'] },
   { legend: 'Food', note: 'Seen only by the organising team and the caterers.', labels: ['Special diet or food allergy', 'Diet and allergies', 'Food details'] },
@@ -129,7 +132,7 @@ export const personFieldGroups: { legend: string; note?: string; labels: string[
 
 export const sections: Section[] = [
   { id: 'start', title: 'Before you begin', required: false, intro: 'Registration happens in stages. To start, you only need to know how many people are coming; names and travel can follow.' },
-  { id: 'setup', title: 'Team and observers', required: true, intro: 'Who registers your country and whether you lead a team, how many teams are coming, whether each brings an observer, and who would like a single room. This sets your fees; the names of the Team Leaders, contestants and observers come later, in People, after the payment.' },
+  { id: 'setup', title: 'Team and observers', required: true, intro: 'Who registers your country and whether you lead a team, how many teams are coming, whether each brings an observer, and who would like a single room. This sets your fees.' },
   { id: 'payment', title: 'Payment', required: true, intro: 'Your invoice details are kept once saved, so you can transfer later and come back to upload the proof.' },
   { id: 'teams', title: 'Teams', required: true, intro: 'Each team needs its team contest language. Contestants are assigned to a team on their own record in People.', records: { noun: 'team', plural: 'teams' } },
   { id: 'people', title: 'People', required: true, intro: 'Everyone coming with your delegation. Add the Team Leaders, contestants and observers you registered in Team and observers, then press Save changes to save them all. You can fill this in over several sittings.', records: { noun: 'person', plural: 'people' } },
