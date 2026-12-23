@@ -8,7 +8,7 @@
 import type { FormEvent } from 'react'
 import { Check, Download, FileText, Mail, Upload } from 'lucide-react'
 import type { DelegationData, Member } from './api'
-import { isOwnLeader, isSelf, roleToLabel } from './live'
+import { isOwnLeader, isSelf, roleToLabel, tellApart } from './live'
 import { mail } from './portalData'
 import { Alert, Card, EmailName, Handoff } from './ui'
 
@@ -92,17 +92,17 @@ export function ConsentStep({ data, busy, country, error, onUpload, onRemove, on
               const file = fileOf(m)
               return (
                 <li key={m.id}>
-                  <span><strong>{m.displayName}</strong><small>{roleToLabel[m.role]} · {formName(m)}</small></span>
+                  <span><strong>{tellApart(m, data)}</strong><small>{roleToLabel[m.role]} · {formName(m)}</small></span>
                   <span className="reg-consent-get">{consentForm(m)
-                    ? <a className="reg-btn-link" href={`/api/registration/members/${m.id}/consent-form`} download><Download size={16} aria-hidden="true" />Download<span className="reg-visually-hidden"> the form for {m.displayName}</span></a>
+                    ? <a className="reg-btn-link" href={`/api/registration/members/${m.id}/consent-form`} download><Download size={16} aria-hidden="true" />Download<span className="reg-visually-hidden"> the form for {tellApart(m, data)}</span></a>
                     : <span className="reg-muted">Not ready</span>}</span>
                   <span className="reg-consent-signed">{file
                     ? <><span className="reg-consent-file"><Check size={15} strokeWidth={3} aria-hidden="true" /><span>Signed form uploaded<small>{file.originalFilename}</small></span></span>
-                      <button type="button" className="reg-btn-link reg-btn-remove" disabled={busy} onClick={() => onRemove(file.id)}>Remove<span className="reg-visually-hidden"> the signed form for {m.displayName}</span></button></>
+                      <button type="button" className="reg-btn-link reg-btn-remove" disabled={busy} onClick={() => onRemove(file.id)}>Remove<span className="reg-visually-hidden"> the signed form for {tellApart(m, data)}</span></button></>
                     : <label className={`reg-btn-link reg-consent-upload${busy ? ' is-busy' : ''}`}>
                       <input type="file" className="reg-visually-hidden" accept={ACCEPT} disabled={busy}
                         onChange={(e) => { const chosen = e.target.files?.[0]; if (chosen) onUpload([chosen], m.id); e.target.value = '' }} />
-                      <Upload size={16} aria-hidden="true" />Upload signed form<span className="reg-visually-hidden"> for {m.displayName}</span>
+                      <Upload size={16} aria-hidden="true" />Upload signed form<span className="reg-visually-hidden"> for {tellApart(m, data)}</span>
                     </label>}</span>
                 </li>
               )
@@ -161,9 +161,9 @@ export function ConsentStep({ data, busy, country, error, onUpload, onRemove, on
             <tbody>
               {people.map((m) => (
                 <tr key={m.id}>
-                  <th scope="row">{m.displayName}{isMe(m) && ' (yourself)'}<small>{roleToLabel[m.role]}</small></th>
-                  <td><label className="reg-consent-choice"><input type="radio" name={`consent-${m.id}`} value="yes" defaultChecked={m.photoConsent === true} /><span className="reg-visually-hidden">{m.displayName}: {self || isMe(m) ? 'I consent' : 'Consents'}</span></label></td>
-                  <td><label className="reg-consent-choice"><input type="radio" name={`consent-${m.id}`} value="no" defaultChecked={m.photoConsent === false} /><span className="reg-visually-hidden">{m.displayName}: {self || isMe(m) ? 'I do not consent' : 'Does not consent'}</span></label></td>
+                  <th scope="row">{tellApart(m, data)}{isMe(m) && ' (yourself)'}<small>{roleToLabel[m.role]}</small></th>
+                  <td><label className="reg-consent-choice"><input type="radio" name={`consent-${m.id}`} value="yes" defaultChecked={m.photoConsent === true} /><span className="reg-visually-hidden">{tellApart(m, data)}: {self || isMe(m) ? 'I consent' : 'Consents'}</span></label></td>
+                  <td><label className="reg-consent-choice"><input type="radio" name={`consent-${m.id}`} value="no" defaultChecked={m.photoConsent === false} /><span className="reg-visually-hidden">{tellApart(m, data)}: {self || isMe(m) ? 'I do not consent' : 'Does not consent'}</span></label></td>
                 </tr>
               ))}
             </tbody>

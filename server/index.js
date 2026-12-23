@@ -761,6 +761,12 @@ app.patch('/api/registration/teams/:teamId', ...signedIn, childAccess('teams', '
     await checkLanguageOpen(req, (optionalString(body.contestLanguage) ?? null) !== (before?.contest_language ?? null))
   }
   if ('contestLanguage' in body) body.status = optionalString(body.contestLanguage) ? 'ready' : 'draft'
+  // Each team needs a name of its own (it is unique in the database); without this the answer was a bare 500.
+  if ('name' in body) {
+    body.name = optionalString(body.name)
+    if (!body.name) throw new HttpError(400, 'Enter a name for this team.')
+    if ((await query('SELECT 1 FROM teams WHERE delegation_id = $1 AND id <> $2 AND lower(name) = lower($3)', [req.delegationId, req.params.teamId, body.name])).rows.length) throw new HttpError(409, 'Your other team already has this name. Give each team a name of its own.')
+  }
   const { sets, values } = buildUpdate(body, { name: 'name', contestLanguage: 'contest_language', status: 'status' })
   values.push(req.params.teamId)
   const result = await query(`UPDATE teams SET ${sets.join(', ')} WHERE id = $${values.length} RETURNING *`, values)

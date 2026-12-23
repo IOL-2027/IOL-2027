@@ -207,6 +207,17 @@ export const sameNameAs = (member: Partial<Member> & { id?: string }, members: M
   return members.filter((m) => m.id !== member.id && [m.displayName, m.officialName, m.passportName].map(nameKey).some((k) => k && mine.has(k)))
 }
 
+/** A person's name, with what tells them from someone else here of the same name: official name, role and team, or birthday. */
+export const tellApart = (member: Member, data: DelegationData) => {
+  const twins = data.members.filter((m) => m.id !== member.id && m.displayName === member.displayName)
+  if (!twins.length) return member.displayName
+  const place = (m: Member) => [roleToLabel[m.role], data.teams.find((t) => t.id === m.teamId)?.name].filter(Boolean).join(', ')
+  const born = (m: Member) => (m.dateOfBirth ? `born ${longDate(m.dateOfBirth)}` : '')
+  const official = (m: Member) => (m.officialName && m.officialName !== m.displayName ? m.officialName : '')
+  const tell = [official, place, born].find((of) => of(member) && twins.every((m) => of(m) !== of(member))) ?? place
+  return `${member.displayName} (${tell(member)})`
+}
+
 /** The signed guardian consent form for this person, if one was uploaded. */
 export const consentFor = (member: Member, attachments: Attachment[]) => attachments.find((a) => a.kind === 'guardian_consent' && a.memberId === member.id)
 /** A jury member's or volunteer's photo. */
@@ -332,13 +343,16 @@ export function tripRecord(direction: 'arrival' | 'departure', trip: TravelRecor
   // transfer fixes the date, shown greyed out so the day is plain; your own way, any date.
   const transferDay = transferDays(event)[direction]
   const transport = mode ?? trip?.transport ?? 'organisers'
-  const chosen = (trip?.memberIds ?? []).map((id) => members.find((m) => m.id === id)?.displayName).filter(Boolean)
+  // People are ticked by their record, never by name: two may share one, and a name with a comma in it was read as two
+  // people and dropped from the trip (23 Dec 2026).
+  const nameOf = Object.fromEntries(members.map((m) => [m.id, tellApart(m, data)]))
+  const chosen = (trip?.memberIds ?? []).filter((id) => nameOf[id] !== undefined)
   // Each person arrives once and leaves once: anyone already on another trip this way cannot be ticked here.
   const sameWay = data.travelRecords.filter((t) => t.direction === direction && t.id !== selfId).sort((a, b) => `${a.localDate}${a.localTime}${a.createdAt}`.localeCompare(`${b.localDate}${b.localTime}${b.createdAt}`))
   const unavailable: Record<string, string> = {}
   for (const m of members) {
     const other = sameWay.find((t) => t.memberIds.includes(m.id))
-    if (other) unavailable[m.displayName] = `On ${direction === 'arrival' ? 'another arrival' : 'another departure'}${other.flightServiceNumber ? ` (${other.flightServiceNumber})` : ''}`
+    if (other) unavailable[m.id] = `On ${direction === 'arrival' ? 'another arrival' : 'another departure'}${other.flightServiceNumber ? ` (${other.flightServiceNumber})` : ''}`
   }
   // Saved with the organisers' transfer before it ran on one day only: to be changed to your own way, or another date.
   const wrongDay = Boolean(trip && trip.transport === 'organisers' && trip.localDate && trip.localDate !== transferDay)
@@ -372,24 +386,25 @@ export function tripRecord(direction: 'arrival' | 'departure', trip: TravelRecor
           ? `The organisers meet flights at Suvarnabhumi (BKK) and Don Mueang (DMK) on ${longDate(transferDay)} only, at several times through the day. Arriving on another day? Choose your own way.`
           : `The organisers take everyone to Suvarnabhumi (BKK) and Don Mueang (DMK) on ${longDate(transferDay)} only, at several times through the day. Leaving on another day? Choose your own way.` },
       // The airport and the flight first, then the date and time side by side (UX overhaul, 17 Dec 2026).
-      ...(own ? [] : [
-        { label: airportLabel(direction), value: trip?.travelPoint && options.airports.includes(trip.travelPoint) ? trip.travelPoint : '', kind: 'select' as const, options: options.airports, disabled: event.travelLocked },
+      // On your own way they are hidden rather than gone, so changing your mind keeps what was typed.
+      ...[
+        { label: airportLabel(direction), hidden: own, value: trip?.travelPoint && options.airports.includes(trip.travelPoint) ? trip.travelPoint : '', kind: 'select' as const, options: options.airports, disabled: event.travelLocked },
         // The flight that lands in or leaves Bangkok (IOL Board, 21 Dec 2026), not an earlier or later connection.
-        { label: 'Flight number', value: trip?.flightServiceNumber ?? '', disabled: event.travelLocked,
+        { label: 'Flight number', hidden: own, value: trip?.flightServiceNumber ?? '', disabled: event.travelLocked,
           help: direction === 'arrival' ? 'The last leg of the journey: the flight that lands in Bangkok. For example TG 661.' : 'The first leg of the journey: the flight that leaves Bangkok. For example TG 660.' },
-      ]),
+      ],
       { label: 'Date', value: own ? trip?.localDate ?? '' : transferDay, kind: 'date', half: true, min: options.travelWindow.first, max: options.travelWindow.last, disabled: event.travelLocked || !own,
         help: own ? `The day you ${direction === 'arrival' ? 'reach the hotel' : 'leave the hotel'}, from 21 to 28 July 2027.` : `Fixed: the organisers’ ${direction === 'arrival' ? 'pickup' : 'drop-off'} runs on this day only.` },
       { label: 'Time', value: trip?.localTime?.slice(0, 5) ?? '', kind: 'time', half: true, disabled: event.travelLocked,
         help: own ? `About when you ${direction === 'arrival' ? 'reach the hotel' : 'leave the hotel'}, Bangkok time.` : `Bangkok local time when the flight ${direction === 'arrival' ? 'lands' : 'leaves'}.` },
-      { label: 'People on this trip', value: chosen.join(', '), kind: 'checkboxes', options: members.map((m) => m.displayName), unavailable, disabled: event.travelLocked,
+      { label: 'People on this trip', value: chosen.join(','), kind: 'checkboxes', options: members.map((m) => m.id), optionLabels: nameOf, unavailable, disabled: event.travelLocked,
         help: 'Everyone travelling together. Anyone on a different flight goes on a trip of their own.' },
     ],
   }
 }
 
 export function tripPayload(form: FormData, direction: 'arrival' | 'departure', members: Member[], event: { hotelFirstNight: string; hotelLastNight: string }) {
-  const names = form.getAll('People on this trip').map(String)
+  const ids = form.getAll('People on this trip').map(String)
   const own = String(form.get(transportLabel(direction)) ?? '') !== transportChoices[direction][0]
   return {
     direction,
@@ -399,6 +414,6 @@ export function tripPayload(form: FormData, direction: 'arrival' | 'departure', 
     // With the organisers the date is fixed, and its greyed-out field is not sent.
     localDate: own ? String(form.get('Date') ?? '') || null : transferDays(event)[direction],
     localTime: String(form.get('Time') ?? '') || null,
-    peopleIds: members.filter((m) => names.includes(m.displayName)).map((m) => m.id),
+    peopleIds: members.filter((m) => ids.includes(m.id)).map((m) => m.id),
   }
 }
