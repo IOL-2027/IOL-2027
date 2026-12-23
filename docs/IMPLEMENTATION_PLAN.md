@@ -68,7 +68,7 @@ Source §3. Hosted on Firebase Hosting (`main` → https://iol2027.web.app, `dev
 | Results (individual, team) | Full / event | ⚠️ | Links to the IOL central archive today; source wants admin-entered results (§6) |
 | Gallery | Before event: empty | 🟡 | Photos of the venues and the hotel, on the public site since 29 Oct 2026; admin upload not built (§6) |
 | For Teachers portal | Optional | ⬜ | Lowest priority |
-| Sponsors | Not in source | 🟡 | Equal-area grid per board feedback; placeholder logos, so the page and the home-page block are hidden on the public site until sponsors are confirmed |
+| Sponsors | Not in source | 🟡 | Equal-area grid per board feedback; placeholder logos. The page and the home-page block are hidden everywhere until March 2027 (meeting of 23 Dec 2026; `sponsorsShown` in `src/launch.ts`) |
 | Privacy / PDPA | Limited (mandatory) | 🟡 | Draft page live; needs data controller, retention periods and contact (§9) |
 | Footer (contact, partners, UNESCO, PDPA, source code, social) | Limited | 🟡 | UNESCO, source code and social links still missing |
 | Thai mirror for internal use | Source §9.3 | ⬜ | ⚠️ Not started; confirm it is still wanted |

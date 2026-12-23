@@ -8,6 +8,10 @@ export const registrationOpen: boolean = import.meta.env.VITE_REGISTRATION_OPEN 
 // builds with VITE_SHOW_PLACEHOLDER_PAGES=false until launch, so they are hidden there and shown everywhere else.
 export const placeholderPagesShown: boolean = import.meta.env.VITE_SHOW_PLACEHOLDER_PAGES !== 'false'
 
+// The Sponsors page and the sponsor block on the home page are hidden on every site until March 2027 (meeting of
+// 23 Dec 2026). To show them again, set this to true, and replace the example companies with the confirmed sponsors.
+export const sponsorsShown: boolean = false
+
 // The registration portal is part of this site, under /portal (its own site until 30 Oct 2026). Every page in it
 // needs an account; before registration opens it only says when it opens.
 export const portalUrl = '/portal'

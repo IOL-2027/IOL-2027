@@ -939,7 +939,11 @@ html.viewer-open{overflow:hidden}
 @media(min-width:701px) and (max-width:1000px){.gallery-photo:not(.gallery-photo-feature) .gallery-photo-caption{font-size:13px}}
 /* Programme and accommodation. */
 .venue-section .eyebrow{color:var(--orange)}
-.schedule-artifact figcaption .pill{flex-shrink:0}
+.schedule-artifact figcaption{gap:30px 64px}
+.schedule-artifact figcaption .pill{flex-shrink:0;margin-left:auto}
+@media(max-width:600px){.schedule-artifact figcaption{gap:22px}.schedule-artifact figcaption .pill{margin-left:0}}
+/* Committee: the English name of a section's head, under the Thai one. */
+.committee-group li span b{display:block;margin-top:2px;font:500 15px/1.5 'Manrope',sans-serif;color:#5d565f}
 .hotel-feature figcaption span:last-child{white-space:nowrap;flex-shrink:0}
 /* About pages. */
 .map-key{gap:8px 22px}

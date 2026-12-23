@@ -4,7 +4,7 @@ import { event, homeBaseRoute, schedule, venues, type ScheduleVenue } from './si
 import { dayAlbums, type VenueAlbumId } from './galleryAlbums'
 import { committeeHeading, committees, royalPatron } from './committeeData'
 import thaiPhrases from './thaiPhrases.json'
-import { placeholderPagesShown, portalUrl, registrationOpen } from './launch'
+import { placeholderPagesShown, portalUrl, registrationOpen, sponsorsShown } from './launch'
 import { olympiads, socialLinks, workingLanguages } from './aboutData'
 import { GrowthChart, HostMap } from './AboutVisuals'
 
@@ -15,6 +15,7 @@ type NavItem = { label: string; href: string; external?: boolean; overview?: str
 // Sections that are still placeholders; hidden on the public site until launch (src/launch.ts). The Gallery has real
 // photos of the venues since 29 Oct 2026, so it is shown everywhere.
 const placeholderSections = ['/sponsors', '/people']
+const hiddenSections = [...(placeholderPagesShown ? [] : placeholderSections), ...(sponsorsShown ? [] : ['/sponsors'])]
 
 const navigation: NavItem[] = [
   { label: 'Home', href: '/' },
@@ -45,7 +46,7 @@ const navigation: NavItem[] = [
     { label: 'Volunteers', href: '/people/volunteers' },
   ] },
   { label: 'Contact', href: '/contact' },
-].filter((item) => placeholderPagesShown || !placeholderSections.includes(item.href))
+].filter((item) => !hiddenSections.includes(item.href))
 
 const hosts = [
   { eyebrow: 'HOST 01', name: 'The Promotion of Academic Olympiad and Development of Science Education Foundation (POSN)', shortName: 'POSN', description: 'Nurturing young talent and advancing Thailand through academic Olympiads and science education.', image: '/assets/sponsor-posn-v2.png', className: 'sponsor-posn' },
@@ -210,7 +211,7 @@ function Home() {
       </article>)}</div>
     </section>
     <section className="venues-preview wrap"><div className="section-heading"><p className="eyebrow">Across Bangkok</p><h2>Three places.<br />One&nbsp;Olympiad.</h2><LinkButton href="/programme">See venues</LinkButton></div><div className="venue-photo-stack">{venues.map((venue) => <article key={venue.index}><img src={venue.image} alt={venue.imageAlt} loading="lazy" style={{ objectPosition: venue.imagePosition }} /><div className="venue-photo-copy"><p>{venue.index} · {venue.role}</p><h3>{venue.name}</h3><small>{venue.detail}</small><MapsLink query={venue.mapQuery} name={venue.name} /></div><a className="venue-photo-credit" href={venue.imageCreditUrl} target="_blank" rel="noreferrer">{venue.imageCredit}</a></article>)}</div></section>
-    {placeholderPagesShown && <SponsorPreview />}
+    {!hiddenSections.includes('/sponsors') && <SponsorPreview />}
   </>
 }
 
@@ -398,7 +399,7 @@ function ScheduleDays() {
 }
 
 function Programme() {
-  return <><PageIntro eyebrow="Schedule & venues" title="Eight days in Bangkok." body="The tentative programme runs from 21 to 28 July 2027 across Mandarin Hotel, Kasetsart University, Chulalongkorn University and other programme locations." /><figure className="schedule-artifact wrap"><img src="/assets/iol-2027-schedule.png" alt="Tentative hourly schedule for IOL 2027 from 21 to 28 July" width={1320} height={899} /><figcaption><div><span>TENTATIVE SCHEDULE</span><p>Times and activities may change as the organising team confirms operations.</p></div><a className="pill" href="/downloads/IOL-2027-Schedule.html" target="_blank" rel="noreferrer">Open full schedule <span><ExternalLink size={15} /></span></a></figcaption></figure><ScheduleDays /><section className="venue-section"><div className="wrap"><p className="eyebrow">Venue plan</p><h2>Bangkok, connected.</h2><div className="venue-cards">{venues.map((venue) => <article key={venue.index}><p>{venue.role}</p><h3>{venue.name}</h3><small>{venue.detail}</small><div className="venue-card-place"><span>{venue.building}</span><span>{venue.address}</span></div><MapsLink query={venue.mapQuery} name={venue.name} /></article>)}</div><RoutePanel /></div></section></>
+  return <><PageIntro eyebrow="Schedule & venues" title="Eight days in Bangkok." body="The tentative programme runs from 21 to 28 July 2027 across Mandarin Hotel, Kasetsart University, Chulalongkorn University and other programme locations." /><figure className="schedule-artifact wrap"><img src="/assets/iol-2027-schedule.png" alt="Tentative hourly schedule for IOL 2027 from 21 to 28 July" width={1320} height={899} /><figcaption><div><span>TENTATIVE SCHEDULE</span><p>Times and activities may change as the organising team confirms operations.</p></div><div><span>DRESS CODE</span><p>No shorts or sandals.</p></div><a className="pill" href="/downloads/IOL-2027-Schedule.html" target="_blank" rel="noreferrer">Open full schedule <span><ExternalLink size={15} /></span></a></figcaption></figure><ScheduleDays /><section className="venue-section"><div className="wrap"><p className="eyebrow">Venue plan</p><h2>Bangkok, connected.</h2><div className="venue-cards">{venues.map((venue) => <article key={venue.index}><p>{venue.role}</p><h3>{venue.name}</h3><small>{venue.detail}</small><div className="venue-card-place"><span>{venue.building}</span><span>{venue.address}</span></div><MapsLink query={venue.mapQuery} name={venue.name} /></article>)}</div><RoutePanel /></div></section></>
 }
 
 // The Hosts page. Facts come from each host's own site (posn.or.th, chula.ac.th, ku.ac.th) and ioling.org;
@@ -1019,7 +1020,7 @@ function Gallery() {
 }
 
 function People() {
-  return <><PageIntro eyebrow="People" title={'The people behind IOL\u00a02027.'} body="Committee, jury and volunteer information will be added when the approved names and roles are provided." /><SectionLinks links={[{ href: '/people/committee', label: 'Committee', detail: 'The full Thai-language roster of the organising committees and subcommittees.' }, { href: '/people/jury', label: 'Jury', detail: 'The international jury, who write, translate and mark the contest problems.' },{ href: '/people/volunteers', label: 'Volunteers', detail: 'The people who welcome and guide every team.' }]} /></>
+  return <><PageIntro eyebrow="People" title={'The people behind IOL\u00a02027.'} body="Committee, jury and volunteer information will be added when the approved names and roles are provided." /><SectionLinks links={[{ href: '/people/committee', label: 'Committee', detail: 'The full Thai-language roster of the organising committees and subcommittees.' }, { href: '/people/jury', label: 'Jury', detail: 'The international jury, who write, edit and mark the contest problems.' },{ href: '/people/volunteers', label: 'Volunteers', detail: 'The people who welcome and guide every team.' }]} /></>
 }
 
 function CommitteeRoster() {
@@ -1047,19 +1048,19 @@ function CommitteeRoster() {
         <div className="committee-scroll" ref={scrollRef} tabIndex={0} role="group" aria-label={committee.nameTh}>
           {committee.groups.map((group) => <div className="committee-group" key={group.heading}>
             <h4 className="thai">{group.heading}</h4>
-            <ul>{group.members.map((member, index) => <li key={`${member.name}-${index}`}><span className="thai">{member.name}</span><small className="thai">{member.role}</small></li>)}</ul>
+            <ul>{group.members.map((member, index) => <li key={`${member.name}-${index}`}><span className="thai">{member.name}{member.nameEn && <b lang="en">{member.nameEn}</b>}</span><small className="thai">{member.role}</small></li>)}</ul>
           </div>)}
         </div>
       </div>
     </div>
-    <p className="committee-note">Names and roles are published in Thai as approved in the official appointment document. English committee labels are provided for navigation only.</p>
+    <p className="committee-note">Names and roles are published in Thai as approved in the official appointment document. English committee labels are provided for navigation only. The names of section heads in English follow the spelling used by their own institutions.</p>
   </section>
 }
 
 // The jury and the IOL Problem Committee are the same people, so the site has a Jury page only (IOL Board, 16 Nov 2026).
 function PeopleSubpage({ kind }: { kind: 'committee' | 'jury' | 'volunteers' }) {
   if (kind === 'committee') return <><PageIntro eyebrow="People / Committee" title="Committee" body="The approved committee roster and role descriptions for IOL 2027." /><CommitteeRoster /></>
-  if (kind === 'jury') return <><PageIntro eyebrow="People / Jury" title="Jury" body="The international jury writes, translates and marks the problems of the individual and team contests." />
+  if (kind === 'jury') return <><PageIntro eyebrow="People / Jury" title="Jury" body="The international jury writes the problems, edits multiple language versions, and marks the problems for both the individual and team contests." />
     <section className="two-col wrap"><div><p className="eyebrow">Who serves</p><h2>Drawn from the IOL Problem Committee.</h2></div><div className="prose">
       <p>The IOL 2027 jury is selected from the members of the IOL Problem Committee, listed on ioling.org.</p>
       <p>Each jury member’s photo and role will appear on this page closer to the Olympiad.</p>
@@ -1115,8 +1116,8 @@ function App() {
   const requested = window.location.pathname.replace(/\/$/, '') || '/'
   // The portal is its own site now: its old addresses here send people there, or to this page while registration is closed.
   const path = !registrationOpen && ['/registration/team-leader', '/registration/check-in'].includes(requested) ? '/registration' : requested
-  // Placeholder sections show the not-found page on the public site until launch.
-  const hidden = !placeholderPagesShown && placeholderSections.some((section) => path === section || path.startsWith(`${section}/`))
+  // Hidden sections show the not-found page.
+  const hidden = hiddenSections.some((section) => path === section || path.startsWith(`${section}/`))
   const pages: Record<string, React.ReactElement> = {
     '/': <Home />,
     '/about': <About />, '/about/the-iol': <About />, '/about/thailand': <Thailand />, '/about/thai-language': <ThaiLanguage />, '/about/important-dates': <ImportantDates />, '/thailand': <Thailand />,
