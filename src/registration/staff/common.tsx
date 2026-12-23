@@ -9,6 +9,12 @@ export const day = (iso: string | null | undefined) => (iso ? new Date(iso.lengt
 export const errorText = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Please try again.')
 
 /** Loads a GET endpoint and reloads on demand. A null path loads nothing (for data a role may not see). */
+/** The answers of a settings form that differ from what the page loaded; the server keeps the rest as saved. */
+export const changedOnly = <T extends object>(form: T, loaded: object | null | undefined): Partial<T> => {
+  const plain = (v: unknown) => JSON.stringify(v ?? '', (_key, x) => (x === null ? '' : typeof x === 'number' ? String(x) : x))
+  return Object.fromEntries(Object.entries(form).filter(([key, v]) => plain(v) !== plain((loaded as Record<string, unknown> | null | undefined)?.[key]))) as Partial<T>
+}
+
 export function useLoad<T>(path: string | null) {
   const [data, setData] = useState<T | null>(null)
   const [error, setError] = useState('')

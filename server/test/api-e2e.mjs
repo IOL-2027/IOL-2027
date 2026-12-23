@@ -200,6 +200,10 @@ check('submit asks Team Leaders and observers for a phone, contestants for conte
   && preGaps.some((m) => m.startsWith('Ploy Srisuk:') && m.includes('contest accessibility requirements') && !m.includes('phone')) && !preGaps.some((m) => /emergency|email/.test(m)), JSON.stringify(preGaps))
 for (const m of snapshot.members) await tl.patch(`/api/registration/members/${m.id}`, m.role === 'contestant' ? { ...contestantDetails, teamId: m.teamId ?? snapshot.teams[0].id } : details)
 for (const t of snapshot.teams) await tl.patch(`/api/registration/teams/${t.id}`, { contestLanguage: t.contestLanguage ?? 'English (British)' })
+// Each team has a name of its own: the same one twice was a bare 500, and an empty one saved nothing (23 Dec 2026).
+if (snapshot.teams.length > 1) check('two teams cannot share a name (409)', (await tl.patch(`/api/registration/teams/${snapshot.teams[1].id}`, { name: ` ${snapshot.teams[0].name.toUpperCase()} ` })).status === 409)
+check('a team cannot be left without a name (400)', (await tl.patch(`/api/registration/teams/${snapshot.teams[0].id}`, { name: '  ' })).status === 400)
+check('a team keeps its own name (200)', (await tl.patch(`/api/registration/teams/${snapshot.teams[0].id}`, { name: snapshot.teams[0].name })).status === 200)
 // The age rules, on saving (IOL Board, 21 Dec 2026)
 const ploy = snapshot.members.find((m) => m.displayName === 'Ploy Srisuk')
 const turns20 = await tl.patch(`/api/registration/members/${ploy.id}`, { dateOfBirth: '2007-07-23' })
@@ -704,6 +708,14 @@ check('after the People deadline a representative cannot change a person (409)',
 check('after the People deadline a representative cannot add a person (409)', (await tl.post(`/api/registration/delegations/${thaiId}/members`, { displayName: 'Too Late', role: 'observer' })).status === 409)
 check('after the People deadline an organiser still can (200)', (await S.admin.patch(`/api/registration/members/${lateMember.id}`, { badgeName: lateMember.badgeName || 'Late' })).status === 200)
 check('People deadline restored', (await S.admin.put('/api/admin/settings/event', eventNow)).status === 200)
+// Only what was changed is sent, so a page left open cannot undo a colleague's change (23 Dec 2026).
+await S.admin.put('/api/admin/settings/event', { peopleDeadline: '2027-05-30' })
+const oneNotice = (await S.admin.put('/api/admin/settings/event', { pickup: 'Times to follow' })).json?.event
+check('changing one notice keeps a deadline changed meanwhile', oneNotice?.peopleDeadline === '2027-05-30' && oneNotice?.pickup === 'Times to follow' && oneNotice?.dressCode === eventNow.dressCode, JSON.stringify(oneNotice))
+await S.admin.put('/api/admin/settings/event', eventNow)
+const oneName = await S.finance.put('/api/admin/settings/invoice', { issuerName: 'Test issuer' })
+check('changing the issuer keeps the bank account', oneName.status === 200 && JSON.stringify(oneName.json?.invoice?.bank ?? null) === JSON.stringify(s0.json.invoice.bank ?? null), JSON.stringify(oneName.json))
+await S.finance.put('/api/admin/settings/invoice', s0.json.invoice)
 
 // A person swapped in after the badges went out gets a badge only once their photo consent is ticked (18 Dec 2026).
 const thaiObserver = (await tl.get(`/api/registration/delegations/${thaiId}`)).json.members.find((m) => m.role === 'observer')

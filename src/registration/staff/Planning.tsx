@@ -4,7 +4,7 @@ import { useState, type FormEvent } from 'react'
 import { Send } from 'lucide-react'
 import { api, type EventInfo } from '../api'
 import { Alert } from '../ui'
-import { Done, FilterField, Note, Panel, Problem, TableWrap, day, errorText, useLoad, when } from './common'
+import { changedOnly, Done, FilterField, Note, Panel, Problem, TableWrap, day, errorText, useLoad, when } from './common'
 
 const kindLabel: Record<string, string> = { country: 'Country', jury: 'Jury', volunteer: 'Volunteer' }
 
@@ -192,10 +192,10 @@ export function EventSettingsPanel({ canEdit }: { canEdit: boolean }) {
     const value = (name: string) => String(form.get(name) ?? '')
     setSaveError(''); setDone('')
     try {
-      await api('/api/admin/settings/event', { method: 'PUT', body: {
+      await api('/api/admin/settings/event', { method: 'PUT', body: changedOnly({
         languageLock: value('languageLock'), peopleDeadline: value('peopleDeadline'), travelDeadline: value('travelDeadline'),
         hotelFirstNight: value('hotelFirstNight'), hotelLastNight: value('hotelLastNight'), pickup: value('pickup'), dressCode: value('dressCode'),
-      } })
+      }, data?.event) })
       setDone('Saved. The portal shows the new dates and wording straight away.')
       reload()
     } catch (e) { setSaveError(errorText(e)) }

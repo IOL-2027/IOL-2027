@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { api, type FeeSettings, type Fees, type GuardianConsentPolicy, type InvoiceSettings } from '../api'
 import { Alert, Facts } from '../ui'
-import { Done, Note, Panel, Problem, TableWrap, day, errorText, useLoad } from './common'
+import { changedOnly, Done, Note, Panel, Problem, TableWrap, day, errorText, useLoad } from './common'
 
 type SettingsData = { fees: FeeSettings; guardianConsent: GuardianConsentPolicy; invoice: InvoiceSettings; example: Fees; recalculated?: number }
 
@@ -39,10 +39,10 @@ export function FeeSettingsPanel({ canEdit }: { canEdit: boolean }) {
       const teamFees = Object.fromEntries(tiers.map(([tier]) => [tier, Object.fromEntries(categories.map(([category, , teams]) => [category, teams.map((_, i) => value(`fee-${tier}-${category}-${i}`))]))]))
       const result = await api<SettingsData>('/api/admin/settings/fees', {
         method: 'PUT',
-        body: {
+        body: changedOnly({
           earlyBirdEnds: value('earlyBirdEnds'), registrationEnds: value('registrationEnds'), teamFees,
           observerFee: value('observerFee') === '' ? null : value('observerFee'), singleRoomFee: value('singleRoomFee'), maxObserversPerTeam: value('maxObserversPerTeam'),
-        },
+        }, data?.fees),
       })
       setDone(`Fees saved.${result.recalculated ? ` ${result.recalculated} unpaid ${result.recalculated === 1 ? 'invoice was' : 'invoices were'} updated to the new amounts.` : ''}`)
       reload()
@@ -127,13 +127,13 @@ export function InvoiceSettingsPanel({ canEdit }: { canEdit: boolean }) {
     try {
       const result = await api<SettingsData>('/api/admin/settings/invoice', {
         method: 'PUT',
-        body: {
+        body: changedOnly({
           issuerName: value('issuerName'), issuerTin: value('issuerTin'), issuerAddress: value('issuerAddress'),
           bank: {
             beneficiaryName: value('beneficiaryName'), beneficiaryAddress: value('beneficiaryAddress'), bankName: value('bankName'),
             bankAddress: value('bankAddress'), accountNumber: value('accountNumber'), swiftCode: value('swiftCode'),
           },
-        },
+        }, data?.invoice),
       })
       setDone(result.invoice.bank ? 'Saved. Invoices and the Payment step now show this account.' : 'Saved. Invoices say the bank account is still to come.')
       reload()

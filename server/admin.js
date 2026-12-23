@@ -701,9 +701,11 @@ export function registerAdminRoutes(app, { signedIn }) {
     })
   }
 
+  // The settings forms send only what was changed, laid over what is saved: a page left open sent every field and undid
+  // what a colleague had saved since (23 Dec 2026). The bank account and the table of team fees each travel whole.
   app.put('/api/admin/settings/fees', ...signedIn, requireRole('finance_admin'), asyncHandler(async (req, res) => {
     let fees
-    try { fees = cleanFees(req.body) } catch (error) { throw new HttpError(400, error.message) }
+    try { fees = cleanFees({ ...(await loadSettings(requireDb())).fees, ...req.body }) } catch (error) { throw new HttpError(400, error.message) }
     await saveSetting(req, 'fees', fees)
     // Invoices that have not been paid yet follow the new fees; paid or under-review ones keep their amount. One whose
     // proof Finance returned keeps its tier: the fee is set by the day the proof was received.
@@ -722,7 +724,7 @@ export function registerAdminRoutes(app, { signedIn }) {
   // including ones already sent: a Team Leader who downloads theirs again gets the new details.
   app.put('/api/admin/settings/invoice', ...signedIn, requireRole('finance_admin'), asyncHandler(async (req, res) => {
     let invoice
-    try { invoice = cleanInvoice(req.body) } catch (error) { throw new HttpError(400, error.message) }
+    try { invoice = cleanInvoice({ ...(await loadSettings(requireDb())).invoice, ...req.body }) } catch (error) { throw new HttpError(400, error.message) }
     await saveSetting(req, 'invoice', invoice)
     res.json(await loadSettings(requireDb()))
   }))
@@ -745,7 +747,7 @@ export function registerAdminRoutes(app, { signedIn }) {
   // Deadlines shown beside the steps, the hotel nights provided, the pickup times and the royal reception's dress code.
   app.put('/api/admin/settings/event', ...signedIn, requireRole('registration_admin'), asyncHandler(async (req, res) => {
     let event
-    try { event = cleanEvent(req.body) } catch (error) { throw new HttpError(400, error.message) }
+    try { event = cleanEvent({ ...(await loadSettings(requireDb())).event, ...req.body }) } catch (error) { throw new HttpError(400, error.message) }
     await saveSetting(req, 'event', event)
     res.json(await loadSettings(requireDb()))
   }))

@@ -71,10 +71,14 @@ function SelectWithOther({ field, id, options, common }: { field: Field; id: str
 function FollowingInput({ field, follows, id, common }: { field: Field; follows: NonNullable<Field['follows']>; id: string; common: Record<string, unknown> }) {
   const [own, setOwn] = useState(Boolean(follows.own))
   const input = useRef<HTMLInputElement>(null)
+  // The different name as typed, so unticking the box by mistake does not lose it.
+  const typed = useRef('')
   const toggle = (on: boolean) => {
     setOwn(on)
     const el = input.current
     if (!el) return
+    if (on && typed.current) el.value = typed.current
+    if (!on) typed.current = el.value
     const source = el.form?.elements.namedItem(follows.field)
     if (!on && source instanceof HTMLInputElement && source.value.trim()) el.value = source.value
     if (on) window.setTimeout(() => { el.focus(); el.select() }, 0)
