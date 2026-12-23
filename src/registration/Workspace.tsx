@@ -6,7 +6,7 @@ import { api, ApiError, type DelegationData, type DelegationKind, type EmailsDat
 import { mail, personFieldGroups, sections, type Field, type PortalRecord, type Section, type SectionId } from './portalData'
 import { ConsentStep, consentDone, consentFiles, consentUnanswered } from './ConsentStep'
 import { ReviewSummary } from './ReviewStep'
-import { ACCESS_ANSWER, ACCESS_DETAILS, consentFor, DIET_ANSWER, DIET_LIST, dietOf, isOwnLeader, listNames, missingPersonFields, missingTripFields, needsFoodDetails, OFFICIAL_NAME, ownNameKey, personFields, roleFromLabel, sameNameAs, personPayload, personRecord, photoFor, teamRecord, transferDays, transportChoices, transportLabel, tripComplete, tripPayload, tripRecord } from './live'
+import { ACCESS_ANSWER, ACCESS_DETAILS, consentFor, DIET_ANSWER, DIET_LIST, dietOf, isOwnLeader, listNames, missingPersonFields, missingTripFields, needsFoodDetails, OFFICIAL_NAME, ownNameKey, personFields, roleFromLabel, sameNameAs, tellApart, personPayload, personRecord, photoFor, teamRecord, transferDays, transportChoices, transportLabel, tripComplete, tripPayload, tripRecord } from './live'
 import { FeeTable, InvoiceDetails, SelfSetup, TeamSetup, UnsavedNote, invoiceProblems, readInvoices, usd, type SetupBody } from './SetupForms'
 import { openReceipt } from './invoice'
 import { PhotoField } from './PhotoField'
@@ -442,8 +442,8 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     const ticked = (key: string, saved: string[]) => {
       const entries = drafts[key]
       if (!entries) return saved
-      const names = formOf(entries).getAll('People on this trip').map(String)
-      return data.members.filter((m) => names.includes(m.displayName)).map((m) => m.id)
+      const ids = formOf(entries).getAll('People on this trip').map(String)
+      return data.members.filter((m) => ids.includes(m.id)).map((m) => m.id)
     }
     const tripData: DelegationData = { ...data, travelRecords: [
       ...data.travelRecords.map((t) => ({ ...t, memberIds: ticked(`travel:${t.id}`, t.memberIds) })),
@@ -798,15 +798,14 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     } else if (target === passport) passport.dataset.copied = 'no'
   }
   /** Who is ticked on a trip, with unsaved changes. */
-  const namesOn = (tripId: string) => {
+  const idsOn = (tripId: string) => {
     const draft = drafts[keyOf(tripId)]
     if (tripId === currentRecord?.id && editorRef.current) return new FormData(editorRef.current).getAll('People on this trip').map(String)
     if (draft) return formOf(draft).getAll('People on this trip').map(String)
-    const trip = data.travelRecords.find((t) => t.id === tripId)
-    return (trip?.memberIds ?? []).map((id) => data.members.find((m) => m.id === id)?.displayName ?? '').filter(Boolean)
+    return data.travelRecords.find((t) => t.id === tripId)?.memberIds ?? []
   }
   /** Ticks the people on the open trip who match (everyone free, or those on a given arrival); people on another trip stay as they are. */
-  const tickPeople = (tripId: string, match: (name: string) => boolean) => {
+  const tickPeople = (tripId: string, match: (memberId: string) => boolean) => {
     const boxes = editorRef.current?.querySelectorAll<HTMLInputElement>('input[name="People on this trip"]') ?? []
     boxes.forEach((box) => { if (!box.disabled) box.checked = match(box.value) })
     touch(tripId)
@@ -870,13 +869,15 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   /** Saves one record from its form values. Returns the id a new one was given. */
   const saveOne = async (step: SectionId, id: string, form: FormData): Promise<string | undefined> => {
     if (step === 'teams') {
-      const team = data.teams.find((t) => t.id === id)
-      await api(`/api/registration/teams/${id}`, { method: 'PATCH', body: { name: String(form.get('Team name') ?? '').trim() || team?.name, contestLanguage: String(form.get('Team contest language') ?? '') || null } })
+      const name = String(form.get('Team name') ?? '').trim()
+      if (!name) throw new SaveProblem('Enter a name for this team.', 'Team name')
+      if (data.teams.some((t) => t.id !== id && t.name.toLowerCase() === name.toLowerCase())) throw new SaveProblem('Your other team already has this name. Give each team a name of its own.', 'Team name')
+      await api(`/api/registration/teams/${id}`, { method: 'PATCH', body: { name, contestLanguage: String(form.get('Team contest language') ?? '') || null } })
     } else if (step === 'travel') {
       const direction = isNew(id) ? (id.split('-')[1] as 'arrival' | 'departure') : data.travelRecords.find((t) => t.id === id)!.direction
       const body = tripPayload(form, direction, data.members, data.event)
-      // A trip added and left empty is dropped rather than saved.
-      if (isNew(id) && !body.localDate && !body.localTime && !body.flightServiceNumber && !body.peopleIds.length) return
+      // A trip added and left empty is dropped rather than saved; the date of the organisers' transfer fills itself in.
+      if (isNew(id) && (body.transport === 'organisers' || !body.localDate) && !body.localTime && !body.travelPoint && !body.flightServiceNumber && !body.peopleIds.length) return
       if (isNew(id)) return (await api<{ travelRecord: { id: string } }>(`/api/registration/delegations/${d.id}/travel`, { method: 'POST', body })).travelRecord.id
       else await api(`/api/registration/travel/${id}`, { method: 'PATCH', body })
     } else if (step === 'people') {
@@ -1316,7 +1317,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   // Who is not on any arrival or departure yet: their badges wait for it.
   const offTrips = (direction: 'arrival' | 'departure') => data.members
     .filter((m) => !data.travelRecords.some((t) => t.direction === direction && t.memberIds.includes(m.id)))
-    .map((m) => m.badgeName || m.displayName)
+    .map((m) => (data.members.some((x) => x.id !== m.id && x.displayName === m.displayName) ? tellApart(m, data) : m.badgeName || m.displayName))
   const flightsMissing = data.travelRecords.some((t) => !tripComplete(t)) || (data.members.length > 0 && (offTrips('arrival').length > 0 || offTrips('departure').length > 0))
   const trackDetail: Record<SectionId, string> = {
     start: '',
@@ -1588,7 +1589,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
         ? <button type="button" className="reg-btn reg-btn-secondary reg-btn-small" onClick={() => tickPeople(currentRecord.id, () => false)}><X size={16} aria-hidden="true" />Untick everyone</button>
         : <button type="button" className="reg-btn reg-btn-secondary reg-btn-small" onClick={() => tickPeople(currentRecord.id, () => true)}><CheckCheck size={16} aria-hidden="true" />Tick everyone available</button>}
       {departure && arrivals.map((a) => (
-        <button key={a.id} type="button" className="reg-btn reg-btn-secondary reg-btn-small" onClick={() => tickPeople(currentRecord.id, (name) => namesOn(a.id).includes(name))}><Copy size={15} aria-hidden="true" />Same as {a.label.toLowerCase()}</button>
+        <button key={a.id} type="button" className="reg-btn reg-btn-secondary reg-btn-small" onClick={() => tickPeople(currentRecord.id, (memberId) => idsOn(a.id).includes(memberId))}><Copy size={15} aria-hidden="true" />Same as {a.label.toLowerCase()}</button>
       ))}
     </>
   })()
@@ -1676,6 +1677,9 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
               setTripModes((m) => ({ ...m, [currentRecord.id]: own ? 'own' : 'organisers' }))
               // The organisers' transfer fixes the date (it runs on one day): the greyed-out field shows that day.
               const dateInput = e.currentTarget.querySelector<HTMLInputElement>('input[name="Date"]')
+              // Your own date is yours to give: never the transfer's day by default, and back if you change your mind.
+              if (dateInput && !own) dateInput.dataset.own = dateInput.value
+              if (dateInput && own) dateInput.value = dateInput.dataset.own ?? data.travelRecords.find((t) => t.id === currentRecord.id)?.localDate ?? ''
               if (dateInput && !own) dateInput.value = transferDays(data.event)[target.name === transportLabel('departure') ? 'departure' : 'arrival']
             }
           }}>
