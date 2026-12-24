@@ -9,6 +9,7 @@ import StaffHome from './StaffHome'
 import Workspace from './Workspace'
 import { Alert, PageHead, SessionBar, messageOf } from './ui'
 import './registration.css'
+import './phone.css'
 
 type Door = 'team' | 'staff'
 type PageState =
@@ -16,14 +17,12 @@ type PageState =
   | { status: 'unavailable'; message: string }
   | { status: 'ready'; user: User | null }
 
-const heroCopy: Record<Door, { eyebrow: string; title: ReactNode; lede: string }> = {
+const heroCopy: Record<Door, { title: ReactNode; lede: string }> = {
   team: {
-    eyebrow: 'National representative portal',
     title: <>Register your country for <em>IOL&nbsp;2027.</em></>,
     lede: 'One national representative registers the whole delegation: teams, payment, people and travel. Everything you save is kept, so it can be done over several sittings. Invited jury members and volunteers register here too, each with their own code.',
   },
   staff: {
-    eyebrow: 'Organisers',
     title: <>The back office for the <em>organising team.</em></>,
     lede: 'Invitation codes, payments, people, welfare and check-in for IOL 2027. Each role sees only what it needs.',
   },
@@ -31,14 +30,12 @@ const heroCopy: Record<Door, { eyebrow: string; title: ReactNode; lede: string }
 
 // Once a jury or volunteer code is checked, the page speaks to them rather than to a national representative (review of
 // 27 Nov 2026).
-const personalCopy: Record<'jury' | 'volunteer', { eyebrow: string; title: ReactNode; lede: string }> = {
+const personalCopy: Record<'jury' | 'volunteer', { title: ReactNode; lede: string }> = {
   jury: {
-    eyebrow: 'Jury registration',
     title: <>Register for the <em>IOL&nbsp;2027 jury.</em></>,
     lede: 'Each invited jury member registers on their own, with the code from their invitation: your details, your travel and a consent form. Bringing an observer or asking for a single room has a fee.',
   },
   volunteer: {
-    eyebrow: 'Volunteer registration',
     title: <>Register as an <em>IOL&nbsp;2027 volunteer.</em></>,
     lede: 'Each selected volunteer registers on their own, with the code from their invitation: your details and a consent form, and your flights only if you fly in.',
   },
@@ -80,7 +77,7 @@ function Hero({ door, session, kind = 'country' }: { door: Door; session: ReactN
   return (
     <header className="reg-hero">
       <div className="wrap">
-        <div className="reg-head-top"><p className="reg-head-eyebrow">{copy.eyebrow}</p>{session}</div>
+        <div className="reg-head-top">{session}</div>
         <div className="reg-hero-main">
           <h1>{copy.title}</h1>
           <div className="reg-hero-side">
@@ -183,7 +180,7 @@ export default function TeamLeaderPortal({ door = 'team' }: { door?: Door }) {
   if (state.status === 'loading') {
     return (
       <div className="reg-page">
-        <header className="reg-head reg-head-loading"><div className="wrap"><div className="reg-head-top"><p className="reg-head-eyebrow">{heroCopy[door].eyebrow}</p></div></div></header>
+        <header className="reg-head reg-head-loading" />
         <p className="reg-loading" role="status">Loading…</p>
       </div>
     )
@@ -195,7 +192,7 @@ export default function TeamLeaderPortal({ door = 'team' }: { door?: Door }) {
         {user.delegationId
           ? <Workspace delegationId={user.delegationId} onSessionEnd={sessionEnded} session={session} />
           : <>
-            <PageHead eyebrow="National representative portal" title="Your registration" session={session} />
+            <PageHead title="Your registration" session={session} />
             <div className="reg-shell wrap"><div className="reg-panel"><Alert>This account is not linked to a delegation. Please contact the organisers.</Alert></div></div>
           </>}
       </div>

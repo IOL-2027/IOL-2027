@@ -73,27 +73,28 @@ export const homeBaseRoute = {
 // The fee table of 24 December 2026, as the organisers wrote it. The registration portal works the fees out from its own
 // settings (Fees and invoice in the back office; the first values are in server/fees.js): change both together.
 export const feeTable: {
-  categories: [string, string, string]
+  categories: { name: string; group?: string }[]
   periods: { name: string; dates: string; rows: { label: string; prices: (number | null)[] }[] }[]
-  extras: { label: string; note?: string; prices: number[] }[]
+  extras: { label: string; note?: string; price: number }[]
 } = {
-  categories: ['Previous host', 'Non-previous host', 'Non-accredited'],
+  categories: [{ name: 'Previous host', group: 'Accredited' }, { name: 'Non-previous host', group: 'Accredited' }, { name: 'Non-accredited' }],
   periods: [
     { name: 'Early bird', dates: '18 Jan – 12 Mar 2027', rows: [{ label: '1st team', prices: [1840, 2070, 4140] }, { label: '2nd team', prices: [3680, 4140, null] }] },
     { name: 'Regular', dates: '13 Mar – 30 Apr 2027', rows: [{ label: '1st team', prices: [2070, 2300, 4600] }, { label: '2nd team', prices: [4140, 4600, null] }] },
   ],
   extras: [
-    { label: 'Observer', note: 'max 1 person/team', prices: [600, 600, 600] },
-    { label: 'Single room', prices: [400, 400, 400] },
+    { label: 'Observer', note: 'max 1 person/team', price: 600 },
+    { label: 'Single room', price: 400 },
   ],
 }
 
 // Confirmed sponsors, for the Sponsors page and the block on the home page. Both are hidden until March 2027
-// (sponsorsShown in launch.ts). Each has the same space, so amounts are not shown. The ACL's logo and description are
+// (sponsorsShown in launch.ts). Amounts are not shown. The ACL's logo and description are
 // from its own site, aclweb.org.
-export const confirmedSponsors: { name: string; shortName: string; logo: string; description: string; href: string; site: string }[] = [
+export const confirmedSponsors: { name: string; shortName: string; logo: string; logoSize: [number, number]; thanks: string; description: string; href: string; site: string }[] = [
   {
-    name: 'Association for Computational Linguistics', shortName: 'ACL', logo: '/assets/sponsor-acl.svg',
+    name: 'Association for Computational Linguistics', shortName: 'ACL', logo: '/assets/sponsor-acl.svg', logoSize: [136, 92],
+    thanks: 'A major sponsor of IOL 2027. Thank you to the ACL for supporting the 24th International Linguistics Olympiad in Bangkok.',
     description: 'The ACL is the international scientific and professional society for people working on computational problems involving human language, a field also called natural language processing. It was founded in 1962.',
     href: 'https://www.aclweb.org/portal/', site: 'aclweb.org',
   },

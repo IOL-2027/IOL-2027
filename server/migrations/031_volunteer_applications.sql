@@ -9,6 +9,11 @@ CREATE TABLE IF NOT EXISTS volunteer_applications (
   country text NOT NULL,
   -- On 21 July 2027, the arrival day: volunteers are 20 or over then.
   age_on_arrival integer NOT NULL,
+  -- University or workplace; left blank by those who have neither.
+  organisation text,
+  languages text NOT NULL,
+  -- The days of July 2027 they can help, 21 to 28.
+  available_days integer[] NOT NULL,
   about text,
   cv_path text NOT NULL,
   cv_filename text NOT NULL,

@@ -7,7 +7,7 @@ import { Done, FilterField, Note, Panel, Problem, TableWrap, day, errorText, use
 
 type Application = {
   id: string; number: number; fullName: string; email: string; phone: string; country: string; ageOnArrival: number
-  about: string | null; cvFilename: string; cvSize: number; createdAt: string
+  organisation: string | null; languages: string; days: string; about: string | null; cvFilename: string; cvSize: number; createdAt: string
 }
 type Loaded = { applications: Application[]; downloads: { from: number; to: number; count: number }[] }
 
@@ -19,7 +19,7 @@ export default function Applications() {
   const applications = data?.applications ?? []
   const downloads = data?.downloads ?? []
   const term = search.trim().toLowerCase()
-  const rows = applications.filter((a) => !term || `${a.fullName} ${a.email} ${a.country}`.toLowerCase().includes(term))
+  const rows = applications.filter((a) => !term || `${a.fullName} ${a.email} ${a.country} ${a.organisation ?? ''} ${a.languages}`.toLowerCase().includes(term))
 
   const remove = async (a: Application) => {
     if (!window.confirm(`Remove the application of ${a.fullName}, with their CV? This cannot be undone.`)) return
@@ -41,19 +41,20 @@ export default function Applications() {
       </>}
       {applications.length > 0 && <div className="reg-filter-bar">
         <FilterField id="application-search" label="Search">
-          <input id="application-search" className="reg-control reg-control-compact" type="search" placeholder="Name, email or country" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <input id="application-search" className="reg-control reg-control-compact" type="search" placeholder="Name, country or language" value={search} onChange={(e) => setSearch(e.target.value)} />
         </FilterField>
       </div>}
       <Problem message={error || actionError} />
       <Done message={done} />
       {data && (rows.length === 0 ? <Note>{applications.length ? 'No applications match.' : 'Nobody has applied yet.'}</Note> : (
         <TableWrap label="Volunteer applications">
-          <thead><tr><th scope="col">Name</th><th scope="col">Contact</th><th scope="col">Country</th><th scope="col">About</th><th scope="col">Sent</th></tr></thead>
+          <thead><tr><th scope="col">Name</th><th scope="col">Contact</th><th scope="col">Country</th><th scope="col">Can help</th><th scope="col">About</th><th scope="col">Sent</th></tr></thead>
           <tbody>{rows.map((a) => (
             <tr key={a.id}>
-              <th scope="row">{a.fullName}<small>Number {a.number} · {a.ageOnArrival} years old on 21 July 2027</small></th>
+              <th scope="row">{a.fullName}<small>Number {a.number} · {a.ageOnArrival} years old on 21 July 2027{a.organisation && ` · ${a.organisation}`}</small></th>
               <td className="reg-contact"><a href={`mailto:${a.email}`}>{a.email}</a><small>{a.phone}</small></td>
               <td>{a.country}</td>
+              <td>{a.days}<small>{a.languages}</small></td>
               <td>{a.about ? <details className="reg-about"><summary>Read</summary><p>{a.about}</p></details> : <span className="reg-muted">Left blank</span>}</td>
               <td>{day(a.createdAt)}
                 <div className="reg-row-actions">

@@ -503,11 +503,9 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     return () => { watch.disconnect(); setBarInView(false) }
   }, [])
 
-  const kindOfData = data?.delegation.kind ?? 'country'
-  const eyebrow = staff ? `Back office · ${staff.roleLabel}` : kindOfData === 'jury' ? 'Jury registration' : kindOfData === 'volunteer' ? 'Volunteer registration' : 'National representative portal'
   if (loadError || !data || !derived) {
     return <>
-      <PageHead eyebrow={eyebrow} title={staff ? 'Registration' : 'Your registration'} session={session} />
+      <PageHead title={staff ? 'Registration' : 'Your registration'} session={session} />
       <div className="reg-shell wrap">
         {loadError ? <div className="reg-panel"><Alert>{loadError}</Alert></div> : <p className="reg-loading" role="status">{staff ? 'Loading the registration…' : 'Loading your registration…'}</p>}
       </div>
@@ -1378,14 +1376,14 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
 
   // The card on Submit: the one thing to do next (at the top), or submitting once everything is in (at the end).
   const nextUp = firstOpenStep ?? numbered[0]
-  const nextStep: { tone: 'go' | 'warn' | 'done'; kicker: string; title: string; body: ReactNode; to?: SectionId; cta?: string; submit?: boolean } =
-    submitted ? { tone: 'done', kicker: 'Registration submitted', title: 'Submitted. Thank you.', ...(flightsMissing ? { to: 'travel' as const, cta: 'Add flight details' } : {}),
+  const nextStep: { tone: 'go' | 'warn' | 'done'; title: string; body: ReactNode; to?: SectionId; cta?: string; submit?: boolean } =
+    submitted ? { tone: 'done', title: 'Submitted. Thank you.', ...(flightsMissing ? { to: 'travel' as const, cta: 'Add flight details' } : {}),
       body: <>A confirmation{owesFor(data) ? ' with your invoice' : ''} went to {d.teamLeaderEmail}. {owesFor(data) && paymentStatus !== 'approved' ? 'Your payment is verified next. ' : ''}{changeUntil}</> }
-    : paymentStatus === 'rejected' ? { tone: 'warn', kicker: 'Action needed', title: 'Upload a new proof of payment', to: 'payment', cta: 'Go to Payment',
+    : paymentStatus === 'rejected' ? { tone: 'warn', title: 'Action needed: upload a new proof of payment', to: 'payment', cta: 'Go to Payment',
       body: <>Your proof of transfer could not be matched to the payment.{payment?.reviewNote ? <> The note: “{payment.reviewNote}”</> : null}</> }
-    : ready ? { tone: 'go', kicker: 'Ready to submit', title: 'Everything is in. Submit your registration.', submit: true,
+    : ready ? { tone: 'go', title: 'Everything is in. Submit your registration.', submit: true,
       body: `Read and tick the two notices below, then submit. Anything you want to check first opens from the list of steps. ${changeUntil}` }
-    : { tone: 'go', kicker: 'Not ready to submit yet', title: `Next: ${nextUp.title}`, to: nextUp.id, cta: `Continue to ${nextUp.title}`,
+    : { tone: 'go', title: `Next: ${nextUp.title}`, to: nextUp.id, cta: `Continue to ${nextUp.title}`,
       body: <>{isDone(nextUp.id) && todo[nextUp.id]?.length ? `${todo[nextUp.id]!.join('; ')}.` : trackDetail[nextUp.id]}{paymentStatus === 'awaiting_review' && <> Your proof of payment is being verified; carry on meanwhile.</>}</> }
 
   // Registration steps keep the numbers the step rail gives them.
@@ -1431,7 +1429,6 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     <div className={`reg-home-next is-${nextStep.tone}`}>
       <div>
         {nextStep.tone === 'done' && <span className="reg-home-done" aria-hidden="true"><Check size={26} strokeWidth={3} /></span>}
-        <p className="reg-home-kicker">{nextStep.kicker}</p>
         <h3>{nextStep.title}</h3>
         <p>{nextStep.body}</p>
         {!submitted && !ready && blockers.length > 0 && (
@@ -1713,7 +1710,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   )
 
   return <>
-    <PageHead eyebrow={eyebrow} title={country ? d.countryTerritory : d.nationalRepresentativeName || (kind === 'jury' ? 'Jury registration' : 'Volunteer registration')} session={session} compact={activeId !== 'start'}
+    <PageHead title={country ? d.countryTerritory : d.nationalRepresentativeName || (kind === 'jury' ? 'Jury registration' : 'Volunteer registration')} session={session} compact={activeId !== 'start'}
       intro={`${d.nationalRepresentativeName || d.teamLeaderEmail} · ${kindNoun[kind]}${country && d.representativeIsTeamLeader ? ' and Team Leader' : ''}${staff ? ` · ${d.teamLeaderEmail}` : ''}`}
       aside={
         <div className="reg-head-progress">
@@ -1783,7 +1780,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
         {/* Each step is a heading, then its parts on cards of their own, then the step's own button. */}
         <section className={`reg-step${recordOpen ? ' is-record-open' : ''}`} ref={panelRef} aria-labelledby="reg-panel-title" aria-busy={busy} key={activeId} onChange={trackChange}>
           <header className="reg-panel-head">
-            <p className="reg-step-kicker">{kicker}</p>
+            <p className="reg-visually-hidden">{kicker}</p>
             <h2 id="reg-panel-title" ref={titleRef} tabIndex={-1}>{section.title}</h2>
             <p>{section.id === 'submit' && submitted ? 'Your registration has been submitted. Here is where everything stands, and what comes next.'
               : section.id === 'payment' && payment?.status === 'approved' ? 'Your payment is confirmed. Your invoice and e-receipt stay here.'

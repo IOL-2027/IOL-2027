@@ -127,11 +127,11 @@ export default function StaffHome({ user, onSessionEnd, session }: { user: User;
   }, [active])
 
   const head = role === 'participant'
-    ? <PageHead eyebrow="Participant" title="Your registration" session={session} />
+    ? <PageHead title="Your registration" session={session} />
     // The greeting and countdown only on Home; elsewhere a slim header, so the work starts near the top (review of 27 Nov 2026).
     : active === 'home' || !active
-      ? <PageHead eyebrow={`Back office · ${roleLabel[role]}`} title={`Hello, ${user.fullName}.`} intro="You see only the tools and data this role needs." session={session} aside={<Milestone />} />
-      : <PageHead eyebrow={`Back office · ${roleLabel[role]}`} title="IOL 2027 back office" session={session} compact />
+      ? <PageHead title={`Hello, ${user.fullName}.`} intro="You see only the tools and data this role needs." session={session} aside={<Milestone />} />
+      : <PageHead title="IOL 2027 back office" session={session} compact />
   const page = (body: ReactNode) => <>{head}<div className="reg-shell wrap">{body}</div></>
 
   if (role === 'participant') return page(<div className="reg-staff"><ParticipantPanel /></div>)
