@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react'
-import { Ban, Copy, Plus, RotateCcw, Send } from 'lucide-react'
+import { Ban, Copy, Download, Plus, RotateCcw, Send } from 'lucide-react'
 import { api, feeCategoryLabel, type FeeCategory } from '../api'
 import { Alert, TextField } from '../ui'
 import { Done, FilterField, Note, Panel, Problem, TableWrap, day, errorText, useLoad } from './common'
@@ -107,6 +107,7 @@ export default function Invites() {
   const term = search.trim().toLowerCase()
   const shared = (data?.invites ?? []).filter((i) => i.shared)
   const rows = (data?.invites ?? []).filter((i) => !i.shared && (show === 'all' || i.status === show) && (!term || `${i.countryTerritory} ${i.code} ${i.contactEmail ?? ''}`.toLowerCase().includes(term)))
+  const unused = (data?.invites ?? []).filter((i) => !i.shared && i.status === 'active').length
   const unsent = (data?.invites ?? []).filter((i) => !i.shared && i.status === 'active' && i.contactEmail && !i.sentAt).length
 
   return (
@@ -144,7 +145,7 @@ export default function Invites() {
       </form>
 
       <h3 className="reg-staff-subhead">Jury and volunteer codes</h3>
-      <p className="reg-hint">One code for all jury members and one for all volunteers. Each person given the code creates their own account. Give it only to the people the organisers have chosen (volunteers after the Google Form screening).</p>
+      <p className="reg-hint">One code for all jury members and one for all volunteers. Each person given the code creates their own account. Give it only to the people the organisers have chosen (volunteers after the organisers have read their applications).</p>
       <ul className="reg-shared-codes">
         {(['jury', 'volunteer'] as const).map((kind) => {
           const live = shared.find((i) => i.kind === kind && i.status === 'active')
@@ -169,6 +170,10 @@ export default function Invites() {
         <button type="button" className="reg-btn reg-btn-secondary" disabled={!unsent} onClick={sendAll}><Send size={16} aria-hidden="true" />Send every unsent invitation ({unsent})</button>
         <span className="reg-hint">Registration is open: emails each country’s official contact its code, if not sent yet.</span>
       </div>
+      {unused > 0 && <div className="reg-staff-form-actions">
+        <a className="reg-btn reg-btn-secondary" href="/api/admin/invites/codes.pdf" download><Download size={16} aria-hidden="true" />Download the unused codes (PDF)</a>
+        <span className="reg-hint">For the secretariat to pass on: every country whose code has not been used yet ({unused}), with its code.</span>
+      </div>}
       <div className="reg-filter-bar">
         <div className="reg-filter" role="group" aria-label="Show codes">
           {([['all', 'All'], ['active', 'Not used'], ['used', 'Used'], ['revoked', 'Revoked']] as const).map(([value, label]) => (

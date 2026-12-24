@@ -10,6 +10,9 @@ const byWord = new Map(nationalities.flatMap((n) => [n.name, ...(n.words ?? [])]
 /** The country as the list names it, for its name or a word for it ("Thai", "UK"), or null when it is neither. */
 export const cleanNationality = (value) => byWord.get(plain(value)) ?? null
 
+/** "TH" for a country as the list names it. */
+export const countryCode = (name) => nationalities.find((n) => n.name === name)?.code
+
 /** Thai numerals as digits. */
 const westernDigits = (text) => String(text).replace(/[\u0E50-\u0E59]/g, (d) => String(d.charCodeAt(0) - 0x0E50))
 

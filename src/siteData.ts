@@ -69,3 +69,32 @@ export const homeBaseRoute = {
   walking: 'https://www.google.com/maps/dir/Mandarin+Hotel+Bangkok,+managed+by+Centre+Point,+662+Rama+IV+Rd,+Maha+Phruttharam,+Bang+Rak,+Bangkok+10500/Faculty+of+Arts,+Chulalongkorn+University,+254+Phaya+Thai+Rd,+Wang+Mai,+Pathum+Wan,+Bangkok+10330/@13.7359804,100.5279493,17z/data=!3m1!4b1!4m14!4m13!1m5!1m1!1s0x30e29928117c9971:0x5b3d44046d453aac!2m2!1d100.5271574!2d13.7331462!1m5!1m1!1s0x30e29ed44058712b:0x5b71cdd6c94171fd!2m2!1d100.5339437!2d13.7393128!3e2',
   driving: 'https://www.google.com/maps/dir/Mandarin+Hotel+Bangkok,+managed+by+Centre+Point,+662+Rama+IV+Rd,+Maha+Phruttharam,+Bang+Rak,+Bangkok+10500/Faculty+of+Arts,+Chulalongkorn+University,+254+Phaya+Thai+Rd,+Wang+Mai,+Pathum+Wan,+Bangkok+10330/@13.7359804,100.5279493,17z/data=!3m1!4b1!4m14!4m13!1m5!1m1!1s0x30e29928117c9971:0x5b3d44046d453aac!2m2!1d100.5271574!2d13.7331462!1m5!1m1!1s0x30e29ed44058712b:0x5b71cdd6c94171fd!2m2!1d100.5339437!2d13.7393128!3e0',
 }
+
+// The fee table of 24 December 2026, as the organisers wrote it. The registration portal works the fees out from its own
+// settings (Fees and invoice in the back office; the first values are in server/fees.js): change both together.
+export const feeTable: {
+  categories: [string, string, string]
+  periods: { name: string; dates: string; rows: { label: string; prices: (number | null)[] }[] }[]
+  extras: { label: string; note?: string; prices: number[] }[]
+} = {
+  categories: ['Previous host', 'Non-previous host', 'Non-accredited'],
+  periods: [
+    { name: 'Early bird', dates: '18 Jan – 12 Mar 2027', rows: [{ label: '1st team', prices: [1840, 2070, 4140] }, { label: '2nd team', prices: [3680, 4140, null] }] },
+    { name: 'Regular', dates: '13 Mar – 30 Apr 2027', rows: [{ label: '1st team', prices: [2070, 2300, 4600] }, { label: '2nd team', prices: [4140, 4600, null] }] },
+  ],
+  extras: [
+    { label: 'Observer', note: 'max 1 person/team', prices: [600, 600, 600] },
+    { label: 'Single room', prices: [400, 400, 400] },
+  ],
+}
+
+// Confirmed sponsors, for the Sponsors page and the block on the home page. Both are hidden until March 2027
+// (sponsorsShown in launch.ts). Each has the same space, so amounts are not shown. The ACL's logo and description are
+// from its own site, aclweb.org.
+export const confirmedSponsors: { name: string; shortName: string; logo: string; description: string; href: string; site: string }[] = [
+  {
+    name: 'Association for Computational Linguistics', shortName: 'ACL', logo: '/assets/sponsor-acl.svg',
+    description: 'The ACL is the international scientific and professional society for people working on computational problems involving human language, a field also called natural language processing. It was founded in 1962.',
+    href: 'https://www.aclweb.org/portal/', site: 'aclweb.org',
+  },
+]

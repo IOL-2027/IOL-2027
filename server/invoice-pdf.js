@@ -30,6 +30,18 @@ function invoiceItems(fees, country) {
   return items
 }
 
+/** The fonts fontFor() names, for any document that prints people's names. */
+export function registerFonts(doc) {
+  doc.registerFont('Regular', asset('fonts/NotoSans-Regular.ttf'))
+  doc.registerFont('Bold', asset('fonts/NotoSans-Bold.ttf'))
+  doc.registerFont('ThaiRegular', asset('fonts/NotoSansThai-Medium.ttf'))
+  doc.registerFont('ThaiBold', asset('fonts/NotoSansThai-Bold.ttf'))
+  doc.registerFont('ChineseRegular', asset('fonts/NotoSansSC-Regular.ttf'))
+  doc.registerFont('ChineseBold', asset('fonts/NotoSansSC-Bold.ttf'))
+  doc.registerFont('KoreanRegular', asset('fonts/NotoSansKR-Regular.ttf'))
+  doc.registerFont('KoreanBold', asset('fonts/NotoSansKR-Bold.ttf'))
+}
+
 /**
  * The invoices to print: one with every item, or, when the Team Leader split the fees between payers, one per payer
  * for their amount, numbered IOL2027/23-1, IOL2027/23-2 and so on.
@@ -72,14 +84,7 @@ export function invoicePdf({ delegation, payment, fees, invoice, part = null, is
     size: 'LETTER', margins: { top: 40, bottom: 40, left: 42, right: 42 }, autoFirstPage: false,
     info: { Title: `IOL 2027 invoice ${parts.length === 1 && payment?.invoice_number ? parts[0].number : payment?.invoice_number ?? ''}, ${delegation.country_territory}`.replace('  ', ' '), Author: invoice.issuerName },
   })
-  doc.registerFont('Regular', asset('fonts/NotoSans-Regular.ttf'))
-  doc.registerFont('Bold', asset('fonts/NotoSans-Bold.ttf'))
-  doc.registerFont('ThaiRegular', asset('fonts/NotoSansThai-Medium.ttf'))
-  doc.registerFont('ThaiBold', asset('fonts/NotoSansThai-Bold.ttf'))
-  doc.registerFont('ChineseRegular', asset('fonts/NotoSansSC-Regular.ttf'))
-  doc.registerFont('ChineseBold', asset('fonts/NotoSansSC-Bold.ttf'))
-  doc.registerFont('KoreanRegular', asset('fonts/NotoSansKR-Regular.ttf'))
-  doc.registerFont('KoreanBold', asset('fonts/NotoSansKR-Bold.ttf'))
+  registerFonts(doc)
   const chunks = []
   doc.on('data', (chunk) => chunks.push(chunk))
   const done = new Promise((resolve, reject) => { doc.on('end', () => resolve(Buffer.concat(chunks))); doc.on('error', reject) })
@@ -95,7 +100,7 @@ export function invoicePdf({ delegation, payment, fees, invoice, part = null, is
  * Noto Sans Thai for text with Thai letters in it, Noto Sans KR for Korean, Noto Sans SC for Chinese or Japanese (each
  * has Latin letters and digits too), else the font asked for.
  */
-function fontFor(font, text) {
+export function fontFor(font, text) {
   const value = String(text ?? '')
   const script = /[\u0E00-\u0E7F]/.test(value) ? 'Thai'
     : /\p{scx=Hangul}/u.test(value) ? 'Korean'

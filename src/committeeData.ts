@@ -1,9 +1,7 @@
 // Committee roster for IOL 2027, transcribed from the official Thai appointment document.
 // Names and roles are published in Thai exactly as approved by the organising team.
-// nameEn: the head of each section only, without titles (meeting of 23 Dec 2026), spelled as on the person's own
-// university or POSN website; never transliterated here. No official English spelling found yet: section 11.
 
-export type CommitteeMember = { name: string; role: string; nameEn?: string }
+export type CommitteeMember = { name: string; role: string }
 export type CommitteeGroup = { heading: string; members: CommitteeMember[] }
 export type Committee = { number: string; nameTh: string; nameEn: string; groups: CommitteeGroup[] }
 
@@ -94,7 +92,7 @@ export const committees: Committee[] = [
         { name: "รองศาสตราจารย์พรรณี ชีวินศิริวัฒน์", role: "ที่ปรึกษา" },
       ] },
       { heading: "คณะกรรมการ", members: [
-        { name: "รองศาสตราจารย์พิทยาวัฒน์ พิทยาภรณ์", nameEn: "Pittayawat Pittayaporn", role: "ประธาน" },
+        { name: "รองศาสตราจารย์พิทยาวัฒน์ พิทยาภรณ์", role: "ประธาน" },
         { name: "รองศาสตราจารย์ธีราภรณ์ รติธรรมกุล", role: "รองประธาน" },
         { name: "ผู้ช่วยศาสตราจารย์นัทธ์ชนัน นาถประทาน", role: "รองประธาน" },
         { name: "ประธานคณะอนุกรรมการฝ่ายเลขานุการ", role: "กรรมการ" },
@@ -132,7 +130,7 @@ export const committees: Committee[] = [
         { name: "ผู้ช่วยศาสตราจารย์พุทธพร อารีประชากุล", role: "ที่ปรึกษา" },
       ] },
       { heading: "คณะอนุกรรมการ", members: [
-        { name: "ผู้ช่วยศาสตราจารย์ภาวดี สายสุวรรณ", nameEn: "Pavadee Saisuwan", role: "ประธาน" },
+        { name: "ผู้ช่วยศาสตราจารย์ภาวดี สายสุวรรณ", role: "ประธาน" },
         { name: "ผู้ช่วยศาสตราจารย์นิติพงศ์ พิเชฐพันธุ์", role: "รองประธาน" },
         { name: "เลขานุการคณะอนุกรรมการฝ่ายวิชาการ", role: "อนุกรรมการ" },
         { name: "เลขานุการคณะอนุกรรมการฝ่ายพิธีการรับเสด็จ", role: "อนุกรรมการ" },
@@ -166,7 +164,7 @@ export const committees: Committee[] = [
         { name: "ผู้ช่วยศาสตราจารย์เอกกมล วรรณเมธี", role: "ที่ปรึกษา" },
       ] },
       { heading: "คณะอนุกรรมการ", members: [
-        { name: "ผู้ช่วยศาสตราจารย์ณัฏฐนันท์ จันทร์เจ้าฉาย", nameEn: "Nattanun Chanchaochai", role: "ประธาน" },
+        { name: "ผู้ช่วยศาสตราจารย์ณัฏฐนันท์ จันทร์เจ้าฉาย", role: "ประธาน" },
         { name: "นายพลรวี ประเสริฐสม", role: "รองประธาน" },
         { name: "ผู้ช่วยศาสตราจารย์นิติพงศ์ พิเชฐพันธุ์", role: "อนุกรรมการ" },
         { name: "นางสาววรรณนิภา วงค์ปัญญา", role: "อนุกรรมการ" },
@@ -196,7 +194,7 @@ export const committees: Committee[] = [
         { name: "ผู้ช่วยศาสตราจารย์นัทธ์ชนัน นาถประทาน", role: "ที่ปรึกษา" },
       ] },
       { heading: "คณะอนุกรรมการ", members: [
-        { name: "รองศาสตราจารย์ชไมภัค ไม้กลัด", nameEn: "Chamaipak Maiklad", role: "ประธาน" },
+        { name: "รองศาสตราจารย์ชไมภัค ไม้กลัด", role: "ประธาน" },
         { name: "รองศาสตราจารย์นภาศรี ทิมแย้ม", role: "รองประธาน" },
         { name: "รองอธิการบดีฝ่ายบริหาร มหาวิทยาลัยเกษตรศาสตร์", role: "อนุกรรมการ" },
         { name: "ผู้ช่วยอธิการบดีฝ่ายบริหาร มหาวิทยาลัยเกษตรศาสตร์", role: "อนุกรรมการ" },
@@ -231,7 +229,7 @@ export const committees: Committee[] = [
         { name: "ผู้ช่วยศาสตราจารย์สิริธร ศรีชลาคม", role: "ที่ปรึกษา" },
       ] },
       { heading: "คณะอนุกรรมการ", members: [
-        { name: "ผู้ช่วยศาสตราจารย์ชวดล เกตุแก้ว", nameEn: "Chawadon Ketkaew", role: "ประธาน" },
+        { name: "ผู้ช่วยศาสตราจารย์ชวดล เกตุแก้ว", role: "ประธาน" },
         { name: "ผู้ช่วยศาสตราจารย์เกียรติ เทพช่วยสุข", role: "รองประธาน" },
         { name: "รองศาสตราจารย์ศิริพร ปัญญาเมธีกุล", role: "อนุกรรมการ" },
         { name: "ผู้ช่วยศาสตราจารย์ณัฏฐนันท์ จันทร์เจ้าฉาย", role: "อนุกรรมการ" },
@@ -268,7 +266,7 @@ export const committees: Committee[] = [
         { name: "ผู้ช่วยศาสตราจารย์นัทธ์ชนัน นาถประทาน", role: "ที่ปรึกษา" },
       ] },
       { heading: "คณะอนุกรรมการ", members: [
-        { name: "นายกรภัทร พฤกษ์ชัยกุล", nameEn: "Korapat Pruekchaikul", role: "ประธาน" },
+        { name: "นายกรภัทร พฤกษ์ชัยกุล", role: "ประธาน" },
         { name: "ผู้ช่วยศาสตราจารย์กฤตยา ณ หนองคาย", role: "รองประธาน" },
         { name: "นางพิมณฑน์พัทธ์ รอดทุกข์", role: "อนุกรรมการ" },
         { name: "รองศาสตราจารย์สุภาภรณ์ ประสงค์ทัน", role: "อนุกรรมการ" },
@@ -304,7 +302,7 @@ export const committees: Committee[] = [
         { name: "ผู้ช่วยศาสตราจารย์อารีรัตน์ แพทย์นุเคราะห์", role: "ที่ปรึกษา" },
       ] },
       { heading: "คณะอนุกรรมการ", members: [
-        { name: "นางสาวสิรีมาศ มาศพงศ์", nameEn: "Sireemas Maspong", role: "ประธาน" },
+        { name: "นางสาวสิรีมาศ มาศพงศ์", role: "ประธาน" },
         { name: "นายจักรพันธ์ เตไชยา", role: "รองประธาน" },
         { name: "ผู้ช่วยศาสตราจารย์ชมนาด อินทจามรรักษ์", role: "อนุกรรมการ" },
         { name: "ผู้ช่วยศาสตราจารย์อุมาภรณ์ สังขมาน", role: "อนุกรรมการ" },
@@ -337,7 +335,7 @@ export const committees: Committee[] = [
         { name: "ผู้ช่วยศาสตราจารย์ฐิติรัตน์ ปั้นบำรุงกิจ", role: "ที่ปรึกษา" },
       ] },
       { heading: "คณะอนุกรรมการ", members: [
-        { name: "ผู้ช่วยศาสตราจารย์สัณห์ธวัช ธัญวงษ์", nameEn: "Santhawat Thanyawong", role: "ประธาน" },
+        { name: "ผู้ช่วยศาสตราจารย์สัณห์ธวัช ธัญวงษ์", role: "ประธาน" },
         { name: "รองศาสตราจารย์ธีระ รุ่งธีระ", role: "รองประธาน" },
         { name: "ผู้ช่วยศาสตราจารย์อำนาจ ปักษาสุข", role: "อนุกรรมการ" },
         { name: "นายกานต์วิรุช นุชประหาร", role: "อนุกรรมการ" },
@@ -371,7 +369,7 @@ export const committees: Committee[] = [
         { name: "นางสาวมัลลิกา สุกิจปาณีนิจ", role: "ที่ปรึกษา" },
       ] },
       { heading: "คณะอนุกรรมการ", members: [
-        { name: "ผู้ช่วยศาสตราจารย์ศุจิณัฐ จิตวิริยนนท์", nameEn: "Sujinat Jitwiriyanont", role: "ประธาน" },
+        { name: "ผู้ช่วยศาสตราจารย์ศุจิณัฐ จิตวิริยนนท์", role: "ประธาน" },
         { name: "นายคณิน ชัยเพ็ชร์", role: "รองประธาน" },
         { name: "ผู้ช่วยศาสตราจารย์ธนศักดิ์ ศิริคะเณรัตน์", role: "อนุกรรมการ" },
         { name: "ผู้ช่วยศาสตราจารย์ศุภรักษ์ เตชะเจริญรุ่งเรือง", role: "อนุกรรมการ" },
@@ -427,7 +425,7 @@ export const committees: Committee[] = [
         { name: "รองคณบดีฝ่ายวางแผนและพัฒนา คณะอักษรศาสตร์ จุฬาลงกรณ์มหาวิทยาลัย", role: "ที่ปรึกษา" },
       ] },
       { heading: "คณะอนุกรรมการ", members: [
-        { name: "รองศาสตราจารย์เย็นใจ สมวิเชียร", nameEn: "Yenchai Somvichian", role: "ประธาน" },
+        { name: "รองศาสตราจารย์เย็นใจ สมวิเชียร", role: "ประธาน" },
         { name: "คณบดีคณะอักษรศาสตร์ จุฬาลงกรณ์มหาวิทยาลัย", role: "รองประธาน" },
         { name: "นางสาวศศิกาญจน์ กันทาธรรม", role: "อนุกรรมการ" },
         { name: "รองศาสตราจารย์ธีราภรณ์ รติธรรมกุล", role: "อนุกรรมการ" },

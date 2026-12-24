@@ -57,18 +57,18 @@ Source §3. Hosted on Firebase Hosting (`main` → https://iol2027.web.app, `dev
 | Host: Thailand and Bangkok | Limited | ✅ | |
 | Thai language and script / Useful Thai (IPA, audio) | Full | ✅ | |
 | Registration: how to register | Limited | ✅ | Add screenshots of the real portal before go-live (source recommendation) |
-| Registration: fees and deadlines | Limited | 🟡 | Final amounts and bank details waiting on Finance |
+| Registration: fees and deadlines | Limited | 🟡 | Fee table of 24 Dec 2026 on the page and in the portal (`feeTable` in `src/siteData.ts`, `server/fees.js`); bank details waiting on Finance |
 | Registration: working languages | Full | ⬜ | ⚠️ Removed from navigation earlier; decide whether to restore |
 | Registration: visas and invitation letters | Full | 🟡 | Visa table not confirmed; letters generated after payment (§5) |
 | Logistics: schedule, venues, accommodation, transport | Limited → Full | ✅ | Venue maps and walking route done; final venues from LOC |
 | Logistics: important dates | Limited | ✅ | |
 | Logistics: guidebook (PDF) | Full | ⬜ | Waiting on LOC content |
 | Explore | Full | 🟡 | Folded into Host: Thailand |
-| People: committee, jury, problem committee, volunteers | Limited → ongoing | 🟡 | Committee roster done; jury and volunteers waiting on names. Hidden on the public site until launch (24 Oct 2026) |
+| People: committee, jury, problem committee, volunteers | Limited → ongoing | 🟡 | Committee roster done, in Thai; the English names of the main people come from the organisers later (meeting of 24 Dec 2026). Volunteers apply with a form on the page, and the back office lists and downloads the applications; its final fields are to be confirmed. Jury waiting on names. Hidden on the public site until launch (24 Oct 2026) |
 | Results (individual, team) | Full / event | ⚠️ | Links to the IOL central archive today; source wants admin-entered results (§6) |
 | Gallery | Before event: empty | 🟡 | Photos of the venues and the hotel, on the public site since 29 Oct 2026; admin upload not built (§6) |
 | For Teachers portal | Optional | ⬜ | Lowest priority |
-| Sponsors | Not in source | 🟡 | Equal-area grid per board feedback; placeholder logos. The page and the home-page block are hidden everywhere until March 2027 (meeting of 23 Dec 2026; `sponsorsShown` in `src/launch.ts`) |
+| Sponsors | Not in source | 🟡 | Equal-area grid per board feedback. The ACL is in; three or four more to be confirmed. The page and the home-page block are hidden everywhere until March 2027 (meeting of 23 Dec 2026; `sponsorsShown` in `src/launch.ts`) |
 | Privacy / PDPA | Limited (mandatory) | 🟡 | Draft page live; needs data controller, retention periods and contact (§9) |
 | Footer (contact, partners, UNESCO, PDPA, source code, social) | Limited | 🟡 | UNESCO, source code and social links still missing |
 | Thai mirror for internal use | Source §9.3 | ⬜ | ⚠️ Not started; confirm it is still wanted |
@@ -289,7 +289,7 @@ Source §9.2 and the question list's testing section.
 | D3 | Host for at least five years, then hand over to the faculty | After the event the site becomes a static archive; the database and API are deleted | Decided 9 Oct 2026 |
 | D4 | Give the IOL central team our server IP for DNS | Firebase Hosting provides DNS records (A and TXT), not a single server IP | Technical correction |
 | D5 | Central email such as contact@iol2027.ioling.org as the From address | Emails come from iol2027.th@gmail.com, sent through Gmail | Confirmed 16 Oct 2026: there is no IOL 2027 domain; Gmail only |
-| D6 | Team = 5 people for USD 1,000 | POSN's fee table: USD 2,200 to 2,750 for the first team (previous host and early bird discounts), double for a second team; USD 600 per observer; USD 400 per single room | Fee table signed 19 Aug 2026, applied 30 Oct 2026 |
+| D6 | Team = 5 people for USD 1,000 | The organisers' fee table: USD 1,840 to 2,300 for the first team (previous host and early bird discounts), double for a second team; USD 600 per observer; USD 400 per single room | Fee table of 24 Dec 2026, which replaces the one signed 19 Aug 2026 |
 | D7 | Results entered in the admin with draft and publish | Results currently link to the IOL central archive | Decide before the event whether we host live results |
 | D8 | Roles: Guest, Team Leader, Admin (later list adds Super Admin, Registration, Finance, Check-in, Viewer) | Nine roles, see ROLES.md | Least-privilege for PDPA |
 | D9 | English only with a Thai mirror | English only so far | Confirm the Thai mirror is still needed |

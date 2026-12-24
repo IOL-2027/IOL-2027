@@ -1,12 +1,15 @@
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { Fragment, lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowRight, ArrowUpRight, Building2, Bus, Camera, Car, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Compass, ExternalLink, Footprints, Hotel, Landmark, Languages, Mail, MapPin, Maximize2, Menu, Pause, PenTool, PlaneLanding, PlaneTakeoff, Play, Scale, Search, Sparkles, Stamp, Trophy, User, Users, Volume2, X } from 'lucide-react'
-import { event, homeBaseRoute, schedule, venues, type ScheduleVenue } from './siteData'
+import { confirmedSponsors, event, feeTable, homeBaseRoute, schedule, venues, type ScheduleVenue } from './siteData'
 import { dayAlbums, type VenueAlbumId } from './galleryAlbums'
 import { committeeHeading, committees, royalPatron } from './committeeData'
 import thaiPhrases from './thaiPhrases.json'
 import { placeholderPagesShown, portalUrl, registrationOpen, sponsorsShown } from './launch'
 import { olympiads, socialLinks, workingLanguages } from './aboutData'
 import { GrowthChart, HostMap } from './AboutVisuals'
+
+// Only the Volunteers page needs the form and its list of countries.
+const VolunteerForm = lazy(() => import('./VolunteerForm'))
 
 // overview names the parent page as the first link in its dropdown: many people only hover a menu heading and never
 // click it, so the heading's own page has to be in the list too.
@@ -56,7 +59,7 @@ const hosts = [
 
 // The homepage slides if the back office cannot be reached (NewsCarousel).
 const builtInSlides: { date: string; tag: string; title: string; body: string; image: string; link: { href: string; label: string } | null }[] = [
-  { date: '18 JAN 2027', tag: 'REGISTRATION', title: 'Early bird registration opens', body: 'Fee information is released and the early bird registration period begins.', image: '/assets/iol-social.jpg', link: null },
+  { date: '18 JAN 2027', tag: 'REGISTRATION', title: 'Early bird registration opens', body: 'The registration portal opens and the early bird registration period begins.', image: '/assets/iol-social.jpg', link: null },
   { date: '12 MAR 2027', tag: 'REGISTRATION', title: 'Early bird registration closes', body: 'The early bird period ends. Regular registration runs from 13 March to 30 April 2027.', image: '/assets/iol-social.jpg', link: null },
 ]
 
@@ -174,13 +177,11 @@ function HostCarousel() {
 }
 
 function SponsorPreview({ full = false }: { full?: boolean }) {
-  const logoClasses = ['logo-company-a', 'logo-company-b', 'logo-company-c', 'logo-company-d', 'logo-company-e']
-  const sponsors = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].map((letter, index) => ({ letter, name: `Company ${letter}`, logoClass: logoClasses[index % logoClasses.length] }))
   return <section className={`commercial-sponsors wrap ${full ? 'commercial-sponsors-full' : 'commercial-sponsors-home'}`}>
     <div className="sponsor-tier-heading"><p className="eyebrow">Sponsors</p><h2>Partners of IOL&nbsp;2027.</h2><p>Sponsors support the programme, venues and participant experience. Every confirmed sponsor is presented in the same display area: a 320 x 180 px logo area, a 1600 x 500 px feature banner and a description of up to 60 words.</p></div>
-    <div className="sponsor-equal-grid">{sponsors.map((sponsor) => <article className="sponsor-equal-card" key={sponsor.name}>
-      <div className={`fictional-logo ${sponsor.logoClass}`}><span>{sponsor.letter}</span><strong>{sponsor.name.toUpperCase()}</strong></div>
-      <div className="sponsor-equal-content"><h3>{sponsor.name}</h3><p>{sponsor.name} supports IOL 2027 and receives the same placement area as every other confirmed partner.</p></div>
+    <div className="sponsor-equal-grid">{confirmedSponsors.map((sponsor) => <article className="sponsor-equal-card" key={sponsor.name}>
+      <div className="sponsor-equal-logo"><img src={sponsor.logo} alt={`${sponsor.shortName} logo`} loading="lazy" /></div>
+      <div className="sponsor-equal-content"><h3>{sponsor.name}</h3><p>{sponsor.description}</p><OutLink href={sponsor.href}>{sponsor.site}</OutLink></div>
     </article>)}</div>
     {!full && <LinkButton href="/sponsors">View sponsor opportunities</LinkButton>}
   </section>
@@ -494,7 +495,7 @@ function Hosts() {
 }
 
 function Sponsors() {
-  return <><PageIntro eyebrow="Sponsors" title="Sponsors of IOL 2027." body="This page demonstrates how approved sponsors can be presented without confusing them with the official hosts." /><SponsorPreview full /><section className="sponsor-thanks"><p className="eyebrow">Sponsor IOL 2027</p><h2>Help young minds look closer.</h2><a className="text-link" href="mailto:iol2027.th@gmail.com?subject=IOL%202027%20sponsorship">Contact the organising team <ArrowRight size={16} /></a></section></>
+  return <><PageIntro eyebrow="Sponsors" title="Sponsors of IOL 2027." body="The organisations that support the 24th International Linguistics Olympiad in Bangkok." /><SponsorPreview full /><section className="sponsor-thanks"><p className="eyebrow">Sponsor IOL 2027</p><h2>Help young minds look closer.</h2><a className="text-link" href="mailto:iol2027.th@gmail.com?subject=IOL%202027%20sponsorship">Contact the organising team <ArrowRight size={16} /></a></section></>
 }
 
 // A full-screen hero hides that the page continues. The cue sits at the bottom of the window until the visitor scrolls:
@@ -572,7 +573,7 @@ function Registration() {
       <div className="hero-actions">{registrationOpen
         ? <><a className="pill pill-light" href={portalUrl}>Go to the registration portal <span><ArrowUpRight size={16} /></span></a><a href="/registration/how-to-register" className="text-link">How to register <ArrowRight size={16} /></a></>
         : <><LinkButton href="/registration/how-to-register" light>How registration works</LinkButton><a href="/registration/fees-deadlines" className="text-link">Fees and deadlines <ArrowRight size={16} /></a></>}</div>
-    </div><aside><span>FEE RELEASE</span><strong>18 JAN 2027</strong><span>EARLY BIRD</span><strong>18 JAN-12 MAR</strong><span>REGULAR</span><strong>13 MAR-30 APR</strong><span>STATUS</span><strong>{registrationOpen ? 'OPEN' : 'PREPARING'}</strong></aside>
+    </div><aside><span>REGISTRATION OPENS</span><strong>18 JAN 2027</strong><span>EARLY BIRD</span><strong>18 JAN-12 MAR</strong><span>REGULAR</span><strong>13 MAR-30 APR</strong><span>STATUS</span><strong>{registrationOpen ? 'OPEN' : 'PREPARING'}</strong></aside>
       <ScrollCue target="registration-details" label="Details below" />
     </section>
     <section className="two-col wrap" id="registration-details"><div><p className="eyebrow">How to register</p><h2>One account per country.</h2></div><div className="prose">
@@ -586,13 +587,13 @@ function Registration() {
     </div></section>
     <section className="two-col wrap registration-block registration-fees"><div><p className="eyebrow">Fees and deadlines</p><h2>Pay by 12&nbsp;March for the early bird fee.</h2></div><div className="prose">
       <p>The fee depends on the day the fees are transferred, not the day the registration is started. The proof of transfer can be uploaded later.</p>
-      <a className="text-link" href="/registration/fees-deadlines">How payment works <ArrowRight size={16} /></a>
+      <a className="text-link" href="/registration/fees-deadlines">The fees, and how payment works <ArrowRight size={16} /></a>
     </div><RegistrationDates /></section>
     <section className="two-col wrap registration-block" id="working-languages"><div><p className="eyebrow">Working languages</p><h2>Problems in your team’s language.</h2></div><div className="prose">
       <p>Contestants read the problems and answer in a working language of their choice.</p>
       <a className="text-link" href="https://ioling.org/upcoming/" target="_blank" rel="noreferrer">IOL 2027 dates on ioling.org <ExternalLink size={14} /></a>
     </div></section>
-    <SectionLinks links={[{ href: '/registration/how-to-register', label: 'How to register', detail: 'Every step of the registration flow.' }, { href: '/registration/fees-deadlines', label: 'Fees & deadlines', detail: 'Registration periods and how payment works.' }, { href: '/registration/visas', label: 'Visa & invitation letters', detail: 'Check the requirements for your country.' }]} />
+    <SectionLinks links={[{ href: '/registration/how-to-register', label: 'How to register', detail: 'Every step of the registration flow.' }, { href: '/registration/fees-deadlines', label: 'Fees & deadlines', detail: 'The fee table, registration periods and how payment works.' }, { href: '/registration/visas', label: 'Visa & invitation letters', detail: 'Check the requirements for your country.' }]} />
     <section className="contact-panel wrap"><div><p className="eyebrow">Questions about registration</p><a className="contact-email" href="mailto:iol2027.th@gmail.com">iol2027.th@gmail.com</a></div><div className="prose"><p>Please include your country or territory in the subject line so your message reaches the registration team.</p></div></section>
   </>
 }
@@ -600,7 +601,7 @@ function Registration() {
 // The registration periods on one line: the fee periods sit on the line, the dates that start and end them below it.
 function RegistrationDates() {
   return <ol className="reg-dates">
-    <li className="reg-date reg-date-start"><h3>Registration opens</h3><strong>18 Jan 2027</strong><p>Fee amounts and the bank-transfer instructions are published.</p></li>
+    <li className="reg-date reg-date-start"><h3>Registration opens</h3><strong>18 Jan 2027</strong><p>The registration portal opens, with the bank-transfer instructions.</p></li>
     <li className="reg-period reg-period-early"><p><strong>Early bird fee</strong> 18 Jan – 12 Mar</p></li>
     <li className="reg-date reg-date-mid"><h3>Early bird deadline</h3><strong>12 Mar 2027</strong><p>Fees transferred by this day are charged at the early bird rate.</p></li>
     <li className="reg-period reg-period-regular"><p><strong>Regular fee</strong> 13 Mar – 30 Apr</p></li>
@@ -661,8 +662,34 @@ function RegistrationHow() {
       : <><div><p className="eyebrow">Opens 18 January 2027</p><h2>Each country’s official contact will receive an invitation code by email.</h2></div><a className="pill pill-light" href="/registration/fees-deadlines">Fees and deadlines <span><ArrowRight size={16} /></span></a></>}</section></>
 }
 
+// The fee table (24 Dec 2026), set as a real table so it can be read, copied and zoomed. The amounts are in siteData.ts.
+function FeeTable() {
+  const { categories, periods, extras } = feeTable
+  const price = (amount: number | null) => (amount === null ? <span className="fee-none">N/A</span> : <><small>USD</small> {amount.toLocaleString('en-US')}</>)
+  return <section className="fee-section wrap" id="fees" aria-labelledby="fees-title">
+    <header><p className="eyebrow">Registration fees</p><h2 id="fees-title">Fees in US dollars.</h2></header>
+    <table className="fee-table" aria-labelledby="fees-title">
+      <colgroup><col className="fee-col-label" /><col /><col /><col /></colgroup>
+      <thead>
+        <tr><td rowSpan={2} /><th scope="colgroup" colSpan={2}>Accredited</th><th scope="col" rowSpan={2}>{categories[2]}</th></tr>
+        <tr><th scope="col">{categories[0]}</th><th scope="col">{categories[1]}</th></tr>
+      </thead>
+      {periods.map((period) => <tbody key={period.name}>
+        <tr className="fee-period"><th scope="rowgroup" colSpan={4}>{period.name} <span>{period.dates}</span></th></tr>
+        {period.rows.map((row) => <tr key={row.label}><th scope="row">{row.label}</th>{row.prices.map((amount, i) => <td key={categories[i]}>{price(amount)}</td>)}</tr>)}
+      </tbody>)}
+      <tbody className="fee-extras">{extras.map((row) => <tr key={row.label}><th scope="row">{row.label} {row.note && <span>{row.note.split('/').map((part, i) => <Fragment key={part}>{i > 0 && <>/<wbr /></>}{part}</Fragment>)}</span>}</th>{row.prices.map((amount, i) => <td key={categories[i]}>{price(amount)}</td>)}</tr>)}</tbody>
+    </table>
+    <ul className="fee-notes">
+      <li>A team fee covers four contestants and their Team Leader. A country or territory that brings two teams pays both team fees.</li>
+      <li>A previous host is an accredited country or territory that has hosted the IOL. One that is not accredited can register one team.</li>
+      <li>Everyone shares a room, unless a single room is added for a Team Leader or an observer.</li>
+    </ul>
+  </section>
+}
+
 function RegistrationFees() {
-  return <><PageIntro eyebrow="Registration / Fees & deadlines" title="Fees, deadlines and how to pay." body="The confirmed registration windows come from the IOL 2027 fees and important dates notice. Final amounts and bank-transfer instructions will be published once Finance has approved them." /><section className="reg-dates-page wrap"><RegistrationDates /></section><section className="two-col wrap" id="payment"><div><p className="eyebrow">Payment process</p><h2>Transfer outside the website, then upload proof.</h2></div><div className="prose"><p>National representatives will use the bank-transfer instructions shown in the registration portal. The website does not collect payment or card details.</p><p>After the transfer, the national representative uploads proof of payment. Finance verifies the proof manually before registration is confirmed.</p></div></section></>
+  return <><PageIntro eyebrow="Registration / Fees & deadlines" title="Fees, deadlines and how to pay." body="Registration is open from 18 January to 30 April 2027. The fee depends on the day the fees are transferred, and the bank-transfer instructions are in the registration portal." /><section className="reg-dates-page wrap"><RegistrationDates /></section><FeeTable /><section className="two-col wrap" id="payment"><div><p className="eyebrow">Payment process</p><h2>Transfer outside the website, then upload proof.</h2></div><div className="prose"><p>National representatives will use the bank-transfer instructions shown in the registration portal. The website does not collect payment or card details.</p><p>After the transfer, the national representative uploads proof of payment. Finance verifies the proof manually before registration is confirmed.</p></div></section></>
 }
 
 const visaSteps = [
@@ -684,7 +711,7 @@ function Visas() {
       </ul></div>
       <a className="visa-source" href="https://www.thaievisa.go.th/" target="_blank" rel="noreferrer"><span>Official source</span><strong>Thai e-Visa</strong><p>The official website of Thailand Electronic Visa: check whether you can apply online from your location.</p><em>thaievisa.go.th <ExternalLink size={15} /></em></a>
     </section>
-    <SectionLinks links={[{ href: '/registration/how-to-register', label: 'How to register', detail: 'Every step, from the invitation code to the QR badges.' }, { href: '/registration/fees-deadlines', label: 'Fees & deadlines', detail: 'Registration periods and how payment works.' }, { href: '/contact', label: 'Contact', detail: 'Questions for the organising team.' }]} /></>
+    <SectionLinks links={[{ href: '/registration/how-to-register', label: 'How to register', detail: 'Every step, from the invitation code to the QR badges.' }, { href: '/registration/fees-deadlines', label: 'Fees & deadlines', detail: 'The fee table, registration periods and how payment works.' }, { href: '/contact', label: 'Contact', detail: 'Questions for the organising team.' }]} /></>
 }
 
 function EventGuide() {
@@ -724,7 +751,7 @@ function Transportation() {
 // Registration dates come from the IOL 2027 fees and important dates notice, the working language deadline from
 // ioling.org/upcoming, and the Olympiad days from the programme. Dates are compared in Bangkok time.
 const registrationKeyDates = [
-  { iso: '2027-01-18', title: 'Registration opens', detail: 'Fee amounts and the bank-transfer instructions are published, and early bird registration begins.' },
+  { iso: '2027-01-18', title: 'Registration opens', detail: 'The registration portal opens, with the bank-transfer instructions, and early bird registration begins.' },
   { iso: '2027-01-31', title: 'New working languages', detail: 'A working language that was not used at the previous IOL must be requested before this date.' },
   { iso: '2027-03-12', title: 'Early bird registration ends', detail: 'Regular registration runs from 13 March.' },
   { iso: '2027-04-30', title: 'Regular registration ends', detail: 'The last day of the regular registration period.' },
@@ -1048,12 +1075,12 @@ function CommitteeRoster() {
         <div className="committee-scroll" ref={scrollRef} tabIndex={0} role="group" aria-label={committee.nameTh}>
           {committee.groups.map((group) => <div className="committee-group" key={group.heading}>
             <h4 className="thai">{group.heading}</h4>
-            <ul>{group.members.map((member, index) => <li key={`${member.name}-${index}`}><span className="thai">{member.name}{member.nameEn && <b lang="en">{member.nameEn}</b>}</span><small className="thai">{member.role}</small></li>)}</ul>
+            <ul>{group.members.map((member, index) => <li key={`${member.name}-${index}`}><span className="thai">{member.name}</span><small className="thai">{member.role}</small></li>)}</ul>
           </div>)}
         </div>
       </div>
     </div>
-    <p className="committee-note">Names and roles are published in Thai as approved in the official appointment document. English committee labels are provided for navigation only. The names of section heads in English follow the spelling used by their own institutions.</p>
+    <p className="committee-note">Names and roles are published in Thai as approved in the official appointment document. English committee labels are provided for navigation only.</p>
   </section>
 }
 
@@ -1073,7 +1100,7 @@ function PeopleSubpage({ kind }: { kind: 'committee' | 'jury' | 'volunteers' }) 
     </div></section></>
   return <><PageIntro eyebrow="People / Volunteers" title="Volunteers" body="Volunteers welcome every team, guide them around Bangkok and help the Olympiad run day to day." />
     <section className="two-col wrap"><div><p className="eyebrow">Volunteer with us</p><h2>Interested in volunteering?</h2></div><div className="prose">
-      <p>Email <a className="inline-link" href="mailto:iol2027.th@gmail.com?subject=Volunteering%20at%20IOL%202027">iol2027.th@gmail.com</a> and tell us a little about yourself. We will send you a short application form, and volunteers are selected from the applications.</p>
+      <p>Fill in the <a className="inline-link" href="#apply">application form</a> below and tell us a little about yourself. Volunteers are selected from the applications.</p>
       <p>We look for volunteers who have:</p>
       <ul>
         <li>a good command of English;</li>
@@ -1081,7 +1108,8 @@ function PeopleSubpage({ kind }: { kind: 'committee' | 'jury' | 'volunteers' }) 
         <li>the maturity and sense of responsibility to assist Team Leaders and support contestants.</li>
       </ul>
       <p>Volunteers must be 20 or over on 21 July 2027, the arrival day. Priority goes to those based in Thailand, or otherwise available locally during the event. Selected volunteers receive an invitation code to register in the registration portal.</p>
-    </div></section></>
+    </div></section>
+    <section className="two-col wrap vol-apply" id="apply"><div><p className="eyebrow">Application form</p><h2>Apply to volunteer.</h2></div><Suspense fallback={<p className="vol-hint">Loading the form…</p>}><VolunteerForm /></Suspense></section></>
 }
 
 function Contact() {

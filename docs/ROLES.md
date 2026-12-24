@@ -33,7 +33,8 @@ The source requirements list Guest, Team Leader and Admin, and later Super Admin
 | List all delegations | | | ✅ | ✅ | | ✅ | | ✅ |
 | Issue badges | | | ✅ | | | | | ✅ |
 | Badges: print files, new QR, staff and volunteer badges, the contacts on the back | | | ✅ | | | | | ✅ |
-| Invitation codes: create, send, revoke | | | ✅ | | | | | ✅ |
+| Invitation codes: create, send, revoke, download as a PDF | | | ✅ | | | | | ✅ |
+| Volunteer applications from the website: read, download, remove | | | ✅ | | | | | ✅ |
 | People status list (all countries) | | | ✅ with missing details | ✅ names and stage | ✅ names and stage | | | ✅ |
 | Open any country's registration and edit it | | | ✅ | | | | | ✅ |
 | Exports (CSV): every file, content editor too (the Jury coordinator: the contest, contestants and jury files only) | | | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |

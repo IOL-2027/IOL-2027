@@ -606,7 +606,7 @@ check('a used code cannot be changed (409)', (await S.admin.patch(`/api/admin/in
 
 // --- organiser settings: fees and guardian consent
 const s0 = await S.finance.get('/api/admin/settings')
-check('Finance reads the fee settings', s0.status === 200 && s0.json.fees.singleRoomFee === 400 && s0.json.fees.teamFees.early_bird.accredited[0] === 2475, JSON.stringify(s0.json.fees))
+check('Finance reads the fee settings', s0.status === 200 && s0.json.fees.singleRoomFee === 400 && s0.json.fees.teamFees.early_bird.accredited[0] === 2070, JSON.stringify(s0.json.fees))
 check('Admin cannot change fees (403)', (await S.admin.put('/api/admin/settings/fees', s0.json.fees)).status === 403)
 check('a negative fee is refused (400)', (await S.finance.put('/api/admin/settings/fees', { ...s0.json.fees, singleRoomFee: -1 })).status === 400)
 const s1 = await S.finance.put('/api/admin/settings/fees', { ...s0.json.fees, observerFee: 300 })
@@ -792,6 +792,60 @@ check('check-in staff cannot change the gallery (403)', (await S.checkin.patch(`
 for (const item of [galleryPhoto, galleryVideo]) check(`the content editor removes a ${item.json.item.kind} (204)`, (await ed.req('DELETE', `/api/content/gallery/${item.json.item.id}`)).status === 204)
 check('a removed photo can no longer be loaded (404)', (await anon.req('GET', galleryPhoto.json.item.imageUrl, undefined, { header: false })).status === 404)
 check('results staff is no longer a role (400)', (await S.superadmin.post('/api/admin/accounts', { email: 'scorer@iol2027.web.app', fullName: 'Scorer', role: 'results_staff' })).status === 400)
+
+// --- the website's fee table is the portal's (24 Dec 2026)
+{
+  const { feeTable } = await import('../../src/siteData.ts')
+  const { teamFees, observerFee, singleRoomFee } = s0.json.fees
+  const byCategory = ['previous_host', 'accredited', 'non_accredited']
+  const same = feeTable.periods.every((period, p) => period.rows.every((row, team) => row.prices.every((price, i) => price === (teamFees[['early_bird', 'normal'][p]][byCategory[i]][team] ?? null))))
+  check('the fee table on the website has the portal’s amounts', same && feeTable.extras[0].prices.every((p) => p === observerFee) && feeTable.extras[1].prices.every((p) => p === singleRoomFee), JSON.stringify(teamFees))
+}
+
+// --- volunteer applications from the website, and the codes as a PDF (24 Dec 2026)
+{
+  const pdf = new Blob(['%PDF-1.4\n%test\n'], { type: 'application/pdf' })
+  const send = (answers = {}, cv = pdf, name = 'my cv.pdf') => {
+    const form = new FormData()
+    const all = { fullName: 'Mali Test', email: 'mali@iol2027.test', country: 'Thailand', phone: '081 234 5678', age: '24', about: 'Thai and English.\nFree all week.', consent: 'yes', ...answers }
+    for (const [key, value] of Object.entries(all)) if (value !== null) form.append(key, value)
+    if (cv) form.append('cv', cv, name)
+    return new Client().post('/api/volunteers/applications', undefined, { form })
+  }
+  const list = async () => (await S.admin.get('/api/admin/volunteer-applications')).json
+  const before = (await list()).applications.length
+  const empty = await send({ fullName: ' ', email: 'nope', country: '', phone: '12', age: '', consent: null }, null)
+  check('an empty volunteer form names every problem (400)', empty.status === 400 && ['fullName', 'email', 'country', 'phone', 'age', 'cv', 'consent'].every((key) => empty.json.fields?.[key]), JSON.stringify(empty.json))
+  check('a volunteer of 19 is refused (400)', /20 or over/.test((await send({ age: '19' })).json?.fields?.age ?? ''))
+  check('a CV that is not a PDF is refused (400)', (await send({}, new Blob(['hello'], { type: 'text/plain' }), 'cv.txt')).status === 400)
+  check('a page renamed to .pdf is refused (400)', Boolean((await send({}, new Blob(['<html>'], { type: 'application/pdf' }))).json?.fields?.cv))
+  check('a CV over 10 MB is refused (400)', (await send({}, new Blob(['%PDF', new Uint8Array(10 * 1024 * 1024 + 1)], { type: 'application/pdf' }))).status === 400)
+  check('a form filled in by a program is thrown away', (await send({ website: 'https://spam.example' })).status === 201 && (await list()).applications.length === before)
+  check('a volunteer applies (201)', (await send()).status === 201)
+  const first = (await list()).applications.find((a) => a.email === 'mali@iol2027.test')
+  check('the application is listed, its phone read as a number of the country', first?.phone === '+66 81 234 5678' && first.ageOnArrival === 24 && first.cvFilename === 'my cv.pdf' && !('cvPath' in first) && !('senderHash' in first), JSON.stringify(first))
+  const mail = (await S.admin.get('/api/admin/email-deliveries')).json
+  check('a confirmation email is recorded', JSON.stringify(mail).includes('volunteer_application'), JSON.stringify(mail).slice(0, 200))
+  check('applying again with the same email replaces the first', (await send({ email: 'Mali@iol2027.test', fullName: 'Mali Test / มาลี' })).status === 201 && (await list()).applications.length === before + 1)
+  const mali = (await list()).applications.find((a) => a.email === 'mali@iol2027.test')
+  const cv = await S.admin.get(`/api/admin/volunteer-applications/${mali.id}/cv`)
+  check('the CV downloads', cv.status === 200 && cv.text.startsWith('%PDF-1.4') && /attachment/.test(cv.headers.get('content-disposition')))
+  const zip = await S.admin.get('/api/admin/volunteer-applications/download.zip')
+  check('every application downloads in one ZIP, a folder each', zip.status === 200 && zip.text.startsWith('PK') && ['All applications.csv', 'Mali Test มาลี (Thailand)/Application.pdf', 'Mali Test มาลี (Thailand)/CV.pdf'].every((name) => zip.text.includes(name)), `${zip.status}`)
+  for (const [who, c] of [['a visitor', anon], ['a national representative', jp], ['Finance', S.finance], ['the viewer', S.viewer], ['the Jury coordinator', S.jurycoord]]) {
+    const codes = await Promise.all(['', '/download.zip', `/${mali.id}/cv`].map(async (path) => (await c.get(`/api/admin/volunteer-applications${path}`)).status))
+    check(`${who} cannot read the applications`, codes.every((status) => status === 401 || status === 403), codes.join())
+  }
+  check('Finance cannot remove an application (403)', (await S.finance.req('DELETE', `/api/admin/volunteer-applications/${mali.id}`)).status === 403)
+  check('a third application from one email in a day is taken, a fourth is not (429)', (await send()).status === 201 && (await send()).status === 429)
+  const again = (await list()).applications.find((a) => a.email === 'mali@iol2027.test')
+  check('the admin removes an application', (await S.admin.req('DELETE', `/api/admin/volunteer-applications/${again.id}`)).status === 200 && (await list()).applications.length === before)
+  check('a removed application is not found (404)', (await S.admin.get(`/api/admin/volunteer-applications/${again.id}/cv`)).status === 404 && (await S.admin.get('/api/admin/volunteer-applications/x/cv')).status === 404)
+
+  const codes = await S.admin.get('/api/admin/invites/codes.pdf')
+  check('the unused codes download as a PDF', codes.status === 200 && codes.text.startsWith('%PDF') && /invitation-codes/.test(codes.headers.get('content-disposition')))
+  check('Finance cannot download the codes (403)', (await S.finance.get('/api/admin/invites/codes.pdf')).status === 403)
+}
 
 check('logout ends the session',(await tl.post('/api/auth/logout')).status === 204 && (await tl.get('/api/auth/me')).json.user === null)
 const lock = new Client()

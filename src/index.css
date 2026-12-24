@@ -173,14 +173,11 @@ select.reg-input{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://w
 /* Board feedback: every sponsor gets an identical placement area, in both tiers */
 .sponsor-equal-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:12px}
 .sponsor-equal-card{min-height:430px;padding:30px;border-radius:24px;border:1px solid var(--line);background:#f1efec;display:flex;flex-direction:column}
-.sponsor-equal-card .fictional-logo{height:172px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;margin-bottom:26px}
-.sponsor-equal-card .fictional-logo>span{width:104px;height:104px;font-size:52px}
-.sponsor-equal-card .fictional-logo>strong{font-size:12px;text-align:center;line-height:1.35}
 .sponsor-equal-content{flex:1;display:flex;flex-direction:column;gap:10px}
 .sponsor-equal-content h3{margin:0;font-size:26px;line-height:1.15;letter-spacing:-.04em}
 .sponsor-equal-content p{margin:0;font-size:15px;line-height:1.6;color:#5d565f}
 @media(max-width:1050px){.sponsor-equal-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:700px){.sponsor-equal-grid{grid-template-columns:1fr}.sponsor-equal-card{min-height:0;padding:26px}.sponsor-equal-card .fictional-logo{height:152px;margin-bottom:20px}}
+@media(max-width:700px){.sponsor-equal-grid{grid-template-columns:1fr}.sponsor-equal-card{min-height:0;padding:26px}}
 
 /* Venue photo cards on the home page: the photograph sits behind the text */
 .venue-photo-stack{display:grid;gap:14px}
@@ -200,7 +197,9 @@ select.reg-input{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://w
 
 /* Untiered sponsor grid: compact cards, four across */
 .sponsor-equal-card{min-height:0;padding:26px}
-.sponsor-equal-card .fictional-logo{height:150px;margin-bottom:20px}
+.sponsor-equal-logo{height:150px;margin-bottom:20px;display:flex;align-items:center;justify-content:center;border-radius:14px;background:#fff}
+.sponsor-equal-logo img{max-width:60%;max-height:92px}
+.sponsor-equal-content .text-link{margin-top:auto;align-self:flex-start}
 .sponsor-equal-content h3{font-size:22px}
 .commercial-sponsors>.sponsor-equal-grid{margin-top:34px}
 .commercial-sponsors>.pill{margin-top:30px}
@@ -942,8 +941,6 @@ html.viewer-open{overflow:hidden}
 .schedule-artifact figcaption{gap:30px 64px}
 .schedule-artifact figcaption .pill{flex-shrink:0;margin-left:auto}
 @media(max-width:600px){.schedule-artifact figcaption{gap:22px}.schedule-artifact figcaption .pill{margin-left:0}}
-/* Committee: the English name of a section's head, under the Thai one. */
-.committee-group li span b{display:block;margin-top:2px;font:500 15px/1.5 'Manrope',sans-serif;color:#5d565f}
 .hotel-feature figcaption span:last-child{white-space:nowrap;flex-shrink:0}
 /* About pages. */
 .map-key{gap:8px 22px}
@@ -979,3 +976,75 @@ html.viewer-open{overflow:hidden}
 .gallery-viewer-video iframe{display:block;width:100%;height:100%;border:0;border-radius:6px;background:#000}
 @media(max-width:900px){.gallery-latest{padding-top:80px}}
 @media(max-width:600px){.gallery-viewer-video{width:calc(100vw - 24px)}.gallery-latest-day+.gallery-latest-day{margin-top:40px}}
+
+/* The registration fee table */
+.fee-section{padding-bottom:110px}
+.fee-section header h2{margin:0 0 34px;font-size:clamp(34px,4vw,58px);line-height:1.02;letter-spacing:-.05em}
+.fee-table{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed;overflow:hidden;border:1px solid var(--line);border-radius:20px;background:#fff;font-variant-numeric:tabular-nums}
+.fee-table .fee-col-label{width:31%}
+.fee-table th,.fee-table td{padding:17px 24px;text-align:left;vertical-align:middle}
+.fee-table thead{background:var(--plum);color:var(--cream)}
+.fee-table thead th{font-size:16px;font-weight:600;line-height:1.35}
+.fee-table thead tr:first-child th{vertical-align:top}
+.fee-table thead tr:first-child th[colspan]{padding-bottom:5px}
+.fee-table thead tr:last-child th{padding-top:5px;font-weight:500;color:rgba(243,238,228,.82)}
+.fee-table .fee-period th{padding:15px 24px;background:#f1ece2;font-size:17px;font-weight:700}
+.fee-table .fee-period span{margin-left:10px;font-size:16px;font-weight:500;color:#5d565f}
+.fee-table tbody tr:not(.fee-period) th{font-size:16px;font-weight:600}
+.fee-table tbody tr:not(.fee-period) th span{display:block;margin-top:2px;font-size:14px;font-weight:500;color:#5d565f}
+.fee-table td{font-size:20px;font-weight:700;letter-spacing:-.01em}
+.fee-table td small{font-size:13px;font-weight:600;letter-spacing:.02em;color:#5d565f}
+.fee-table .fee-none{font-size:16px;font-weight:500;letter-spacing:0;color:#5d565f}
+.fee-table tbody tr+tr:not(.fee-period) th,.fee-table tbody tr+tr:not(.fee-period) td{border-top:1px solid var(--line)}
+.fee-table .fee-period+tr th,.fee-table .fee-period+tr td{border-top:0!important}
+.fee-table .fee-extras tr:first-child th,.fee-table .fee-extras tr:first-child td{border-top:2px solid var(--plum)}
+.fee-notes{margin:26px 0 0;padding-left:20px;max-width:820px;display:grid;gap:8px;font-size:16px;line-height:1.6;color:#4b434e}
+@media(max-width:700px){
+  .fee-section{padding-bottom:80px}
+  .fee-table{border-radius:16px}
+  .fee-table .fee-col-label{width:27.5%}
+  .fee-table th,.fee-table td{padding:13px 6px}
+  .fee-table th:first-child,.fee-table td:first-child{padding-left:14px}
+  .fee-table thead tr:last-child th{padding-left:6px}
+  .fee-table thead th{font-size:14px;overflow-wrap:break-word}
+  .fee-table .fee-period th{padding:13px 14px;font-size:16px}
+  .fee-table .fee-period span{display:block;margin:2px 0 0;font-size:15px}
+  .fee-table tbody tr:not(.fee-period) th{font-size:15px}
+  .fee-table tbody tr:not(.fee-period) th span{font-size:13px}
+  .fee-table td{font-size:17px}
+  .fee-table td small{display:block;font-size:12px;line-height:1.2}
+  .fee-table .fee-none{font-size:15px}
+}
+
+/* The volunteer application form */
+.vol-apply{border-top:1px solid var(--line);padding-top:96px;scroll-margin-top:100px}
+/* Label, hint, box and message each have a row of the form, so fields side by side line up whatever their length. */
+.vol-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 22px;align-content:start}
+.vol-field{display:grid;grid-row:span 4;grid-template-rows:subgrid;margin-bottom:26px;min-width:0}
+.vol-field>label{grid-row:1}.vol-field>.vol-hint{grid-row:2}.vol-field>input,.vol-field>select,.vol-field>textarea{grid-row:3}.vol-field>.vol-problem{grid-row:4}
+.vol-field-wide,.vol-send{grid-column:1/-1}
+.vol-field>label:not(.vol-check){margin-bottom:8px;font-size:16px;font-weight:700;line-height:1.4}
+.vol-hint{margin:-4px 0 9px;font-size:14px;line-height:1.5;color:#5d565f}
+.vol-field input:not([type=checkbox]),.vol-field select,.vol-field textarea{width:100%;min-height:50px;padding:12px 14px;border:1.5px solid #8d8392;border-radius:10px;background:#fff;color:var(--ink);font:500 16px/1.5 'Manrope','Noto Sans Thai',sans-serif}
+.vol-field textarea{resize:vertical}
+.vol-field input[type=file]{padding:8px 10px;font-size:15px}
+.vol-field input[type=file]::file-selector-button{margin-right:12px;padding:7px 14px;border:0;border-radius:7px;background:var(--plum);color:var(--cream);font:600 14px 'Manrope',sans-serif;cursor:pointer}
+.vol-field :is(input,select,textarea):focus-visible{outline:3px solid var(--orange);outline-offset:2px;border-color:var(--plum)}
+.vol-field.has-problem :is(input,select,textarea){border-color:#a33a30}
+.vol-problem{display:flex;align-items:flex-start;gap:7px;margin:8px 0 0;font-size:15px;font-weight:600;line-height:1.45;color:#a33a30}
+.vol-problem svg{flex-shrink:0;margin-top:3px}
+.vol-check{display:flex;align-items:flex-start;gap:12px;font-size:16px;line-height:1.55;cursor:pointer}
+.vol-check input{flex-shrink:0;width:22px;height:22px;margin:2px 0 0;accent-color:var(--plum)}
+.vol-check+.vol-hint{margin:6px 0 0 34px}
+.vol-extra{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.vol-send{display:grid;justify-items:start;gap:16px}
+.vol-send .vol-problem,.vol-send .vol-hint{margin:0}
+.vol-send .pill{border:0;cursor:pointer}
+.vol-send .pill:disabled{opacity:.65;cursor:default}
+.vol-done{align-self:start;padding:34px;border:1px solid var(--line);border-radius:20px;background:#fff}
+.vol-done-mark{display:grid;place-items:center;width:48px;height:48px;margin-bottom:20px;border-radius:50%;background:var(--jade);color:#fff}
+.vol-done h3{margin:0 0 14px;font-size:26px;line-height:1.2;letter-spacing:-.03em}
+.vol-done h3:focus{outline:none}
+.vol-done p{margin:0 0 12px;font-size:17px;line-height:1.65;overflow-wrap:anywhere}
+.vol-done p:last-child{margin-bottom:0}
+@media(max-width:700px){.vol-apply{padding-top:72px}.vol-form{grid-template-columns:minmax(0,1fr)}.vol-done{padding:26px 22px}}

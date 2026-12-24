@@ -117,7 +117,9 @@ Staff (routes in `admin.js`)
 - `POST /api/admin/payments/:paymentId/approve|reject` (Finance; approval issues the receipt number)
 - `GET /api/admin/people` (status of every person; missing details only for the registration team)
 - `GET /api/admin/welfare` (Welfare; no passport data)
-- `GET|POST /api/admin/invites`, `PATCH /api/admin/invites/:inviteId`, `POST /api/admin/invites/:inviteId/send` (Registration admin)
+- `GET|POST /api/admin/invites`, `PATCH /api/admin/invites/:inviteId`, `POST /api/admin/invites/:inviteId/send`, `GET /api/admin/invites/codes.pdf` (Registration admin)
+- `POST /api/volunteers/applications` (public: the form on the website’s Volunteers page, with a CV as a PDF; sends a confirmation email)
+- `GET /api/admin/volunteer-applications`, `GET /api/admin/volunteer-applications/download.zip?part=1`, `GET /api/admin/volunteer-applications/:id/cv`, `DELETE /api/admin/volunteer-applications/:id` (Registration admin)
 - `GET /api/admin/exports`, `GET /api/admin/exports/:kind` (CSV; which kinds depends on the role)
 - `GET /api/admin/audit`, `GET /api/admin/email-deliveries` (Registration admin): newest first, 50 a page; `?limit=` and `?offset=` page through, and the reply includes `total`. The email log takes `?show=unsent` for emails being tried again or given up on
 - `POST /api/admin/email-deliveries/:deliveryId/retry` (Registration admin): one more attempt now at an email kept for retrying; answers with the email as it now stands

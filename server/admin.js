@@ -14,6 +14,7 @@ import {
 // The example on the Fees settings and the sample invoice: an accredited country with two teams, one observer and one single room.
 const exampleFees = (fees) => calculateFees(fees, { numberOfTeams: 2, numberOfObservers: 1, category: 'accredited', singleRooms: 1 })
 import { invoicePdf } from './invoice-pdf.js'
+import { codesPdf } from './codes-pdf.js'
 import { issuePasswordCode } from './codes.js'
 import {
   asyncHandler, camelizeRow, camelizeRows, insertAudit, isEmail, missingMemberDetails, optionalString, query,
@@ -328,6 +329,16 @@ export function registerAdminRoutes(app, { signedIn }) {
        ORDER BY i.shared, i.country_territory, i.created_at`,
     )
     res.json({ invites: camelizeRows(result.rows) })
+  }))
+
+  // Every country's code that has not been used yet, as a PDF for the secretariat to pass on (meeting of 24 Dec 2026).
+  app.get('/api/admin/invites/codes.pdf', ...signedIn, requireRole('registration_admin'), asyncHandler(async (req, res) => {
+    const invites = (await query(`SELECT country_territory, accredited_organisation, code FROM invite_codes WHERE status = 'active' AND NOT shared ORDER BY country_territory`)).rows
+    if (!invites.length) throw new HttpError(404, 'There are no unused country codes to print.')
+    await insertAudit(requireDb(), { actorAccountId: req.user.id, eventType: 'invite_codes_downloaded', entityType: 'invite_code', details: { count: invites.length } })
+    res.set('Content-Type', 'application/pdf')
+    res.set('Content-Disposition', `attachment; filename="IOL2027-invitation-codes-${bangkokTime(new Date()).slice(0, 10)}.pdf"`)
+    res.send(await codesPdf({ invites, portalUrl }))
   }))
 
   app.post('/api/admin/invites', ...signedIn, requireRole('registration_admin'), asyncHandler(async (req, res) => {
