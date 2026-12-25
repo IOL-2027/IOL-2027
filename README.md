@@ -84,6 +84,7 @@ development  ──merge──▶  prelaunch  ──PR──▶  main (public si
 - To publish public-site changes: merge `development` into `prelaunch`, then open a PR from `prelaunch` to `main` and check its preview. Do not commit to `main` directly.
 - The placeholder pages (People, Sponsors, and the sponsor block on the home page) are hidden the same way, with `VITE_SHOW_PLACEHOLDER_PAGES=false`; their addresses show the not-found page on the public site. The Gallery has been public since 29 Oct 2026.
 - To see the public website locally: `VITE_REGISTRATION_OPEN=false VITE_SHOW_PLACEHOLDER_PAGES=false npm run build && npm run preview`.
+- The Sponsors page, its menu links and the sponsor block on the home page appear by themselves on 1 March 2027, Bangkok time, on every site; nothing has to be deployed on the day. To show them on another day, change `sponsorsFrom` in `src/launch.ts` and deploy.
 - When registration opens (or a placeholder section is ready): delete its `VITE_...` line from `firebase-hosting-merge.yml` and from `firebase-hosting-pull-request.yml`, then merge as usual. To publish one placeholder section while the others wait, take it out of `placeholderSections` in `src/App.tsx` instead.
 
 ## Useful Thai audio

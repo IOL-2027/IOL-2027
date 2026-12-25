@@ -17,9 +17,12 @@ function whole(number) {
   return Boolean(plan?.type('MOBILE')?.possibleLengths().includes(number.nationalNumber.length)) && !(plan.nationalPrefix() === '0' && number.nationalNumber.startsWith('0'))
 }
 
-/** The number as it is stored, or null when it is not a full number of its country. */
-export function cleanPhone(value) {
-  const number = parsePhoneNumberFromString(String(value ?? '').trim())
+/**
+ * The number as it is stored, or null when it is not a full number of its country. `region` ("TH") reads a number typed
+ * without its country code as one of that country.
+ */
+export function cleanPhone(value, region) {
+  const number = parsePhoneNumberFromString(String(value ?? '').trim(), region)
   return whole(number) ? number.number : null
 }
 

@@ -8,6 +8,7 @@ import { api, ApiError, roleLabel, type User } from '../registration/api'
 import { Entry } from '../registration/AuthForms'
 import { Alert, PageHead, SessionBar, messageOf } from '../registration/ui'
 import '../registration/registration.css'
+import '../registration/phone.css'
 
 export const scanningRoles = ['checkin_staff', 'registration_admin', 'super_admin']
 export const checkpoints = ['Arrival desk', 'Hotel departure', 'Contest venue entry', 'Cultural night', 'Awards ceremony']
@@ -282,7 +283,7 @@ export default function CheckIn() {
   const mayScan = user && scanningRoles.includes(user.role)
   return (
     <div className="reg-page">
-      <PageHead eyebrow="Badge scanner" title="Scan every badge." compact={Boolean(mayScan)} session={<SessionBar user={user} onSignOut={signOut} />}
+      <PageHead title="Scan every badge." compact={Boolean(mayScan)} session={<SessionBar user={user} onSignOut={signOut} />}
         intro="For check-in staff during the event week. Scan badges only on this page: the QR on each badge holds a random code that only this scanner can read." />
       <div className="reg-shell wrap">
         {user === undefined && <p className="reg-loading" role="status">Loading…</p>}

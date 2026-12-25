@@ -19,7 +19,7 @@ document.addEventListener('click', (event) => {
 function Closed() {
   return (
     <div className="reg-page">
-      <PageHead eyebrow="National representative portal" title="Registration opens on 18 January 2027."
+      <PageHead title="Registration opens on 18 January 2027."
         intro="The official contact for each accredited country or territory receives an invitation code by email. The national representative uses it here to create the country’s account." />
       <div className="reg-shell wrap"><div className="reg-account"><div className="reg-account-card">
         <h2>Until then</h2>
