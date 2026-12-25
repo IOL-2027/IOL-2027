@@ -281,6 +281,38 @@ function About() {
     <SectionLinks links={[{ href: '/about/thailand', label: 'Host: Thailand', detail: 'Meet Bangkok and the host programme.' }, { href: '/about/thai-language', label: 'Useful Thai', detail: 'Useful phrases for travelling in Thailand.' }, { href: '/about/important-dates', label: 'Important dates', detail: 'Registration periods and the event week.' }]} /></div>
 }
 
+// Well-known places in Bangkok, right under the banner of Host: Thailand. All photos are from Wikimedia Commons under
+// CC BY or CC BY-SA, which require the author, licence and source wherever they are shown. Each has a 1,000-pixel copy
+// (-1000) for phones; focus is the part of the photo to keep when the frame crops it.
+const bangkokPlaces: { file: string; name: string; note: string; alt: string; credit: string; creditUrl: string; focus: string }[] = [
+  { file: 'wat-arun', name: 'Wat Arun', note: 'The Temple of Dawn, beside the Chao Phraya River', alt: 'The tall central spire of Wat Arun lit up at dusk, with its lights reflected in the river', credit: 'Pattiveth.M, CC BY-SA 4.0', creditUrl: 'https://commons.wikimedia.org/wiki/File:วัดแจ้ง1.jpg', focus: '40% 45%' },
+  { file: 'grand-palace', name: 'Grand Palace', note: 'Begun in 1782, with the Temple of the Emerald Buddha', alt: 'A monk walks along the white wall of the Grand Palace, with golden roofs and spires behind it, all reflected in a pool of water', credit: 'Nawit science, CC BY-SA 4.0', creditUrl: 'https://commons.wikimedia.org/wiki/File:Temple_of_the_Emerald_Buddha.jpg', focus: '50% 50%' },
+  { file: 'skyline', name: 'City skyline', note: 'Towers along the river, above Krungthep Bridge', alt: 'Skyscrapers lit up at night along the Chao Phraya River, with two bridges in front', credit: 'Preecha.MJ, CC BY-SA 4.0', creditUrl: 'https://commons.wikimedia.org/wiki/File:0008871-สะพานกรุงเทพพาโนราม่า.jpg', focus: '70% 60%' },
+  { file: 'giant-swing', name: 'Giant Swing', note: 'A tall red teak frame in front of Wat Suthat', alt: 'The Giant Swing, a tall red frame, beside the wall of Wat Suthat, with flower beds in front', credit: 'LightEyes48, CC BY-SA 3.0', creditUrl: 'https://commons.wikimedia.org/wiki/File:เสาชิงช้า.jpg', focus: '78% 40%' },
+  { file: 'yaowarat', name: 'Yaowarat', note: 'Bangkok’s Chinatown, with signs in Thai and Chinese', alt: 'Neon signs in Thai, Chinese and English above Yaowarat Road at night', credit: 'Ninara, CC BY 2.0', creditUrl: 'https://commons.wikimedia.org/wiki/File:Yaowarat_at_night_(32455695783).jpg', focus: '35% 60%' },
+  { file: 'benjakitti', name: 'Benjakitti Forest Park', note: 'Wetlands and walkways in the middle of the city', alt: 'Small green islands and trees in the wetland of Benjakitti Forest Park, with city towers behind', credit: 'Supanut Arunoprayote, CC BY 4.0', creditUrl: 'https://commons.wikimedia.org/wiki/File:Benjakitti_Forest_Park_(I).jpg', focus: '40% 45%' },
+]
+
+/** One large photo at a time, with the places' names below it as the way to choose one. On phones, only the shown place has its name. */
+function BangkokShow() {
+  const { active, show, loaded, playing, reduced, stopped, setStopped, hold } = useSlideshow(bangkokPlaces.length)
+  const place = bangkokPlaces[active]
+  return <section className="city-show wrap" aria-roledescription="carousel" aria-label="Well-known places in Bangkok" {...hold}>
+    <div className="gallery-show-frame">
+      {bangkokPlaces.map((item, index) => <div key={item.file} className={`gallery-show-slide${index === active ? ' active' : ''}`} role="group" aria-roledescription="slide" aria-label={`${index + 1} of ${bangkokPlaces.length}`} aria-hidden={index !== active}>
+        {loaded.has(index) && <img src={`/assets/bangkok/${item.file}.jpg`} srcSet={`/assets/bangkok/${item.file}-1000.jpg 1000w, /assets/bangkok/${item.file}.jpg 2000w`} sizes="(max-width: 600px) 90vw, 1400px" alt={item.alt} style={{ objectPosition: item.focus }} decoding="async" />}
+      </div>)}
+      <button className="carousel-arrow carousel-arrow-left" type="button" onClick={() => show(active - 1)} aria-label="Previous photo"><ChevronLeft /></button>
+      <button className="carousel-arrow carousel-arrow-right" type="button" onClick={() => show(active + 1)} aria-label="Next photo"><ChevronRight /></button>
+    </div>
+    <div className="city-show-places">{bangkokPlaces.map((item, index) => <button key={item.file} type="button" className={index === active ? 'active' : undefined} aria-current={index === active ? 'true' : undefined} onClick={() => show(index)}><strong>{item.name}</strong><span>{item.note}</span></button>)}</div>
+    <div className="city-show-foot">
+      <p aria-live={playing ? 'off' : 'polite'}><span className="city-show-now"><strong>{place.name}</strong><span>{place.note}</span></span><a href={place.creditUrl} target="_blank" rel="noreferrer">Photo: {place.credit}</a></p>
+      {!reduced && <button type="button" className="gallery-show-pause" onClick={() => setStopped(!stopped)} aria-label={stopped ? 'Play slideshow' : 'Pause slideshow'}>{stopped ? <Play size={15} /> : <Pause size={15} />}</button>}
+    </div>
+  </section>
+}
+
 function Thailand() {
   const greetings = [
     { text: 'สวัสดี', lang: 'th', className: 'cloud-word-1' }, { text: 'Hello', lang: 'en', className: 'cloud-word-2' },
@@ -295,6 +327,7 @@ function Thailand() {
     { text: 'Sawubona', lang: 'zu', className: 'cloud-word-19' }, { text: 'Selamat', lang: 'id', className: 'cloud-word-20' },
   ]
   return <><PageIntro title="The journey begins in Bangkok." body="In 2027, the IOL comes to Thailand, a meeting point of scripts, sounds, histories, neighbourhoods and new ways of seeing." />
+    <BangkokShow />
     <section className="thailand-introduction wrap"><div><h2 className="mixed-heading">A place to look closer, <em>listen carefully</em> and connect.</h2></div><div className="prose"><p>Thailand welcomes IOL contestants into a setting where language is visible and audible everywhere: in the forms of Thai script, the tones of everyday speech and the many languages spoken across an international city.</p><p>Bangkok will be more than the backdrop to the contest. It will be the shared home of the Olympiad week, linking the hotel, university campuses, ceremonies, cultural activities and the people who make the event possible.</p></div></section>
     <section className="word-cloud-section"><div className="word-cloud-heading wrap"><h2 className="mixed-heading">A world of <em>hellos.</em></h2><p>Every greeting has its own sound and structure. At IOL 2027, they meet in one shared welcome.</p></div><div className="word-cloud wrap" aria-label="Greetings in twenty languages">{greetings.map((word) => <span key={word.text} lang={word.lang} className={`cloud-word ${word.className}`}>{word.text}</span>)}</div></section>
     <section className="three-notes wrap"><article><h3>Read the city</h3><p>Bangkok links the home base, university campuses, contest rooms, ceremonies and the city programme.</p></article><article><h3>Meet the host culture</h3><p>Excursions, cultural programming and everyday encounters give teams a way to experience Thailand together.</p></article><article><h3>Notice the forms</h3><p>Thai language and script offer a living system whose patterns reward close attention.</p></article></section>
@@ -890,31 +923,52 @@ function useReducedMotion() {
   return reduced
 }
 
-// Crossfades to the next photo every 5 seconds. It holds still while the pointer is over it or focus is inside it, after
-// its pause button is pressed, and always for people who ask for reduced motion. A photo is only loaded once it is
-// shown or about to be.
-function GallerySlideshow({ photos }: { photos: ViewerPhoto[] }) {
+// The timing and controls of a photo slideshow: the next photo every 5 seconds. It holds still while the pointer is over
+// it or focus is inside it (the hold handlers go on its outer element), after its pause button is pressed, and always for
+// people who ask for reduced motion. A swipe steps through it. A photo is only loaded once it is shown or about to be.
+function useSlideshow(count: number) {
   const [active, setActive] = useState(0)
-  const [loaded, setLoaded] = useState(() => new Set([0, 1 % photos.length]))
+  const [loaded, setLoaded] = useState(() => new Set([0, 1 % count]))
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
   const [stopped, setStopped] = useState(false)
+  const touchStart = useRef<{ x: number; y: number } | null>(null)
   const reduced = useReducedMotion()
   const playing = !reduced && !stopped && !hovered && !focused
   const show = (index: number) => {
-    const next = (index + photos.length) % photos.length
+    const next = (index + count) % count
     setActive(next)
-    setLoaded((current) => new Set([...current, next, (next + 1) % photos.length]))
+    setLoaded((current) => new Set([...current, next, (next + 1) % count]))
   }
   useEffect(() => {
     if (!playing) return
     const timer = window.setTimeout(() => show(active + 1), 5000)
     return () => window.clearTimeout(timer)
   })
+  const hold = {
+    onPointerEnter: (event: React.PointerEvent) => { if (event.pointerType === 'mouse') setHovered(true) },
+    onPointerLeave: () => setHovered(false),
+    onFocus: () => setFocused(true),
+    onBlur: (event: React.FocusEvent) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false) },
+    onTouchStart: (event: React.TouchEvent) => { touchStart.current = { x: event.touches[0].clientX, y: event.touches[0].clientY } },
+    onTouchEnd: (event: React.TouchEvent) => {
+      const delta = swiped(touchStart.current, event.changedTouches[0])
+      touchStart.current = null
+      if (delta) show(active + delta)
+    },
+  }
+  return { active, show, loaded, playing, reduced, stopped, setStopped, hold }
+}
+
+/** Which way a touch moved sideways: 1 for the next photo, -1 for the one before, 0 for a tap or a scroll. */
+const swiped = (start: { x: number; y: number } | null, end: { clientX: number; clientY: number }) =>
+  start && Math.abs(end.clientX - start.x) > 50 && Math.abs(end.clientX - start.x) > Math.abs(end.clientY - start.y) ? (end.clientX < start.x ? 1 : -1) : 0
+
+// Crossfades between the venues' photos in the Gallery's banner.
+function GallerySlideshow({ photos }: { photos: ViewerPhoto[] }) {
+  const { active, show, loaded, playing, reduced, stopped, setStopped, hold } = useSlideshow(photos.length)
   const photo = photos[active]
-  return <section className="gallery-show" aria-roledescription="carousel" aria-label="Photos of the venues"
-    onPointerEnter={(event) => { if (event.pointerType === 'mouse') setHovered(true) }} onPointerLeave={() => setHovered(false)}
-    onFocus={() => setFocused(true)} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false) }}>
+  return <section className="gallery-show" aria-roledescription="carousel" aria-label="Photos of the venues" {...hold}>
     <div className="gallery-show-frame">
       {photos.map((item, index) => <div key={item.src} className={`gallery-show-slide${index === active ? ' active' : ''}`} role="group" aria-roledescription="slide" aria-label={`${index + 1} of ${photos.length}`} aria-hidden={index !== active}>
         {loaded.has(index) && <img src={item.src} alt={item.alt} decoding="async" />}
@@ -949,17 +1003,12 @@ function GalleryViewer({ photos, index, onIndex }: { photos: ViewerPhoto[]; inde
       if (!near.videoId) new Image().src = near.src
     }
   }, [index, photos])
-  const swipe = (x: number, y: number) => {
-    const start = touchStart.current
-    touchStart.current = null
-    if (start && Math.abs(x - start.x) > 50 && Math.abs(x - start.x) > Math.abs(y - start.y)) step(x < start.x ? 1 : -1)
-  }
   // A click on the dark area around the photo (the dialog itself) closes the viewer; Escape closes it natively.
   return <dialog ref={dialog} className="gallery-viewer" aria-label={photo.videoId ? 'Video viewer' : 'Photo viewer'} onClose={() => onIndex(null)}
     onClick={(event) => { if (event.target === event.currentTarget) dialog.current?.close() }}
     onKeyDown={(event) => { if (event.key === 'ArrowLeft') step(-1); if (event.key === 'ArrowRight') step(1) }}>
     <button type="button" className="gallery-viewer-close" onClick={() => dialog.current?.close()} aria-label="Close photo viewer"><X size={22} /></button>
-    <figure onTouchStart={(event) => { touchStart.current = { x: event.touches[0].clientX, y: event.touches[0].clientY } }} onTouchEnd={(event) => swipe(event.changedTouches[0].clientX, event.changedTouches[0].clientY)}>
+    <figure onTouchStart={(event) => { touchStart.current = { x: event.touches[0].clientX, y: event.touches[0].clientY } }} onTouchEnd={(event) => { const delta = swiped(touchStart.current, event.changedTouches[0]); touchStart.current = null; if (delta) step(delta) }}>
       {photo.videoId
         ? <div className="gallery-viewer-video" key={photo.src}><iframe src={`https://www.youtube-nocookie.com/embed/${photo.videoId}?autoplay=1&rel=0`} title={photo.caption} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen /></div>
         : <img key={photo.src} src={photo.src} alt={photo.alt} />}

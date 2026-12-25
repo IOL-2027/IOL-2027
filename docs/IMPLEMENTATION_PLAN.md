@@ -54,7 +54,7 @@ Source §3. Hosted on Firebase Hosting (`main` → https://iol2027.web.app, `dev
 | Home (hero, dates, countdown, Register CTA) | Limited | ✅ | |
 | News and Updates (chronological log) | Limited | 🟡 | Hard-coded today; source requires it to be posted from the admin (§6) |
 | About the IOL | Limited | ✅ | |
-| Host: Thailand and Bangkok | Limited | ✅ | |
+| Host: Thailand and Bangkok | Limited | ✅ | Since 26 Dec 2026 opens with a slideshow of six well-known places in Bangkok (`bangkokPlaces` in `src/App.tsx`), photos from Wikimedia Commons, each credited where it is shown |
 | Thai language and script / Useful Thai (IPA, audio) | Full | ✅ | |
 | Registration: how to register | Limited | ✅ | Add screenshots of the real portal before go-live (source recommendation) |
 | Registration: fees and deadlines | Limited | 🟡 | Fee table of 24 Dec 2026 on the page and in the portal (`feeTable` in `src/siteData.ts`, `server/fees.js`); bank details waiting on Finance |
@@ -68,7 +68,7 @@ Source §3. Hosted on Firebase Hosting (`main` → https://iol2027.web.app, `dev
 | Results (individual, team) | Full / event | ⚠️ | Links to the IOL central archive today; source wants admin-entered results (§6) |
 | Gallery | Before event: empty | 🟡 | Photos of the venues and the hotel, on the public site since 29 Oct 2026; admin upload not built (§6) |
 | For Teachers portal | Optional | ⬜ | Lowest priority |
-| Sponsors | Not in source | 🟡 | Equal-area grid per board feedback. The ACL is in; three or four more to be confirmed. The page and the home-page block are hidden everywhere until March 2027 (meeting of 23 Dec 2026; `sponsorsShown` in `src/launch.ts`) |
+| Sponsors | Not in source | 🟡 | Equal-area grid per board feedback. The ACL is in; three or four more to be confirmed. The page, its menu links and the home-page block appear by themselves on 1 March 2027, Bangkok time, on every site, with nothing to deploy (meeting of 23 Dec 2026; the date is `sponsorsFrom` in `src/launch.ts`) |
 | Privacy / PDPA | Limited (mandatory) | 🟡 | Draft page live; needs data controller, retention periods and contact (§9) |
 | Footer (contact, partners, UNESCO, PDPA, source code, social) | Limited | 🟡 | UNESCO, source code and social links still missing |
 | Thai mirror for internal use | Source §9.3 | ⬜ | ⚠️ Not started; confirm it is still wanted |

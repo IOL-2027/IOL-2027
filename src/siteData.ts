@@ -88,8 +88,8 @@ export const feeTable: {
   ],
 }
 
-// Confirmed sponsors, for the Sponsors page and the block on the home page. Both are hidden until March 2027
-// (sponsorsShown in launch.ts). Amounts are not shown. The ACL's logo and description are
+// Confirmed sponsors, for the Sponsors page and the block on the home page. Both appear by themselves on 1 March 2027
+// (sponsorsFrom in launch.ts). Amounts are not shown. The ACL's logo and description are
 // from its own site, aclweb.org.
 export const confirmedSponsors: { name: string; shortName: string; logo: string; logoSize: [number, number]; thanks: string; description: string; href: string; site: string }[] = [
   {
