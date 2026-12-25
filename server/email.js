@@ -395,6 +395,22 @@ export function buildInviteEmail({ countryTerritory, organisation, code, portalU
   return { subject, html: layout(preview, body) }
 }
 
+/** The answer to the volunteer form on the website (meeting of 24 Dec 2026): what was received, and what happens next. */
+export function buildVolunteerApplicationEmail({ fullName, email, phone, country, age, organisation, languages, days, cvFilename }) {
+  const subject = 'We have received your volunteer application — IOL 2027'
+  const preview = 'Thank you for applying to volunteer at IOL 2027. The organisers will read your application and write to you.'
+  const body = `
+    ${h1('Application received')}
+    ${p(`Hi ${esc(fullName)},`)}
+    ${p('Thank you for applying to volunteer at the 24th International Linguistics Olympiad, in Bangkok, Thailand, from 21 to 28 July 2027. We have received your application and your CV.')}
+    ${infoTable([['Name', fullName], ['Email', email], ['Phone', phone], ['Country', country], ['Age on 21 July 2027', String(age)], ['University or workplace', organisation || 'Left blank'], ['Languages', languages], ['Days you can help', days], ['CV', cvFilename]])}
+    ${notice('<strong>What happens next</strong><br>The organisers read every application and choose the volunteers. If you are chosen, we will email you an invitation code to register.')}
+    ${p('To correct something, send the form again with the same email address: the newest application replaces the earlier one.', SMALL)}
+    ${p('If you did not send this application, reply to this email and we will remove it.', SMALL)}
+  `
+  return { subject, html: layout(preview, body, 'This message was sent to you because this email address was used to apply as a volunteer for IOL 2027.') }
+}
+
 /**
  * A reminder before something closes (IOL Board, 16 Nov 2026): the early bird rate, the last day of registration,
  * People, travel or the contest languages. `items` lists what is still missing, in plain words.

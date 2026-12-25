@@ -1,0 +1,43 @@
+/* The phone field and its list of countries, in the portal and in the volunteer form on the public site. The --reg-
+   tokens come from registration.css, or from .vol-form in index.css. */
+/* A phone number: the country's code with its flag, then the number (the user, 22 Dec 2026). */
+.reg-phone { position: relative; margin-top: 8px; }
+.reg-phone-row { display: flex; }
+.reg-phone-code { flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: var(--reg-control); padding: 0 10px 0 14px; border: 1px solid var(--reg-input-border); border-right: 0; border-radius: var(--reg-radius) 0 0 var(--reg-radius); background: var(--reg-tint); color: var(--ink); font: 600 var(--reg-fs-md)/1 'Manrope', sans-serif; font-variant-numeric: tabular-nums; cursor: pointer; }
+.reg-phone-code:hover:not(:disabled) { background: var(--reg-tint-strong); }
+.reg-phone-code:focus-visible { position: relative; z-index: 1; outline: 3px solid var(--reg-focus-glow); border-color: var(--reg-focus); }
+.reg-phone-code:disabled { cursor: not-allowed; color: var(--reg-muted); }
+.reg-phone-code > svg:last-child { color: var(--reg-muted); transition: transform var(--reg-fast) ease; }
+.reg-phone-code[aria-expanded='true'] > svg:last-child { transform: rotate(180deg); }
+.reg-phone .reg-phone-row .reg-control { margin: 0; min-width: 0; border-radius: 0 var(--reg-radius) var(--reg-radius) 0; font-variant-numeric: tabular-nums; }
+.reg-phone-row .reg-control::placeholder { color: var(--reg-muted); opacity: .7; }
+.reg-phone:has(.reg-control[aria-invalid='true']) :is(.reg-phone-code, .reg-phone-row .reg-control) { border-color: var(--reg-error); }
+.reg-phone > .reg-error, .reg-phone > .reg-doubt, .reg-field > .reg-control ~ .reg-error, .reg-field > .reg-control ~ .reg-doubt { margin: 8px 0 0; }
+.reg-doubt { font-size: var(--reg-fs-sm); line-height: 1.5; color: var(--reg-attn-text); }
+.reg-flag { flex: none; width: 24px; height: 16px; border-radius: 2px; object-fit: cover; box-shadow: 0 0 0 1px rgba(22, 12, 27, .12); }
+.reg-phone-list { position: absolute; top: calc(var(--reg-control) + 6px); left: 0; z-index: 20; width: min(100%, 360px); overflow: hidden; border: 1px solid var(--reg-border); border-radius: var(--reg-radius); background: var(--reg-field-bg); box-shadow: 0 12px 32px rgba(22, 12, 27, .16); animation: reg-phone-in 160ms ease-out; }
+.reg-phone-list.is-up { top: auto; bottom: calc(100% + 6px); }
+@keyframes reg-phone-in { from { opacity: 0; transform: translateY(-4px); } }
+.reg-phone-list .reg-phone-search { display: flex; align-items: center; gap: 8px; margin: 0; padding: 0 14px; border-bottom: 1px solid var(--reg-border); color: var(--reg-muted); }
+.reg-phone-list .reg-phone-search input, .reg-phone-list .reg-phone-search input:focus-visible { flex: 1; min-width: 0; height: 44px; border: 0; padding: 0; background: none; color: var(--ink); font: 400 var(--reg-fs-md)/1 'Manrope', sans-serif; outline: none; }
+.reg-phone-search:focus-within { box-shadow: inset 0 -2px 0 var(--reg-focus); }
+.reg-phone-search input::-webkit-search-cancel-button { display: none; }
+.reg-phone-list ul { max-height: 260px; margin: 0; padding: 4px; overflow-y: auto; overscroll-behavior: contain; list-style: none; scrollbar-width: thin; scrollbar-color: rgba(22, 12, 27, .26) transparent; }
+.reg-phone-list li { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 6px 10px; border-radius: var(--reg-radius-xs); font-size: var(--reg-fs-sm); cursor: pointer; }
+.reg-phone-list li > span { flex: 1; min-width: 0; }
+.reg-phone-list li > small { font-size: var(--reg-fs-sm); color: var(--reg-muted); font-variant-numeric: tabular-nums; }
+.reg-phone-list li.is-active { background: var(--reg-plum-tint); }
+.reg-phone-list li[aria-selected='true'] { font-weight: 700; color: var(--plum); }
+.reg-phone-list .reg-phone-none { cursor: default; color: var(--reg-muted); }
+@media (pointer: coarse) { .reg-phone-list li { min-height: 44px; } }
+/* The nationality: a button that looks like the other dropdowns and opens the list of countries with flags. */
+.reg-nationality { margin-top: 0; }
+.reg-nationality .reg-pick { display: flex; align-items: center; gap: 12px; text-align: left; cursor: pointer; }
+.reg-nationality .reg-pick > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reg-nationality .reg-pick > svg:last-child { flex: none; transition: transform var(--reg-fast) ease; }
+.reg-nationality .reg-pick[aria-expanded='true'] > svg:last-child { transform: rotate(180deg); }
+.reg-nationality .reg-phone-list { top: calc(var(--reg-control) + 14px); width: 100%; }
+.reg-nationality .reg-phone-list li > small { max-width: 50%; text-align: right; }
+.reg-nationality .reg-phone-list.is-up { top: auto; bottom: calc(100% + 6px); }
+.reg-nationality .reg-pick[aria-invalid='true'] { border-color: var(--reg-error); }
+.reg-flag-none { flex: none; width: 24px; color: var(--reg-muted); }
