@@ -33,8 +33,8 @@ No gradients, no glows, no coloured side stripes on cards. Cards are flat, with 
 ## Layout
 
 - **Header.** The first screen ("Before you begin") has the full header. On every step it is a slim bar: country,
-  progress ("N of 8 steps done · M in progress") and "Next: …". On phones the bar keeps only the country and the
-  progress line, so the step starts within the first screen.
+  progress ("N of 8 steps done · M in progress") and "Next: …". On phones the bar keeps only the country,
+  Sign out beside it, and the progress line, so the step starts within the first screen.
 - **Step list.** A rail on desktop, with one highlight that glides to the current step. On phones it folds into
   "Step N of 8 · All steps".
 - **Fields** are full width. Only true pairs sit side by side (`half: true` in `live.ts`): passport name and number,
@@ -42,6 +42,8 @@ No gradients, no glows, no coloured side stripes on cards. Cards are flat, with 
 
 ## Patterns
 
+- **No small labels above headings.** No capitals or step names over a title, in the portal or on the website; the home
+  page header is the one exception (24 Dec 2026). Say it in the heading, or as plain text below it.
 - **Few choices are radios.** A select with five options or fewer (and no "Other") shows as radios, so every option
   is seen at once (`asRadios` in `ui.tsx`). Short options sit in a row; longer ones stack.
 - **Measurements live in the option.** Shirt sizes read "M · chest 90 cm", not a separate chart.

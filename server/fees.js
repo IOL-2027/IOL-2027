@@ -49,8 +49,9 @@ export function defaultFeeCategory(country) {
 }
 
 export const defaultSettings = {
-  // POSN's signed fee table for IOL 2027 (19 August 2026). Each list is [first team, second team]; a country or
-  // territory that is not accredited registers one team only.
+  // The fee table of 24 December 2026, which replaces the one signed on 19 August 2026. Each list is [first team, second
+  // team]; a country or territory that is not accredited registers one team only. The website shows the same table
+  // (feeTable in src/siteData.ts): change both together.
   fees: {
     currency: 'USD',
     // Early bird until the end of this date (Bangkok time), then normal. An early-bird invoice is due on this
@@ -58,8 +59,8 @@ export const defaultSettings = {
     earlyBirdEnds: '2027-03-12',
     registrationEnds: '2027-04-30',
     teamFees: {
-      early_bird: { previous_host: [2200, 4400], accredited: [2475, 4950], non_accredited: [4950] },
-      normal: { previous_host: [2475, 4950], accredited: [2750, 5500], non_accredited: [5500] },
+      early_bird: { previous_host: [1840, 3680], accredited: [2070, 4140], non_accredited: [4140] },
+      normal: { previous_host: [2070, 4140], accredited: [2300, 4600], non_accredited: [4600] },
     },
     observerFee: 600,
     // Everyone shares a room unless they ask for a single one (Team Leaders and observers, in Team and observers).
@@ -95,8 +96,8 @@ export const defaultSettings = {
     // The transfer days (21 and 28 July) show beside this text, from the hotel nights (IOL Board, 21 Dec 2026).
     pickup: 'At several times through each day. We will email you the exact times once the transport plan is ready.',
     // Confirmed by the ceremonies team (feedback of 14 Dec 2026, v2): one of three. A notice for everyone, not a choice
-    // made per person in People (17 Dec 2026). Lines starting "- " show as a list.
-    dressCode: 'A member of the Thai royal family attends the opening ceremony. Everyone at the reception wears one of:\n- Business attire\n- National dress\n- The IOL 2027 jacket\nPictures of each, and the rest of the protocol, will be sent to you by email.',
+    // made per person in People (17 Dec 2026). Lines starting "- " show as a list. No shorts or sandals: meeting of 24 Dec 2026.
+    dressCode: 'A member of the Thai royal family attends the opening ceremony. Everyone at the reception wears one of:\n- Business attire\n- National dress\n- The IOL 2027 jacket\nNo shorts or sandals.\nPictures of each, and the rest of the protocol, will be sent to you by email.',
   },
   // The contacts on the back of every badge (format in badge-pdf.js parseBack). Numbers are from each place's own
   // website, October 2026; the hotel's still needs confirming with the hotel.

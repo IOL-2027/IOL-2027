@@ -33,6 +33,7 @@ import { registerAdminRoutes } from './admin.js'
 import { registerBadgeRoutes } from './badge-admin.js'
 import { registerContentRoutes, registerPublicContentRoutes } from './content.js'
 import { registerJobRoutes } from './jobs.js'
+import { registerVolunteerRoutes } from './volunteers.js'
 
 const port = Number(process.env.PORT || process.env.API_PORT || 4000)
 
@@ -1812,6 +1813,7 @@ app.post('/api/registration/check-in/scan', ...signedIn, requireRole('checkin_st
 registerAdminRoutes(app, { signedIn })
 registerBadgeRoutes(app, { signedIn })
 registerContentRoutes(app, { signedIn })
+registerVolunteerRoutes(app, { signedIn })
 
 app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Not found.')))
 

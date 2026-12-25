@@ -1,7 +1,7 @@
 // Form pieces shared by the national representative portal, sign-in screens and the staff back office.
 import { lazy, Suspense, useRef, useState, type ComponentType, type InputHTMLAttributes, type ReactNode } from 'react'
 import { Check, CircleAlert, Clock, Eye, EyeOff, Hourglass, LogOut } from 'lucide-react'
-import { ApiError, type User } from './api'
+import { ApiError, roleLabel, type User } from './api'
 import { mail, selectOptions, type Field } from './portalData'
 import type { PhoneProps } from './PhoneField'
 import { IdNumberField } from './IdNumberField'
@@ -208,8 +208,7 @@ export function Handoff({ id, title, who, when, know, meanwhile, action }: {
   const rows = [['Who', who], ['How long', when], ['You will know', know], ['Meanwhile', meanwhile]].filter(([, text]) => text)
   return (
     <section className="reg-handoff" id={id} aria-labelledby={`${id}-title`}>
-      <p className="reg-handoff-kicker"><Hourglass size={15} aria-hidden="true" />What happens now</p>
-      <h3 id={`${id}-title`}>{title}</h3>
+      <h3 id={`${id}-title`}><Hourglass size={20} aria-hidden="true" /><span>{title}</span></h3>
       <dl className="reg-handoff-rows">
         {rows.map(([label, text]) => <div key={String(label)}><dt>{label}</dt><dd>{text}</dd></div>)}
       </dl>
@@ -295,9 +294,10 @@ export function SessionBar({ user, onSignOut }: { user?: User | null; onSignOut?
     else onSignOut?.()
   }
   if (!user) return null
+  const staffRole = user.role === 'team_leader' || user.role === 'participant' ? '' : roleLabel[user.role]
   return (
     <div className="reg-head-session">
-      {user && <span className="reg-head-who">Signed in as <strong>{user.fullName || user.email}</strong></span>}
+      {user && <span className="reg-head-who">Signed in as <strong>{user.fullName || user.email}</strong>{staffRole && <span className="reg-head-role">, {staffRole}</span>}</span>}
       {user && onSignOut && <button type="button" className="reg-head-signout" onClick={signOut}><LogOut size={15} aria-hidden="true" />Sign out</button>}
     </div>
   )
@@ -305,13 +305,13 @@ export function SessionBar({ user, onSignOut }: { user?: User | null; onSignOut?
 
 /** The dark band that opens every signed-in page: what this is, whose it is, and (aside) where things stand. */
 /** `compact` keeps it short on phones, for pages that need their first screen (the badge scanner). */
-export function PageHead({ eyebrow, title, intro, session, aside, compact, children }: {
-  eyebrow: string; title: ReactNode; intro?: ReactNode; session?: ReactNode; aside?: ReactNode; compact?: boolean; children?: ReactNode
+export function PageHead({ title, intro, session, aside, compact, children }: {
+  title: ReactNode; intro?: ReactNode; session?: ReactNode; aside?: ReactNode; compact?: boolean; children?: ReactNode
 }) {
   return (
     <header className={`reg-head${compact ? ' reg-head-compact' : ''}`}>
       <div className="wrap">
-        <div className="reg-head-top"><p className="reg-head-eyebrow">{eyebrow}</p>{session}</div>
+        <div className="reg-head-top">{session}</div>
         <div className="reg-head-main">
           <div className="reg-head-title">
             <h1>{title}</h1>

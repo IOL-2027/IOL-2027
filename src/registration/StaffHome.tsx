@@ -1,12 +1,13 @@
 // The staff back office: a section list on the left, one section at a time on the right, opening on a home page
 // with what is waiting and quick actions. Each role sees only its sections; the API enforces the same rules (docs/ROLES.md).
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
-import { BarChart3, Banknote, Bus, CalendarClock, CreditCard, Download, GalleryHorizontal, Gavel, Globe2, HeartPulse, History, House, IdCardLanyard, Images, Inbox, Languages, ListTodo, Mail, QrCode, ShieldCheck, UserCog, Users } from 'lucide-react'
+import { BarChart3, Banknote, Bus, CalendarClock, CreditCard, Download, GalleryHorizontal, Gavel, Globe2, HandHeart, HeartPulse, History, House, IdCardLanyard, Images, Inbox, Languages, ListTodo, Mail, QrCode, ShieldCheck, UserCog, Users } from 'lucide-react'
 import { portalPath } from '../launch'
 import { roleLabel, type Role, type User } from './api'
 import Workspace from './Workspace'
 import { PageHead, daysBetween } from './ui'
 import Accounts from './staff/Accounts'
+import Applications from './staff/Applications'
 import Badges from './staff/Badges'
 import Contest from './staff/Contest'
 import Jury from './staff/Jury'
@@ -60,6 +61,8 @@ const sectionDefs: SectionDef[] = [
   { id: 'contest', label: 'Contest', group: 'Registration', icon: Languages, roles: ['jury_coordinator', 'registration_admin'] },
   // The jury and their observers, for the Jury coordinator too (meeting of 22 Dec 2026).
   { id: 'jury', label: 'Jury', group: 'Registration', icon: Gavel, roles: ['jury_coordinator', 'registration_admin'] },
+  // The website's volunteer form (meeting of 24 Dec 2026).
+  { id: 'applications', label: 'Volunteer applications', group: 'Registration', icon: HandHeart, roles: ['registration_admin'] },
   { id: 'invites', label: 'Invitation codes', group: 'Registration', icon: Mail, roles: ['registration_admin'] },
   { id: 'badges', label: 'Badges', group: 'Registration', icon: IdCardLanyard, roles: ['registration_admin'] },
   { id: 'welfare', label: 'Welfare', group: 'Registration', icon: HeartPulse, roles: ['welfare_staff'] },
@@ -124,11 +127,11 @@ export default function StaffHome({ user, onSessionEnd, session }: { user: User;
   }, [active])
 
   const head = role === 'participant'
-    ? <PageHead eyebrow="Participant" title="Your registration" session={session} />
+    ? <PageHead title="Your registration" session={session} />
     // The greeting and countdown only on Home; elsewhere a slim header, so the work starts near the top (review of 27 Nov 2026).
     : active === 'home' || !active
-      ? <PageHead eyebrow={`Back office · ${roleLabel[role]}`} title={`Hello, ${user.fullName}.`} intro="You see only the tools and data this role needs." session={session} aside={<Milestone />} />
-      : <PageHead eyebrow={`Back office · ${roleLabel[role]}`} title="IOL 2027 back office" session={session} compact />
+      ? <PageHead title={`Hello, ${user.fullName}.`} intro="You see only the tools and data this role needs." session={session} aside={<Milestone />} />
+      : <PageHead title="IOL 2027 back office" session={session} compact />
   const page = (body: ReactNode) => <>{head}<div className="reg-shell wrap">{body}</div></>
 
   if (role === 'participant') return page(<div className="reg-staff"><ParticipantPanel /></div>)
@@ -148,6 +151,7 @@ export default function StaffHome({ user, onSessionEnd, session }: { user: User;
     incomplete: () => <IncompletePanel onOpen={openCountry} />,
     transport: () => <TransportPanel canEdit={role === 'registration_admin' || isSuper} />,
     event: () => <EventSettingsPanel canEdit={role === 'registration_admin' || isSuper} />,
+    applications: () => <Applications />,
     invites: () => <Invites />,
     badges: () => <Badges />,
     welfare: () => <Welfare />,

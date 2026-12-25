@@ -8,6 +8,13 @@ export const registrationOpen: boolean = import.meta.env.VITE_REGISTRATION_OPEN 
 // builds with VITE_SHOW_PLACEHOLDER_PAGES=false until launch, so they are hidden there and shown everywhere else.
 export const placeholderPagesShown: boolean = import.meta.env.VITE_SHOW_PLACEHOLDER_PAGES !== 'false'
 
+// The Sponsors page, its menu links and the sponsor block on the home page appear by themselves on 1 March 2027,
+// Bangkok time, on every site; until then they are hidden (meeting of 23 Dec 2026). Nothing has to be deployed on the
+// day. To show them on another day, change this date. The sponsors are listed in confirmedSponsors in siteData.ts: the
+// ACL so far, with three or four more to be confirmed.
+const sponsorsFrom = '2027-03-01T00:00:00+07:00'
+export const sponsorsShown: boolean = Date.now() >= Date.parse(sponsorsFrom)
+
 // The registration portal is part of this site, under /portal (its own site until 30 Oct 2026). Every page in it
 // needs an account; before registration opens it only says when it opens.
 export const portalUrl = '/portal'

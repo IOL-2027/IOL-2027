@@ -57,7 +57,8 @@ export const eventText: Record<string, string> = {
   account_created: 'Created a staff account', account_disabled: 'Disabled an account', account_enabled: 'Enabled an account', password_reset: 'Reset their password',
   badges_issued: 'Issued badges', badge_new_qr: 'Gave a badge a new QR code', badges_print_file: 'Downloaded a badge print file', badges_marked_printed: 'Marked badges as printed',
   event_staff_added: 'Added staff badges', event_staff_updated: 'Changed a staff badge', event_staff_removed: 'Removed a staff badge',
-  email_retried: 'Tried an email again',
+  email_retried: 'Tried an email again', invite_codes_downloaded: 'Downloaded the invitation codes (PDF)',
+  volunteer_applications_downloaded: 'Downloaded the volunteer applications', volunteer_application_removed: 'Removed a volunteer application',
 }
 
 const settingName: Record<string, string> = { fees: 'Fees', guardianConsent: 'Guardian consent policy', invoice: 'Invoice and bank account', badges: 'Badge print cut-off' }
@@ -127,6 +128,7 @@ const purposeText: Record<string, string> = {
   invite_code: 'Invitation code', payment_proof_received: 'Proof received', finance_proof_alert: 'Proof alert to Finance',
   payment_confirmed: 'Payment confirmed', payment_proof_returned: 'Proof returned', registration_submitted: 'Registration submitted, with invoice',
   badges_issued: 'Badges', badges_updated: 'Badge update', daily_summary: 'Daily summary',
+  volunteer_application: 'Volunteer application received',
 }
 const statusText: Record<string, string> = { queued: 'Queued', sending: 'Sending', sent: 'Sent', retrying: 'Trying again', failed: 'Failed', skipped: 'Skipped' }
 
