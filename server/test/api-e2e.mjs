@@ -494,6 +494,13 @@ for (const direction of ['arrival', 'departure']) await volunteer.c.post(`/api/r
   check('a jury member cannot give an arrival before 21 July (400)', juryEarly.status === 400 && /dates of the Olympiad/.test(juryEarly.json?.error ?? ''), JSON.stringify([juryEarly.status, juryEarly.json]))
   await volunteer.c.patch(`/api/registration/travel/${arrival.id}`, { localDate: '2027-07-22' })
 }
+// Jury members are adults too (28 Dec 2026).
+{
+  const own = (await juror3.c.get(`/api/registration/delegations/${juror3.id}`)).json.members.find((m) => m.role === 'jury')
+  const teen = await juror3.c.patch(`/api/registration/members/${own.id}`, { dateOfBirth: '2007-07-22' })
+  check('a jury member under 20 on 21 July 2027 is refused (400)', teen.status === 400 && /Jury members must be adults under Thai law/.test(teen.json?.error ?? ''), JSON.stringify(teen.json))
+  check('…and one who turns 20 that day is accepted', (await juror3.c.patch(`/api/registration/members/${own.id}`, { dateOfBirth: '2007-07-21' })).status === 200)
+}
 // Jury members, volunteers and Team Leaders always sign the adults' form, whatever date of birth was typed; their
 // observers and the contestants by age (IOL Board, 26 Dec 2026: a jury member was given the minors' form).
 {
