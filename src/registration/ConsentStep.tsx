@@ -8,7 +8,7 @@
 import type { FormEvent } from 'react'
 import { Check, Download, FileText, Mail, Upload } from 'lucide-react'
 import type { DelegationData, Member } from './api'
-import { isOwnLeader, isSelf, roleToLabel, tellApart } from './live'
+import { adultRoles, isOwnLeader, isSelf, roleToLabel, tellApart } from './live'
 import { mail } from './portalData'
 import { Alert, Card, EmailName, Handoff } from './ui'
 
@@ -17,7 +17,7 @@ const AGE_DAY = '2027-07-21'
 export function consentForm(member: Member): 'adult' | 'under20' | null {
   if (!member.dateOfBirth) return null
   // Adults by their role, as on the server: always Form A, whatever date was typed (IOL Board, 26 Dec 2026).
-  if (['team_leader', 'jury', 'volunteer'].includes(member.role)) return 'adult'
+  if (adultRoles[member.role]) return 'adult'
   const [by, bm, bd] = member.dateOfBirth.slice(0, 10).split('-').map(Number)
   const [y, m, d] = AGE_DAY.split('-').map(Number)
   return y - by - (m < bm || (m === bm && d < bd) ? 1 : 0) >= 20 ? 'adult' : 'under20'

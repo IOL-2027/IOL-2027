@@ -122,7 +122,7 @@ export const requiredMemberColumns = {
 }
 
 /**
- * Ages (IOL Board, 21 Dec 2026): Team Leaders and volunteers are adults under Thai law, 20 or over, on the arrival day;
+ * Ages (IOL Board, 21 Dec 2026): Team Leaders, volunteers and jury members are adults under Thai law, 20 or over, on the arrival day;
  * contestants are under 20 on the day of the individual contest. Anyone younger than 8 on the arrival day is taken to be
  * a slip of the year (a Team Leader born in 2024 was saved in testing).
  */
@@ -130,6 +130,8 @@ export const ARRIVAL_DAY = '2027-07-21'
 export const INDIVIDUAL_CONTEST_DAY = '2027-07-23'
 export const ADULT_AGE = 20
 const YOUNGEST = 8
+/** Roles held by adults only: their age is checked, and their consent form is always the adults' (the jury: 28 Dec 2026). */
+export const ADULT_ROLES = { team_leader: 'Team Leaders', volunteer: 'Volunteers', jury: 'Jury members' }
 export function yearsOn(dateOfBirth, day) {
   const [by, bm, bd] = String(dateOfBirth).slice(0, 10).split('-').map(Number)
   const [y, m, d] = day.split('-').map(Number)
@@ -143,8 +145,8 @@ export function ageProblem(role, dateOfBirth) {
     const onContest = yearsOn(dateOfBirth, INDIVIDUAL_CONTEST_DAY)
     if (onContest >= ADULT_AGE) return { gap: 'date of birth (contestants must be under 20 on 23 July 2027)', message: `Date of birth: contestants must be under 20 on 23 July 2027, the day of the individual contest. This date makes them ${onContest}.` }
   }
-  if (role === 'team_leader' || role === 'volunteer') {
-    const who = role === 'team_leader' ? 'Team Leaders' : 'Volunteers'
+  const who = ADULT_ROLES[role]
+  if (who) {
     if (onArrival < ADULT_AGE && onArrival >= YOUNGEST) return { gap: `date of birth (${who.toLowerCase()} must be 20 or over on 21 July 2027)`, message: `Date of birth: ${who} must be adults under Thai law, 20 or over on 21 July 2027, the arrival day. This date makes them ${onArrival}.` }
   }
   if (onArrival < YOUNGEST) return { gap: 'date of birth (check the year)', message: `Date of birth: check the year. This date makes them ${Math.max(onArrival, 0)} on 21 July 2027.` }

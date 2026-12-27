@@ -126,9 +126,10 @@ export default function VolunteerForm() {
     <Field name="phone" label="Phone" hint="A number you can be reached on during the event." problem={problems.phone}>{(field) => <PhoneField key={phoneStart.home} id={field.id} name={field.name} value={phoneStart.value} label="Phone"
       home={phoneStart.home} describedBy={field['aria-describedby']} invalid={field['aria-invalid']} onEdit={() => solved('phone')} />}</Field>
     <Field name="languages" label="Languages you speak" hint="With your level in each, for example: Thai (first language), English (fluent)." problem={problems.languages} wide>{(field) => <input {...field} type="text" autoComplete="off" maxLength={300} />}</Field>
-    <div className={`vol-field vol-field-wide${problems.days ? ' has-problem' : ''}`} role="group" aria-labelledby="vol-days-label" aria-describedby={problems.days ? 'vol-days-problem' : undefined}>
+    <div className={`vol-field vol-field-wide${problems.days ? ' has-problem' : ''}`} role="group" aria-labelledby="vol-days-label" aria-describedby={`vol-days-hint${problems.days ? ' vol-days-problem' : ''}`}>
       <div className="vol-days-head"><span id="vol-days-label">Days you can help, July 2027</span>
         <button type="button" onClick={() => { setChosenDays(chosenDays.length === days.length ? [] : days.map((d) => d.day)); solved('days') }}>{chosenDays.length === days.length ? 'Clear all' : 'Choose all'}</button></div>
+      <p className="vol-hint" id="vol-days-hint">You must be available within these dates: 21 to 28 July 2027.</p>
       <div className="vol-days">{days.map(({ weekday, day }, i) => <label key={day}>
         <input id={i ? undefined : 'vol-days'} type="checkbox" name="days" value={day} checked={chosenDays.includes(day)} onChange={(e) => setChosenDays(e.target.checked ? [...chosenDays, day] : chosenDays.filter((d) => d !== day))} />
         <span>{weekday} <strong>{day}</strong></span></label>)}</div>
