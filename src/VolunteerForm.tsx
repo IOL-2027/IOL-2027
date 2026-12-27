@@ -2,7 +2,7 @@
 // (server/volunteers.js), which checks every answer again, keeps the CV and emails a confirmation. The fields are a first
 // version until the organisers confirm the final list.
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { ArrowRight, Check, CircleAlert } from 'lucide-react'
+import { ArrowRight, CalendarDays, Check, CircleAlert } from 'lucide-react'
 import nationalities from '../server/nationalities.json'
 import PhoneField from './registration/PhoneField'
 import { savedPhoneProblem } from './registration/phone'
@@ -14,9 +14,7 @@ const countries = nationalities.map((n) => n.name)
 
 type Problems = Record<string, string>
 /** In the order of the form, so the first problem is the first one down the page. */
-const order = ['fullName', 'email', 'age', 'organisation', 'country', 'phone', 'languages', 'days', 'cv', 'about', 'consent']
-/** 21 July 2027 is a Wednesday. */
-const days = ['Wed', 'Thu', 'Fri', 'Sat', 'Sun', 'Mon', 'Tue', 'Wed'].map((weekday, i) => ({ weekday, day: 21 + i }))
+const order = ['fullName', 'email', 'age', 'organisation', 'country', 'phone', 'languages', 'cv', 'about', 'consent']
 
 function check(form: FormData): Problems {
   const text = (name: string) => String(form.get(name) ?? '').trim()
@@ -30,7 +28,6 @@ function check(form: FormData): Problems {
   if (!/^\d{1,3}$/.test(text('age')) || Number(text('age')) > 100) out.age = 'Enter your age on 21 July 2027, in years.'
   else if (Number(text('age')) < 20) out.age = 'You must be 20 or over on 21 July 2027.'
   if (!text('languages')) out.languages = 'Enter the languages you speak.'
-  if (!form.getAll('days').length) out.days = 'Choose the days you can help.'
   if (!(cv instanceof File) || !cv.name) out.cv = 'Add your CV as a PDF.'
   else if (!/\.pdf$/i.test(cv.name) && cv.type !== 'application/pdf') out.cv = 'The file must be a PDF.'
   else if (cv.size > MAX_CV_BYTES) out.cv = 'Larger than 10 MB. Add a smaller PDF.'
@@ -62,7 +59,6 @@ export default function VolunteerForm() {
   const [failed, setFailed] = useState('')
   const [sending, setSending] = useState(false)
   const [sentTo, setSentTo] = useState('')
-  const [chosenDays, setChosenDays] = useState<number[]>([])
   // The phone's country code follows the country they live in, until they choose another.
   const [phoneStart, setPhoneStart] = useState({ home: '', value: '' })
   const formRef = useRef<HTMLFormElement>(null)
@@ -114,6 +110,8 @@ export default function VolunteerForm() {
 
   const count = Object.keys(problems).length
   return <form className="vol-form" ref={formRef} onSubmit={send} onChange={edited} noValidate>
+    {/* Volunteers are told the dates rather than choosing days (28 Dec 2026). */}
+    <p className="vol-dates"><CalendarDays size={22} aria-hidden="true" />You must be available from 21 to 28 July 2027.</p>
     <Field name="fullName" label="Full name" problem={problems.fullName}>{(field) => <input {...field} type="text" autoComplete="name" maxLength={120} />}</Field>
     <Field name="email" label="Email" problem={problems.email}>{(field) => <input {...field} type="email" autoComplete="email" maxLength={200} />}</Field>
     <Field name="age" label="Age on 21 July 2027" hint="Volunteers must be 20 or over on that day." problem={problems.age}>{(field) => <input {...field} type="text" inputMode="numeric" maxLength={3} autoComplete="off" />}</Field>
@@ -126,15 +124,6 @@ export default function VolunteerForm() {
     <Field name="phone" label="Phone" hint="A number you can be reached on during the event." problem={problems.phone}>{(field) => <PhoneField key={phoneStart.home} id={field.id} name={field.name} value={phoneStart.value} label="Phone"
       home={phoneStart.home} describedBy={field['aria-describedby']} invalid={field['aria-invalid']} onEdit={() => solved('phone')} />}</Field>
     <Field name="languages" label="Languages you speak" hint="With your level in each, for example: Thai (first language), English (fluent)." problem={problems.languages} wide>{(field) => <input {...field} type="text" autoComplete="off" maxLength={300} />}</Field>
-    <div className={`vol-field vol-field-wide${problems.days ? ' has-problem' : ''}`} role="group" aria-labelledby="vol-days-label" aria-describedby={`vol-days-hint${problems.days ? ' vol-days-problem' : ''}`}>
-      <div className="vol-days-head"><span id="vol-days-label">Days you can help, July 2027</span>
-        <button type="button" onClick={() => { setChosenDays(chosenDays.length === days.length ? [] : days.map((d) => d.day)); solved('days') }}>{chosenDays.length === days.length ? 'Clear all' : 'Choose all'}</button></div>
-      <p className="vol-hint" id="vol-days-hint">You must be available within these dates: 21 to 28 July 2027.</p>
-      <div className="vol-days">{days.map(({ weekday, day }, i) => <label key={day}>
-        <input id={i ? undefined : 'vol-days'} type="checkbox" name="days" value={day} checked={chosenDays.includes(day)} onChange={(e) => setChosenDays(e.target.checked ? [...chosenDays, day] : chosenDays.filter((d) => d !== day))} />
-        <span>{weekday} <strong>{day}</strong></span></label>)}</div>
-      <Below id="vol-days" problem={problems.days} />
-    </div>
     <Field name="cv" label="CV" hint="One PDF, up to 10 MB." problem={problems.cv} wide>{(field) => <input {...field} type="file" accept="application/pdf,.pdf" />}</Field>
     <Field name="about" label="About you (optional)" hint="Your experience with the IOL or similar events, and anything else the organisers should know." problem={problems.about} wide>{(field) => <textarea {...field} rows={5} maxLength={2000} />}</Field>
     <div className={`vol-field vol-field-wide${problems.consent ? ' has-problem' : ''}`}>

@@ -840,15 +840,15 @@ check('results staff is no longer a role (400)', (await S.superadmin.post('/api/
   const pdf = new Blob(['%PDF-1.4\n%test\n'], { type: 'application/pdf' })
   const send = (answers = {}, cv = pdf, name = 'my cv.pdf') => {
     const form = new FormData()
-    const all = { fullName: 'Mali Test', email: 'mali@iol2027.test', country: 'Thailand', phone: '081 234 5678', age: '24', organisation: 'Chulalongkorn University', languages: 'Thai (first language), English (fluent)', days: ['27', '21', '22', '23', '99'], about: 'Helped at the 2026 camp.\nHappy to do anything.', consent: 'yes', ...answers }
+    const all = { fullName: 'Mali Test', email: 'mali@iol2027.test', country: 'Thailand', phone: '081 234 5678', age: '24', organisation: 'Chulalongkorn University', languages: 'Thai (first language), English (fluent)', about: 'Helped at the 2026 camp.\nHappy to do anything.', consent: 'yes', ...answers }
     for (const [key, value] of Object.entries(all)) for (const one of [value ?? []].flat()) form.append(key, one)
     if (cv) form.append('cv', cv, name)
     return new Client().post('/api/volunteers/applications', undefined, { form })
   }
   const list = async () => (await S.admin.get('/api/admin/volunteer-applications')).json
   const before = (await list()).applications.length
-  const empty = await send({ fullName: ' ', email: 'nope', country: '', phone: '12', age: '', languages: '', days: [], consent: null }, null)
-  check('an empty volunteer form names every problem (400)', empty.status === 400 && ['fullName', 'email', 'country', 'phone', 'age', 'languages', 'days', 'cv', 'consent'].every((key) => empty.json.fields?.[key]), JSON.stringify(empty.json))
+  const empty = await send({ fullName: ' ', email: 'nope', country: '', phone: '12', age: '', languages: '', consent: null }, null)
+  check('an empty volunteer form names every problem (400)', empty.status === 400 && ['fullName', 'email', 'country', 'phone', 'age', 'languages', 'cv', 'consent'].every((key) => empty.json.fields?.[key]), JSON.stringify(empty.json))
   check('a volunteer of 19 is refused (400)', /20 or over/.test((await send({ age: '19' })).json?.fields?.age ?? ''))
   check('a CV that is not a PDF is refused (400)', (await send({}, new Blob(['hello'], { type: 'text/plain' }), 'cv.txt')).status === 400)
   check('a page renamed to .pdf is refused (400)', Boolean((await send({}, new Blob(['<html>'], { type: 'application/pdf' }))).json?.fields?.cv))
@@ -857,7 +857,7 @@ check('results staff is no longer a role (400)', (await S.superadmin.post('/api/
   check('a volunteer applies (201)', (await send()).status === 201)
   const first = (await list()).applications.find((a) => a.email === 'mali@iol2027.test')
   check('the application is listed, its phone read as a number of the country', first?.phone === '+66 81 234 5678' && first.ageOnArrival === 24 && first.cvFilename === 'my cv.pdf' && !('cvPath' in first) && !('senderHash' in first), JSON.stringify(first))
-  check('their days and languages are listed', first.days === '21 to 23 and 27 July' && /English/.test(first.languages) && first.organisation === 'Chulalongkorn University', JSON.stringify(first))
+  check('their languages are listed, and no days', !('days' in first) && !('availableDays' in first) && /English/.test(first.languages) && first.organisation === 'Chulalongkorn University', JSON.stringify(first))
   const mail = (await S.admin.get('/api/admin/email-deliveries')).json
   check('a confirmation email is recorded', JSON.stringify(mail).includes('volunteer_application'), JSON.stringify(mail).slice(0, 200))
   check('applying again with the same email replaces the first', (await send({ email: 'Mali@iol2027.test', fullName: 'Mali Test / มาลี' })).status === 201 && (await list()).applications.length === before + 1)
