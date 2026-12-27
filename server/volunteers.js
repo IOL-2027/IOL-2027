@@ -36,18 +36,6 @@ const cvUpload = multer({
   },
 })
 
-/** 21 to 28 July 2027: the days of the Olympiad. */
-const EVENT_DAYS = [21, 22, 23, 24, 25, 26, 27, 28]
-/** "21 to 28 July (every day)", "21 to 24 and 27 July". */
-function daysText(days) {
-  if (!days?.length) return ''
-  if (days.length === EVENT_DAYS.length) return '21 to 28 July (every day)'
-  const runs = []
-  for (const day of days) { const last = runs.at(-1); if (last && day === last[1] + 1) last[1] = day; else runs.push([day, day]) }
-  const words = runs.map(([from, to]) => (from === to ? String(from) : to === from + 1 ? `${from}, ${to}` : `${from} to ${to}`))
-  return `${words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words.at(-1)}` : words[0]} July`
-}
-
 /** Checks the form's answers. Every problem names its field, so the form can show each beside its own question. */
 function readApplication(body, file) {
   const problems = {}
@@ -71,13 +59,11 @@ function readApplication(body, file) {
   const organisation = read('organisation', 160).replace(/\s+/g, ' ')
   const languages = read('languages', 300).replace(/\s+/g, ' ')
   if (!languages) problems.languages = 'Enter the languages you speak.'
-  const days = EVENT_DAYS.filter((day) => [body.days ?? []].flat().map(String).includes(String(day)))
-  if (!days.length) problems.days = 'Choose the days you can help.'
   const about = read('about', 2000)
   if (!file?.buffer?.length) problems.cv = file ? 'This file is empty. Choose your CV again.' : 'Add your CV as a PDF.'
   else if (!file.buffer.subarray(0, 1024).includes('%PDF')) problems.cv = 'This PDF cannot be read. Export it again.'
   if (body.consent !== 'yes') problems.consent = 'Tick this box to send your application.'
-  return { problems, application: { fullName, email, phone, country, age, organisation: organisation || null, languages, days, about: about || null } }
+  return { problems, application: { fullName, email, phone, country, age, organisation: organisation || null, languages, about: about || null } }
 }
 
 const when = (date) => new Date(date).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Bangkok' })
@@ -97,7 +83,7 @@ function applicationPdf(a, cvFilename) {
   doc.moveDown(0.8)
   for (const [label, value] of [
     ['Email', a.email], ['Phone', formatPhone(a.phone)], ['Country', a.country], ['Age on 21 July 2027', String(a.age)],
-    ['University or workplace', a.organisation || 'Left blank'], ['Languages', a.languages], ['Days they can help', daysText(a.days)], ['CV', cvFilename], ['Sent', when(new Date())],
+    ['University or workplace', a.organisation || 'Left blank'], ['Languages', a.languages], ['CV', cvFilename], ['Sent', when(new Date())],
     ['About the applicant', a.about || 'Left blank'],
   ]) {
     doc.fillColor('#574e5c'); write(label, 'Regular', 10)
@@ -167,9 +153,10 @@ export function registerVolunteerRoutes(app, { signedIn }) {
       await withTransaction(async (client) => {
         await client.query('UPDATE volunteer_applications SET replaced_at = now() WHERE lower(email) = $1 AND replaced_at IS NULL', [a.email])
         await client.query(
+          // available_days is left empty: since 28 Dec 2026 the form tells people the dates (21 to 28 July) and asks for no days.
           `INSERT INTO volunteer_applications (full_name, email, phone, country, age_on_arrival, organisation, languages, available_days, about, cv_filename, cv_size, sender_hash, cv_path, application_path)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
-          [a.fullName, a.email, a.phone, a.country, a.age, a.organisation, a.languages, a.days, a.about, cvFilename, req.file.size, sender, ...paths],
+          [a.fullName, a.email, a.phone, a.country, a.age, a.organisation, a.languages, [], a.about, cvFilename, req.file.size, sender, ...paths],
         )
       })
     } catch (error) {
@@ -177,7 +164,7 @@ export function registerVolunteerRoutes(app, { signedIn }) {
       throw error
     }
     // The application is in whatever happens to the email; one that fails is tried again later.
-    const { subject, html } = buildVolunteerApplicationEmail({ ...a, phone: formatPhone(a.phone), days: daysText(a.days), cvFilename })
+    const { subject, html } = buildVolunteerApplicationEmail({ ...a, phone: formatPhone(a.phone), cvFilename })
     await sendEmail({ pool: requireDb(), to: a.email, subject, html, purpose: 'volunteer_application', retry: true })
       .catch((error) => console.error('volunteer application email failed', error.message))
     res.status(201).json({ received: true })
@@ -194,7 +181,7 @@ export function registerVolunteerRoutes(app, { signedIn }) {
   app.get('/api/admin/volunteer-applications', ...admin, asyncHandler(async (_req, res) => {
     const rows = await listed()
     res.json({
-      applications: camelizeRows(rows.map(({ cv_path, application_path, sender_hash, replaced_at, ...row }) => ({ ...row, phone: formatPhone(row.phone), days: daysText(row.available_days) }))),
+      applications: camelizeRows(rows.map(({ cv_path, application_path, sender_hash, replaced_at, available_days, ...row }) => ({ ...row, phone: formatPhone(row.phone) }))),
       downloads: parts(rows).map((group) => ({ from: group[0].number, to: group[group.length - 1].number, count: group.length })),
     })
   }))
@@ -207,8 +194,8 @@ export function registerVolunteerRoutes(app, { signedIn }) {
     const group = groups[part - 1]
     if (!group) throw new HttpError(404, 'There are no applications to download.')
     const root = `IOL 2027 volunteer applications${groups.length > 1 ? `, part ${part} of ${groups.length}` : ''}`
-    const header = ['Number', 'Name', 'Country', 'Age on 21 July 2027', 'Email', 'Phone', 'University or workplace', 'Languages', 'Days they can help', 'About', 'CV', 'Sent']
-    const lines = rows.map((a) => [a.number, a.full_name, a.country, a.age_on_arrival, a.email, formatPhone(a.phone), a.organisation, a.languages, daysText(a.available_days), a.about, a.cv_filename, when(a.created_at)])
+    const header = ['Number', 'Name', 'Country', 'Age on 21 July 2027', 'Email', 'Phone', 'University or workplace', 'Languages', 'About', 'CV', 'Sent']
+    const lines = rows.map((a) => [a.number, a.full_name, a.country, a.age_on_arrival, a.email, formatPhone(a.phone), a.organisation, a.languages, a.about, a.cv_filename, when(a.created_at)])
     const files = [{ name: `${root}/All applications.csv`, content: Buffer.from(`\ufeff${[header, ...lines].map((line) => line.map(csvCell).join(',')).join('\r\n')}\r\n`, 'utf8') }]
     // A file that cannot be read must not stop everyone else's download.
     const fetchFile = async (a, path, name) => {
