@@ -116,7 +116,9 @@ export type EventInfo = {
   pickup: string; dressCode: string; languagesLocked: boolean; travelLocked: boolean; peopleLocked: boolean
   earlyBirdEnds: string; registrationEnds: string
 }
-export type FormOptions = { diets: string[]; airports: string[]; travelWindow: { first: string; last: string } }
+/** The travel dates allowed. arrivalFirst is there for volunteers only, who are expected before the teams. */
+export type TravelWindow = { first: string; last: string; arrivalFirst?: string }
+export type FormOptions = { diets: string[]; airports: string[]; travelWindow: TravelWindow }
 export type DelegationData = {
   delegation: Delegation; fees: Fees; teams: Team[]; members: Member[]; travelRecords: TravelRecord[]
   payments: Payment[]; attachments: Attachment[]; guardianConsent: GuardianConsentPolicy; bank: BankDetails | null; feeRules: FeeRules

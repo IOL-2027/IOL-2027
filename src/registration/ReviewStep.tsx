@@ -65,7 +65,7 @@ export function ReviewSummary({ data }: { data: DelegationData }) {
         <h3 id="review-rooms-title"><BedDouble size={18} aria-hidden="true" />Rooms</h3>
         <dl className="reg-review-rows">
           <div><dt>Hotel nights</dt><dd>{noRoom ? 'No hotel room needed' : <>From the night of {longDate(event.hotelFirstNight)} to the night of {longDate(event.hotelLastNight)}</>}
-            <small>{noRoom ? 'You said you do not need a room. Change it in Name and room.' : 'Provided by the organisers. Other nights are yours to book and pay for.'}</small></dd></div>
+            <small>{noRoom ? 'You said you do not need a room. Change it in Name and room.' : data.delegation.kind === 'volunteer' ? `Provided by the organisers, who will email you about the nights before ${longDate(event.hotelFirstNight)}. Later nights are yours to book and pay for.` : 'Provided by the organisers. Other nights are yours to book and pay for.'}</small></dd></div>
           {country && <div><dt>Contestants’ rooms</dt><dd>{male} male, {female} female{otherGender ? `, ${otherGender} other or not given` : ''}
             <small>Contestants share twin rooms with someone of the same gender. We will do our best to pair them with a teammate, but this cannot be guaranteed.</small></dd></div>}
           <div><dt>Single rooms</dt><dd>{singles.length ? singles.join(', ') : 'None'}

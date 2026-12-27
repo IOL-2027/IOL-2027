@@ -1,5 +1,7 @@
 // End-to-end API checks against a running server. usage: BASE=http://localhost:4000 PW=... node api-test.mjs
 import fs from 'node:fs'
+import { consentFormKind } from '../consent-pdf.js'
+import { buildConsentFormsEmail } from '../email.js'
 const BASE = process.env.BASE ?? 'http://localhost:4000'
 const PW = process.env.PW
 let pass = 0, fail = 0
@@ -477,6 +479,37 @@ check('a photo must be a JPG or PNG (400)', (await volunteer.c.post(`/api/regist
 await volunteer.c.patch(`/api/registration/members/${vSelf.id}`, { ...details })
 await volunteer.c.patch(`/api/registration/delegations/${volunteer.id}`, { completedSteps: ['start', 'setup', 'people', 'welfare', 'travel'] })
 for (const direction of ['arrival', 'departure']) await volunteer.c.post(`/api/registration/delegations/${volunteer.id}/travel`, { direction, transport: 'own', localDate: direction === 'arrival' ? '2027-07-22' : '2027-07-28', localTime: '10:00', peopleIds: [vSelf.id] })
+// Volunteers are expected before the teams (IOL Board, 26 Dec 2026): only their arrival may be up to a week earlier.
+{
+  const trips = (await volunteer.c.get(`/api/registration/delegations/${volunteer.id}`)).json
+  const arrival = trips.travelRecords.find((t) => t.direction === 'arrival'), departure = trips.travelRecords.find((t) => t.direction === 'departure')
+  const jurorWindow = (await juror3.c.get(`/api/registration/delegations/${juror3.id}`)).json.options.travelWindow
+  check('a volunteer’s arrival dates begin on 14 July, a jury member’s on 21 July', trips.options.travelWindow.arrivalFirst === '2027-07-14' && jurorWindow.first === '2027-07-21' && !jurorWindow.arrivalFirst, JSON.stringify([trips.options.travelWindow, jurorWindow]))
+  const sooner = await volunteer.c.patch(`/api/registration/travel/${arrival.id}`, { localDate: '2027-07-17' })
+  check('a volunteer may arrive before the teams', sooner.status === 200 && sooner.json.travelRecord.localDate === '2027-07-17', JSON.stringify(sooner.json))
+  const tooSoon = await volunteer.c.patch(`/api/registration/travel/${arrival.id}`, { localDate: '2027-07-13' })
+  check('…but not more than a week before (400)', tooSoon.status === 400 && /14 July 2027 to 28 July 2027/.test(tooSoon.json?.error ?? ''), JSON.stringify(tooSoon.json))
+  check('a volunteer’s departure stays within the Olympiad (400)', (await volunteer.c.patch(`/api/registration/travel/${departure.id}`, { localDate: '2027-07-20' })).status === 400)
+  const juryEarly = await juror3.c.post(`/api/registration/delegations/${juror3.id}/travel`, { direction: 'arrival', transport: 'own', localDate: '2027-07-17', localTime: '10:00', peopleIds: [guest] })
+  check('a jury member cannot give an arrival before 21 July (400)', juryEarly.status === 400 && /dates of the Olympiad/.test(juryEarly.json?.error ?? ''), JSON.stringify([juryEarly.status, juryEarly.json]))
+  await volunteer.c.patch(`/api/registration/travel/${arrival.id}`, { localDate: '2027-07-22' })
+}
+// Jury members are adults too (28 Dec 2026).
+{
+  const own = (await juror3.c.get(`/api/registration/delegations/${juror3.id}`)).json.members.find((m) => m.role === 'jury')
+  const teen = await juror3.c.patch(`/api/registration/members/${own.id}`, { dateOfBirth: '2007-07-22' })
+  check('a jury member under 20 on 21 July 2027 is refused (400)', teen.status === 400 && /Jury members must be adults under Thai law/.test(teen.json?.error ?? ''), JSON.stringify(teen.json))
+  check('…and one who turns 20 that day is accepted', (await juror3.c.patch(`/api/registration/members/${own.id}`, { dateOfBirth: '2007-07-21' })).status === 200)
+}
+// Jury members, volunteers and Team Leaders always sign the adults' form, whatever date of birth was typed; their
+// observers and the contestants by age (IOL Board, 26 Dec 2026: a jury member was given the minors' form).
+{
+  const kinds = (dob) => ['jury', 'volunteer', 'team_leader', 'observer', 'contestant'].map((role) => consentFormKind({ role, date_of_birth: dob })).join()
+  check('only observers and contestants can be given the minors’ form', kinds('2026-12-10') === 'adult,adult,adult,under20,under20' && kinds('1990-01-01') === 'adult,adult,adult,adult,adult', kinds('2026-12-10'))
+  check('no form is ready without a date of birth', consentFormKind({ role: 'jury', date_of_birth: null }) === null)
+  const mail = (people) => buildConsentFormsEmail({ fullName: 'Anna', countryTerritory: 'IOL 2027 jury', people, url: 'https://example.org', kind: 'jury' }).html
+  check('a jury member’s email about the form does not mention parents', !/guardian/.test(mail([{ name: 'Anna', form: 'adult' }])) && !/guardian/.test(mail([{ name: 'Anna', form: 'adult' }, { name: 'Guest', form: 'adult' }])) && /guardian/.test(mail([{ name: 'Anna', form: 'adult' }, { name: 'Child', form: 'under20' }])))
+}
 // A Thai file name, and a Mac screenshot's narrow space, are kept as they are (the professor, 30 Nov 2026).
 const volForm = new FormData(); volForm.append('files', new Blob(['%PDF-1.4 signed'], { type: 'application/pdf' }), 'แบบฟอร์ม 10.26.39 AM.pdf')
 const volUp = await volunteer.c.post(`/api/registration/delegations/${volunteer.id}/consent-files`, undefined, { form: volForm })

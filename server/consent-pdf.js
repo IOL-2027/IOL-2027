@@ -1,5 +1,5 @@
 // Consent forms (meeting of 24 Nov 2026): the organisers' two forms, Form A for anyone 20 or over on the first day of
-// the Olympiad and Form B (a parent or guardian signs) for anyone younger. Adults under Thai law are 20 or over (IOL
+// the Olympiad and Form B (a parent or guardian signs) for anyone younger; Team Leaders, jury and volunteers sign Form A. Adults under Thai law are 20 or over (IOL
 // Board, 21 Dec 2026; the forms said 18 until then). The forms are the professor's HTML, printed
 // once to blank A4 PDFs (server/assets/consent, with layout.json saying where each field is). For each person the
 // server writes their name and country in and adds boxes that can be typed in and ticked: the signature, the date,
@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url'
 import fontkit from '@pdf-lib/fontkit'
 import { PDFDocument, rgb } from 'pdf-lib'
 import PDFKit from 'pdfkit'
+import { ADULT_ROLES } from './lib.js'
 
 const asset = (name) => fileURLToPath(new URL(`./assets/${name}`, import.meta.url))
 const layout = JSON.parse(readFileSync(asset('consent/layout.json'), 'utf8'))
@@ -45,9 +46,13 @@ export function ageOn(dateOfBirth, day = CONSENT_AGE_DAY) {
   return y - by - (m < bm || (m === bm && d < bd) ? 1 : 0)
 }
 
-/** Which form a person signs: 'adult', 'under20', or null while their date of birth is not in yet. */
+/**
+ * Which form a person signs: 'adult', 'under20', or null while their date of birth is not in yet. Roles held by adults
+ * only always sign Form A (IOL Board, 26 Dec 2026: a jury member was given the minors' form).
+ */
 export function consentFormKind(member) {
   if (!member.date_of_birth) return null
+  if (ADULT_ROLES[member.role]) return 'adult'
   return ageOn(member.date_of_birth) >= ADULT_AGE ? 'adult' : 'under20'
 }
 
