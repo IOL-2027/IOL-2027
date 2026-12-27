@@ -7,7 +7,7 @@ import { Done, FilterField, Note, Panel, Problem, TableWrap, day, errorText, use
 
 type Application = {
   id: string; number: number; fullName: string; email: string; phone: string; country: string; ageOnArrival: number
-  organisation: string | null; languages: string; days: string; about: string | null; cvFilename: string; cvSize: number; createdAt: string
+  organisation: string | null; languages: string; about: string | null; cvFilename: string; cvSize: number; createdAt: string
 }
 type Loaded = { applications: Application[]; downloads: { from: number; to: number; count: number }[] }
 
@@ -48,13 +48,13 @@ export default function Applications() {
       <Done message={done} />
       {data && (rows.length === 0 ? <Note>{applications.length ? 'No applications match.' : 'Nobody has applied yet.'}</Note> : (
         <TableWrap label="Volunteer applications">
-          <thead><tr><th scope="col">Name</th><th scope="col">Contact</th><th scope="col">Country</th><th scope="col">Can help</th><th scope="col">About</th><th scope="col">Sent</th></tr></thead>
+          <thead><tr><th scope="col">Name</th><th scope="col">Contact</th><th scope="col">Country</th><th scope="col">Languages</th><th scope="col">About</th><th scope="col">Sent</th></tr></thead>
           <tbody>{rows.map((a) => (
             <tr key={a.id}>
               <th scope="row">{a.fullName}<small>Number {a.number} · {a.ageOnArrival} years old on 21 July 2027{a.organisation && ` · ${a.organisation}`}</small></th>
               <td className="reg-contact"><a href={`mailto:${a.email}`}>{a.email}</a><small>{a.phone}</small></td>
               <td>{a.country}</td>
-              <td>{a.days}<small>{a.languages}</small></td>
+              <td>{a.languages}</td>
               <td>{a.about ? <details className="reg-about"><summary>Read</summary><p>{a.about}</p></details> : <span className="reg-muted">Left blank</span>}</td>
               <td>{day(a.createdAt)}
                 <div className="reg-row-actions">
