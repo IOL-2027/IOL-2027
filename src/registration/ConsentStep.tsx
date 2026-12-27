@@ -16,10 +16,15 @@ import { Alert, Card, EmailName, Handoff } from './ui'
 const AGE_DAY = '2027-07-21'
 export function consentForm(member: Member): 'adult' | 'under20' | null {
   if (!member.dateOfBirth) return null
+  // Adults by their role, as on the server: always Form A, whatever date was typed (IOL Board, 26 Dec 2026).
+  if (['team_leader', 'jury', 'volunteer'].includes(member.role)) return 'adult'
   const [by, bm, bd] = member.dateOfBirth.slice(0, 10).split('-').map(Number)
   const [y, m, d] = AGE_DAY.split('-').map(Number)
   return y - by - (m < bm || (m === bm && d < bd) ? 1 : 0) >= 20 ? 'adult' : 'under20'
 }
+
+/** Whether a parent or guardian may have to sign: in a country's delegation, or when someone's form is Form B. */
+export const guardianSigns = (data: DelegationData) => data.delegation.kind === 'country' || data.members.some((m) => consentForm(m) === 'under20')
 
 export const consentFiles = (data: DelegationData) => data.attachments.filter((a) => a.kind === 'consent_form').sort((a, b) => a.createdAt.localeCompare(b.createdAt))
 export const consentUnanswered = (data: DelegationData) => data.members.filter((m) => m.photoConsent === null || m.photoConsent === undefined)
@@ -48,6 +53,7 @@ export function ConsentStep({ data, busy, country, error, onUpload, onRemove, on
   const fileOf = (m: Member) => files.find((f) => f.memberId === m.id)
   const combined = files.filter((f) => !f.memberId || !people.some((m) => m.id === f.memberId))
   const withForm = people.filter((m) => fileOf(m)).length
+  const guardian = guardianSigns(data)
   // Only one person, the one registering: the form and the answer are in the first person.
   const self = !country && people.length === 1
   // The row of the person registering: a representative who leads a team, a jury member or a volunteer.
@@ -70,15 +76,15 @@ export function ConsentStep({ data, busy, country, error, onUpload, onRemove, on
       <div className="reg-cards">
         {!self && !files.length && (
           <Handoff id="consent-handoff" title="Consent for personal data and photos / video recordings"
-            who="Each person signs their own form; for anyone under 20 on 21 July 2027, a parent or guardian signs."
-            when="Collecting the signatures can take a week or two, especially where parents sign."
+            who={`Each person signs their own form${guardian ? '; for anyone under 20 on 21 July 2027, a parent or guardian signs' : ''}.`}
+            when={`Collecting the signatures can take a week or two${guardian ? ', especially where parents sign' : ''}.`}
             know={<>When the signed forms are back with you: upload each one on that person’s row in part 1, then tick each person’s answer in part 2. Both parts are needed to submit.</>}
             meanwhile={<>The forms are in your inbox too, in <EmailName subject={mail.consentForms} />. Everything here is saved, so you can sign out and come back with the signed forms.</>} />
         )}
         <Card id="consent-forms" number={1} done={self ? files.length > 0 : people.length > 0 && (withForm === people.length || combined.length > 0)} title={self ? 'Your form: download, sign, upload' : 'Each person’s form: download, sign, upload'}
           intro={self
             ? 'The form covers the photos, videos and personal data of IOL 2027. Your name is already filled in: type the rest in on a computer or tablet, or print it, sign it and take a photo. Then upload it beside the download.'
-            : 'Each form covers the photos, videos and personal data of IOL 2027, with the person’s name and country already filled in. Anyone under 20 on 21 July 2027 needs a parent or guardian to sign. The forms can be typed in on a computer or tablet, or printed, signed and photographed. Upload each signed form on the same row, so you can see whose are still missing.'}>
+            : `Each form covers the photos, videos and personal data of IOL 2027, with the person’s name and country already filled in.${guardian ? ' Anyone under 20 on 21 July 2027 needs a parent or guardian to sign.' : ''} The forms can be typed in on a computer or tablet, or printed, signed and photographed. Upload each signed form on the same row, so you can see whose are still missing.`}>
           <p className="reg-consent-status">
             <Mail size={18} aria-hidden="true" />
             <span>{d.consentFormsEmailedAt
@@ -149,7 +155,7 @@ export function ConsentStep({ data, busy, country, error, onUpload, onRemove, on
               : 'Does each person consent to the use and publication of photographs and video recordings in which they appear for the purposes stated above?'}</strong></p>
             {!self && (
               <ul>
-                <li>For anyone under 20, a parent or guardian gives consent: please ask them.</li>
+                {guardian && <li>For anyone under 20, a parent or guardian gives consent: please ask them.</li>}
                 <li>Anyone who does not consent can step out of group photos.</li>
               </ul>
             )}

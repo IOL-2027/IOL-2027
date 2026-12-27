@@ -301,7 +301,8 @@ export function teamRecord(team: Team, data: DelegationData): PortalRecord {
       { label: 'Contestants', value: contestants.join(', ') || 'None assigned yet', help: contestants.length ? undefined : 'Assign contestants to this team in People.' },
     ],
     fields: [
-      { label: 'Team name', value: team.name },
+      // The Board's wording (26 Dec 2026).
+      { label: 'Team name', value: team.name, help: 'It should be clear from the team name which country the team represents.' },
       { label: 'Team contest language', value: team.contestLanguage ?? '', kind: 'select', options: languageOptions(team.contestLanguage ?? ''), disabled: data.event.languagesLocked, help: languageHelp(data, 'One language for the whole team’s paper. Not in the list? Email the organisers.') },
     ],
   }
@@ -342,7 +343,11 @@ export function tripRecord(direction: 'arrival' | 'departure', trip: TravelRecor
   // The organisers' transfers run on one day each way, at several times (meeting of 15 Dec 2026): choosing the
   // transfer fixes the date, shown greyed out so the day is plain; your own way, any date.
   const transferDay = transferDays(event)[direction]
-  const transport = mode ?? trip?.transport ?? 'organisers'
+  // Volunteers are expected before the teams (IOL Board, 26 Dec 2026), when there is no airport pickup: an arrival of
+  // theirs starts as their own way, and its dates begin earlier.
+  const early = direction === 'arrival' ? options.travelWindow.arrivalFirst : undefined
+  const window = { first: early ?? options.travelWindow.first, last: options.travelWindow.last }
+  const transport = mode ?? trip?.transport ?? (early ? 'own' : 'organisers')
   // People are ticked by their record, never by name: two may share one, and a name with a comma in it was read as two
   // people and dropped from the trip (23 Dec 2026).
   const nameOf = Object.fromEntries(members.map((m) => [m.id, tellApart(m, data)]))
@@ -357,7 +362,7 @@ export function tripRecord(direction: 'arrival' | 'departure', trip: TravelRecor
   // Saved with the organisers' transfer before it ran on one day only: to be changed to your own way, or another date.
   const wrongDay = Boolean(trip && trip.transport === 'organisers' && trip.localDate && trip.localDate !== transferDay)
   // Saved before travel dates were kept within the Olympiad, 21 to 28 July 2027 (IOL Board, 21 Dec 2026).
-  const outside = Boolean(trip?.localDate && (trip.localDate < options.travelWindow.first || trip.localDate > options.travelWindow.last))
+  const outside = Boolean(trip?.localDate && (trip.localDate < window.first || trip.localDate > window.last))
   const complete = tripComplete(trip) && !wrongDay && !outside
   const missing = trip && !complete ? missingTripFields(direction, { ...trip, transport }) : []
   const changes = event.travelLocked ? `Closed on ${longDate(event.travelDeadline)}: email the organisers to change a flight` : `Open until ${longDate(event.travelDeadline)}`
@@ -367,7 +372,7 @@ export function tripRecord(direction: 'arrival' | 'departure', trip: TravelRecor
     label: `${direction === 'arrival' ? 'Arrival' : 'Departure'}${number ? ` ${number}` : ''}`,
     meta: complete ? `${trip!.transport === 'own' ? 'Own way' : trip!.flightServiceNumber} · ${new Date(`${trip!.localDate}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}` : 'Add after booking',
     status: complete ? 'complete' : 'later',
-    issue: wrongDay ? `Transfer runs on ${longDate(transferDay)} only` : outside ? 'Date outside 21–28 July' : trip && !complete ? 'Incomplete' : undefined,
+    issue: wrongDay ? `Transfer runs on ${longDate(transferDay)} only` : outside ? `Date outside ${Number(window.first.slice(8))}–${Number(window.last.slice(8))} July` : trip && !complete ? 'Incomplete' : undefined,
     missing: missing.length ? missing : undefined,
     facts: own ? [{ label: 'Changes', value: changes }] : direction === 'arrival'
       ? [
@@ -383,7 +388,7 @@ export function tripRecord(direction: 'arrival' | 'departure', trip: TravelRecor
     fields: [
       { label: transportLabel(direction), value: transportChoices[direction][own ? 1 : 0], kind: 'radio', options: transportChoices[direction], disabled: event.travelLocked,
         help: direction === 'arrival'
-          ? `The organisers meet flights at Suvarnabhumi (BKK) and Don Mueang (DMK) on ${longDate(transferDay)} only, at several times through the day. Arriving on another day? Choose your own way.`
+          ? `The organisers meet flights at Suvarnabhumi (BKK) and Don Mueang (DMK) on ${longDate(transferDay)} only, at several times through the day. ${early ? 'Volunteers are expected before that day: to arrive earlier, choose your own way.' : 'Arriving on another day? Choose your own way.'}`
           : `The organisers take everyone to Suvarnabhumi (BKK) and Don Mueang (DMK) on ${longDate(transferDay)} only, at several times through the day. Leaving on another day? Choose your own way.` },
       // The airport and the flight first, then the date and time side by side (UX overhaul, 17 Dec 2026).
       // On your own way they are hidden rather than gone, so changing your mind keeps what was typed.
@@ -393,8 +398,8 @@ export function tripRecord(direction: 'arrival' | 'departure', trip: TravelRecor
         { label: 'Flight number', hidden: own, value: trip?.flightServiceNumber ?? '', disabled: event.travelLocked,
           help: direction === 'arrival' ? 'The last leg of the journey: the flight that lands in Bangkok. For example TG 661.' : 'The first leg of the journey: the flight that leaves Bangkok. For example TG 660.' },
       ],
-      { label: 'Date', value: own ? trip?.localDate ?? '' : transferDay, kind: 'date', half: true, min: options.travelWindow.first, max: options.travelWindow.last, disabled: event.travelLocked || !own,
-        help: own ? `The day you ${direction === 'arrival' ? 'reach the hotel' : 'leave the hotel'}, from 21 to 28 July 2027.` : `Fixed: the organisers’ ${direction === 'arrival' ? 'pickup' : 'drop-off'} runs on this day only.` },
+      { label: 'Date', value: own ? trip?.localDate ?? '' : transferDay, kind: 'date', half: true, min: window.first, max: window.last, disabled: event.travelLocked || !own,
+        help: own ? `The day you ${direction === 'arrival' ? 'reach the hotel' : 'leave the hotel'}, from ${Number(window.first.slice(8))} to ${Number(window.last.slice(8))} July 2027.` : `Fixed: the organisers’ ${direction === 'arrival' ? 'pickup' : 'drop-off'} runs on this day only.` },
       { label: 'Time', value: trip?.localTime?.slice(0, 5) ?? '', kind: 'time', half: true, disabled: event.travelLocked,
         help: own ? `About when you ${direction === 'arrival' ? 'reach the hotel' : 'leave the hotel'}, Bangkok time.` : `Bangkok local time when the flight ${direction === 'arrival' ? 'lands' : 'leaves'}.` },
       { label: 'People on this trip', value: chosen.join(','), kind: 'checkboxes', options: members.map((m) => m.id), optionLabels: nameOf, unavailable, disabled: event.travelLocked,

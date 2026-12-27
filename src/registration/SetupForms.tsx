@@ -420,7 +420,7 @@ export function SelfSetup({ data, locked, submitted = false, busy, error, dirty,
         </Card>
 
         <Card id="self-room" title="Hotel room"
-          intro={`The organisers provide a room from the night of ${longDate(data.event.hotelFirstNight)} to the night of ${longDate(data.event.hotelLastNight)}.${jury ? '' : ' If you live in Bangkok, you may not need one.'}`}>
+          intro={`The organisers provide a room from the night of ${longDate(data.event.hotelFirstNight)} to the night of ${longDate(data.event.hotelLastNight)}.${jury ? '' : ' Volunteers are expected earlier: the organisers will email you about the nights before that. If you live in Bangkok, you may not need a room.'}`}>
           <fieldset className={`reg-field reg-field-wide${errors['self-room-0'] ? ' has-error' : ''}`} disabled={locked}>
             <legend>Do you need a hotel room?</legend>
             {errors['self-room-0'] && <p className="reg-error"><CircleAlert size={16} aria-hidden="true" />{errors['self-room-0']}</p>}
