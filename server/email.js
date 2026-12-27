@@ -432,18 +432,24 @@ export function buildReminderEmail({ fullName, countryTerritory, title, lead, de
 /**
  * The consent forms (meeting of 24 Nov 2026), one PDF for each person, attached: Form A for anyone 20 or over on 21 July
  * 2027, Form B, signed by a parent or guardian, for anyone younger. Sent once People is complete, and again on request.
+ * A jury member or volunteer registering alone is written to about their own form, and parents are mentioned only when
+ * someone's form needs one (IOL Board, 26 Dec 2026).
  */
 export function buildConsentFormsEmail({ fullName, countryTerritory, people, url, again = false, kind = 'country' }) {
   const subject = `Consent forms to sign — IOL 2027`
-  const preview = `${people.length} consent ${people.length === 1 ? 'form' : 'forms'} for ${countryTerritory}, attached.`
+  const self = kind !== 'country' && people.length === 1
+  const guardian = people.some((person) => person.form === 'under20')
+  const preview = self ? 'Your consent form, attached.' : `${people.length} consent ${people.length === 1 ? 'form' : 'forms'} for ${countryTerritory}, attached.`
   const rows = people.map((person) => `<li>${esc(person.name)}: ${person.form === 'under20' ? 'Form B, signed by a parent or guardian' : 'Form A, signed by themselves'}</li>`).join('')
   const body = `
     ${h1('Consent forms to sign')}
     ${p(`Hi ${esc(fullName || 'there')},`)}
-    ${p(`${again ? 'Here again are' : 'Here are'} the consent forms for <strong style="color:${C.ink}">${esc(countryTerritory)}</strong>, one for each person, with their name and country already filled in. They cover the photos, videos and personal data of IOL 2027.`)}
+    ${self ? `${p(`${again ? 'Here again is' : 'Here is'} your consent form, with your name already filled in. It covers the photos, videos and personal data of IOL 2027.`)}
+    ${p('Please sign it yourself. The form can be filled in on a computer or tablet, or printed, signed by hand and photographed.')}
+    ${p('Then upload the signed form in the portal and tick whether you consent. The registration can be submitted once it is in.')}` : `${p(`${again ? 'Here again are' : 'Here are'} the consent forms for <strong style="color:${C.ink}">${esc(countryTerritory)}</strong>, one for each person, with their name and country already filled in. They cover the photos, videos and personal data of IOL 2027.`)}
     <ul style="margin:0 0 16px;padding-left:20px;font-size:15px;line-height:1.6;color:${C.ink}">${rows}</ul>
-    ${p('Please pass each form on to be signed. Anyone under 20 on 21 July 2027 needs a parent or guardian to sign. The forms can be filled in on a computer or tablet, or printed, signed by hand and photographed.')}
-    ${p('Then upload the signed forms in the portal, as one file or several, and tick for each person whether they consent. The registration can be submitted once they are in.')}
+    ${p(`Please pass each form on to be signed.${guardian ? ' Anyone under 20 on 21 July 2027 needs a parent or guardian to sign.' : ''} The forms can be filled in on a computer or tablet, or printed, signed by hand and photographed.`)}
+    ${p('Then upload the signed forms in the portal, as one file or several, and tick for each person whether they consent. The registration can be submitted once they are in.')}`}
     ${button('Go to Consent forms', url)}
     ${p('Questions? Reply to this email.', SMALL)}
   `

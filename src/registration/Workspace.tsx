@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { ArrowLeft, ArrowRight, BedDouble, Bus, CalendarClock, Check, CheckCheck, CircleAlert, Clock, Copy, Download, FileText, Info, Lock, Mail, Plus, Send, Upload, UserPlus, X } from 'lucide-react'
 import { api, ApiError, type DelegationData, type DelegationKind, type EmailsData, type Member, type SentEmail, type TravelRecord } from './api'
 import { mail, personFieldGroups, sections, type Field, type PortalRecord, type Section, type SectionId } from './portalData'
-import { ConsentStep, consentDone, consentFiles, consentUnanswered } from './ConsentStep'
+import { ConsentStep, consentDone, consentFiles, consentUnanswered, guardianSigns } from './ConsentStep'
 import { ReviewSummary } from './ReviewStep'
 import { ACCESS_ANSWER, ACCESS_DETAILS, consentFor, DIET_ANSWER, DIET_LIST, dietOf, isOwnLeader, listNames, missingPersonFields, missingTripFields, needsFoodDetails, OFFICIAL_NAME, ownNameKey, personFields, roleFromLabel, sameNameAs, tellApart, personPayload, personRecord, photoFor, teamRecord, transferDays, transportChoices, transportLabel, tripComplete, tripPayload, tripRecord } from './live'
 import { FeeTable, InvoiceDetails, SelfSetup, TeamSetup, UnsavedNote, invoiceProblems, readInvoices, usd, type SetupBody } from './SetupForms'
@@ -111,7 +111,7 @@ function stepsFor(kind: DelegationKind, owes: boolean) {
       : s.id === 'start' ? { ...s, intro: 'Registration happens in a few short steps. You can stop at any point and come back later.' }
       // Volunteers mostly live in or near Bangkok and come on their own (review of 27 Nov 2026): flights are optional.
       : s.id === 'travel' ? (kind === 'volunteer'
-        ? { ...s, required: false, intro: 'Only if you fly in for IOL 2027. Living in or near Bangkok and coming on your own? There is nothing to add here: skip this step.' }
+        ? { ...s, required: false, intro: 'Only if you fly in for IOL 2027. Volunteers are expected before the teams, who arrive on 21 July 2027: the organisers will confirm your day by email. Living in or near Bangkok and coming on your own? There is nothing to add here: skip this step.' }
         : { ...s, intro: 'Your arrival and departure, added once your flights are booked. You need both, even if you make your own way to the hotel.' })
       : s.id === 'welfare' ? { ...s, intro: 'Check what the organisers will work from, built from Your details and Travel, and add any requests.' }
       : s.id === 'consent' ? { ...s, intro: kind === 'jury' ? 'A signed form about the photos, videos and personal data of IOL 2027, for you and your observer if you bring one, then a tick for each answer.' : 'A signed form about the photos, videos and personal data of IOL 2027, then a tick for your answer.' }
@@ -1370,7 +1370,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     { title: 'Before the Olympiad', steps: [
       { key: 'letters', title: 'Invitation letters', detail: !owesFor(data) ? 'For visa applications, if you need one: sent by email after you submit.' : paymentStatus === 'approved' ? 'Your payment is confirmed, so letters for visa applications follow by email.' : 'One for each person, sent once the payment is confirmed.', state: 'after', label: 'Later' },
       { key: 'badges', title: 'QR badges', detail: badgesSent ? `Emailed to ${d.teamLeaderEmail}${badgesSentOn ? ` on ${dayOf(badgesSentOn)}` : ''}. Check ${country ? 'each name' : 'your name'} on ${country ? 'them' : 'it'}.` : badgesDue ? <>Everything is in, so {country ? 'they are' : 'it is'} on {country ? 'their' : 'its'} way: <EmailName subject={mail.badges(country, d.countryTerritory)} />.</> : kind === 'volunteer' ? 'Emailed to you as a PDF once your registration is submitted.' : !owesFor(data) ? 'Emailed to you as PDFs once you submit and your arrival and departure are in.' : 'Emailed to you as PDFs once the payment is confirmed and everyone’s arrival and departure are in.', state: badgesSent ? 'done' : 'after', label: badgesSent ? 'Sent' : badgesDue ? 'On its way' : 'Later', to: 'badges' },
-      { key: 'arrival', title: 'Arrival in Bangkok', detail: 'From 21 July 2027. Badges are scanned at the arrival desk.', state: 'after', label: 'Later' },
+      { key: 'arrival', title: 'Arrival in Bangkok', detail: `${kind === 'volunteer' ? 'Before the teams, who arrive on 21 July 2027.' : 'From 21 July 2027.'} Badges are scanned at the arrival desk.`, state: 'after', label: 'Later' },
     ] },
   ]
 
@@ -1467,7 +1467,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   const withUs: { key: string; text: ReactNode; to?: SectionId }[] = []
   if (owesFor(data) && (!payment || payment.status === 'awaiting_proof')) withYou.push({ key: 'transfer', to: 'payment', text: <>The bank transfer{country && data.fees.tier === 'early_bird' ? <> (by {longDate(ev.earlyBirdEnds)} for the early bird rate)</> : <> (by {longDate(country ? ev.registrationEnds : data.fees.dueDate)})</>}, then its proof uploaded in Payment.</> })
   if (payment?.status === 'rejected') withYou.push({ key: 'reproof', to: 'payment', text: 'A new proof of payment: the last one was returned.' })
-  if (peopleOpen && consentFiles(data).length === 0 && data.members.length > 0) withYou.push({ key: 'consent', to: 'consent', text: country || data.members.length > 1 ? 'The signed consent forms (a parent or guardian signs for anyone under 20 on 21 July 2027).' : 'Your signed consent form.' })
+  if (peopleOpen && consentFiles(data).length === 0 && data.members.length > 0) withYou.push({ key: 'consent', to: 'consent', text: guardianSigns(data) ? 'The signed consent forms (a parent or guardian signs for anyone under 20 on 21 July 2027).' : data.members.length > 1 ? 'The signed consent forms, yours and your observer’s.' : 'Your signed consent form.' })
   if (travelOutstanding && data.members.length > 0) withYou.push({ key: 'flights', to: 'travel', text: <>Flights, once booked: everyone on an arrival and a departure by {longDate(ev.travelDeadline)}.</> })
   if (paymentStatus === 'awaiting_review') withUs.push({ key: 'finance', to: 'payment', text: <>Your proof of payment is being verified{proofDay ? ` (uploaded ${proofDay})` : ''}, typically within 5 business days. Then <EmailName subject={mail.paymentConfirmed} />.</> })
   if (badgesDue && !badgesSent) withUs.push({ key: 'badges', to: 'badges', text: <>Your QR badges are on their way: <EmailName subject={mail.badges(country, d.countryTerritory)} />.</> })
@@ -2091,9 +2091,16 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
           )}
 
           {activeId === 'travel' && (
-            <Fold folded={data.travelRecords.length > 0} summary="Hotel nights, airport transfers and the flights deadline">
-            <Card id="travel-info" title="Hotel nights and airport transfers">
+            <Fold folded={data.travelRecords.length > 0} summary={kind === 'volunteer' ? 'When to arrive, hotel nights, airport transfers and the flights deadline' : 'Hotel nights, airport transfers and the flights deadline'}>
+            <Card id="travel-info" title={kind === 'volunteer' ? 'When to arrive, hotel nights and airport transfers' : 'Hotel nights and airport transfers'}>
               <ul className="reg-info-tiles">
+                {/* Volunteers come before the teams (IOL Board, 26 Dec 2026). */}
+                {kind === 'volunteer' && <li>
+                  <CalendarClock size={20} aria-hidden="true" />
+                  <p className="reg-info-label">When to arrive</p>
+                  <p className="reg-info-fact">Before the teams, who arrive on 21 July 2027</p>
+                  <p>Volunteers are expected earlier than everyone else. The organisers will confirm your day by email. The opening ceremony is on the morning of 22 July.</p>
+                </li>}
                 <li>
                   <BedDouble size={20} aria-hidden="true" />
                   <p className="reg-info-label">Hotel nights</p>
@@ -2101,7 +2108,9 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
                     ? <><p className="reg-info-fact">No hotel room</p><p>You said you do not need a hotel room, so none is booked for you.</p></>
                     : <><p className="reg-info-fact">From the night of {longDate(ev.hotelFirstNight)} to the night of {longDate(ev.hotelLastNight)}</p>
                       <p>Check-out is the following morning.</p>
-                      <p>Arriving earlier or leaving later? Please book and pay for those nights yourself: they are outside the official programme and not the organisers’ responsibility.</p></>}
+                      {kind === 'volunteer'
+                        ? <p>The organisers will email you about the nights before {longDate(ev.hotelFirstNight)}. Leaving later? Please book and pay for those nights yourself: they are outside the official programme and not the organisers’ responsibility.</p>
+                        : <p>Arriving earlier or leaving later? Please book and pay for those nights yourself: they are outside the official programme and not the organisers’ responsibility.</p>}</>}
                 </li>
                 <li>
                   <Bus size={20} aria-hidden="true" />
@@ -2111,12 +2120,12 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
                   <p>At Suvarnabhumi (BKK) and Don Mueang (DMK) only. {ev.pickup}</p>
                   <p>Arriving or leaving on another day, or at another airport? Please make your own way to and from the hotel.</p>
                 </li>
-                <li>
+                {kind !== 'volunteer' && <li>
                   <CalendarClock size={20} aria-hidden="true" />
                   <p className="reg-info-label">Opening ceremony</p>
                   <p className="reg-info-fact">The morning of 22 July</p>
                   <p>If you arrive after 21 July, you may miss it.</p>
-                </li>
+                </li>}
                 <li>
                   <Clock size={20} aria-hidden="true" />
                   <p className="reg-info-label">Flights deadline</p>
