@@ -1049,7 +1049,7 @@ html.viewer-open{overflow:hidden}
 .vol-check input{flex-shrink:0;width:22px;height:22px;margin:2px 0 0;accent-color:var(--plum)}
 .vol-check+.vol-hint{margin:6px 0 0 34px}
 .vol-extra{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
-.vol-days-head{grid-row:1/span 2;display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin-bottom:10px;font-size:16px;font-weight:700;line-height:1.4}
+.vol-days-head{grid-row:1;display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin-bottom:5px;font-size:16px;font-weight:700;line-height:1.4}
 .vol-days-head button{padding:4px 0;border:0;background:none;color:var(--plum);font-size:15px;font-weight:600;text-decoration:underline;text-underline-offset:4px;cursor:pointer}
 .vol-days{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px}
 .vol-days label{position:relative;cursor:pointer}

@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url'
 import fontkit from '@pdf-lib/fontkit'
 import { PDFDocument, rgb } from 'pdf-lib'
 import PDFKit from 'pdfkit'
+import { ADULT_ROLES } from './lib.js'
 
 const asset = (name) => fileURLToPath(new URL(`./assets/${name}`, import.meta.url))
 const layout = JSON.parse(readFileSync(asset('consent/layout.json'), 'utf8'))
@@ -45,12 +46,13 @@ export function ageOn(dateOfBirth, day = CONSENT_AGE_DAY) {
   return y - by - (m < bm || (m === bm && d < bd) ? 1 : 0)
 }
 
-/** Roles held by adults only: their form is always Form A (IOL Board, 26 Dec 2026: a jury member was given the minors' form). */
-const ADULT_ROLES = ['team_leader', 'jury', 'volunteer']
-/** Which form a person signs: 'adult', 'under20', or null while their date of birth is not in yet. */
+/**
+ * Which form a person signs: 'adult', 'under20', or null while their date of birth is not in yet. Roles held by adults
+ * only always sign Form A (IOL Board, 26 Dec 2026: a jury member was given the minors' form).
+ */
 export function consentFormKind(member) {
   if (!member.date_of_birth) return null
-  if (ADULT_ROLES.includes(member.role)) return 'adult'
+  if (ADULT_ROLES[member.role]) return 'adult'
   return ageOn(member.date_of_birth) >= ADULT_AGE ? 'adult' : 'under20'
 }
 

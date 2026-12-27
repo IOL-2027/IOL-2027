@@ -38,22 +38,26 @@ const yearsOn = (dateOfBirth: string, day: string) => {
   const [y, m, d] = day.split('-').map(Number)
   return y - by - (m < bm || (m === bm && d < bd) ? 1 : 0)
 }
+/** Roles held by adults only (the jury too, 28 Dec 2026), as on the server: 20 or over on arrival, and always consent Form A. */
+export const adultRoles: Partial<Record<MemberRole, string>> = { team_leader: 'Team Leaders', volunteer: 'Volunteers', jury: 'Jury members' }
 /** What is wrong with a date of birth for this role, if anything. */
 export function ageProblem(role: MemberRole, dateOfBirth?: string | null) {
   if (!dateOfBirth) return null
   const onArrival = yearsOn(dateOfBirth, ARRIVAL_DAY)
   if (role === 'contestant' && yearsOn(dateOfBirth, INDIVIDUAL_CONTEST_DAY) >= 20) return 'Contestants must be under 20 on 23 July 2027, the day of the individual contest.'
-  if ((role === 'team_leader' || role === 'volunteer') && onArrival < 20 && onArrival >= 8) return `${role === 'team_leader' ? 'Team Leaders' : 'Volunteers'} must be adults under Thai law: 20 or over on 21 July 2027, the arrival day.`
+  const who = adultRoles[role]
+  if (who && onArrival < 20 && onArrival >= 8) return `${who} must be adults under Thai law: 20 or over on 21 July 2027, the arrival day.`
   if (onArrival < 8) return 'This date of birth makes them younger than 8 on 21 July 2027.'
   return null
 }
 /** The dates of birth a role can have, for the calendar: contestants under 20 on 23 July 2027, adults 20 or over on 21 July 2027. */
 const birthRange = (role: MemberRole) => (role === 'contestant' ? { min: '2007-07-24', max: '2019-07-21' }
-  : role === 'team_leader' || role === 'volunteer' ? { min: '1920-01-01', max: '2007-07-21' } : { min: '1920-01-01', max: '2019-07-21' })
+  : adultRoles[role] ? { min: '1920-01-01', max: '2007-07-21' } : { min: '1920-01-01', max: '2019-07-21' })
 const birthHelp: Partial<Record<MemberRole, string>> = {
   contestant: 'Contestants must be under 20 on 23 July 2027, the day of the individual contest. It also decides their consent form: anyone under 20 on 21 July 2027 needs a parent or guardian to sign.',
   team_leader: 'Team Leaders must be adults under Thai law: 20 or over on 21 July 2027, the arrival day.',
   volunteer: 'Volunteers must be adults under Thai law: 20 or over on 21 July 2027, the arrival day.',
+  jury: 'Jury members must be adults under Thai law: 20 or over on 21 July 2027, the arrival day.',
 }
 
 /** The one tick of the Thai national field. */
