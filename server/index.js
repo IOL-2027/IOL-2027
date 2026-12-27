@@ -116,6 +116,10 @@ const AIRPORTS = ['Suvarnabhumi Airport (BKK)', 'Don Mueang Airport (DMK)']
 // Arrivals and departures fall within the Olympiad, 21 to 28 July 2027 (IOL Board, 21 Dec 2026): the date is the day
 // someone reaches or leaves the hotel, so those who come early or stay on still give a date in this window.
 const TRAVEL_WINDOW = { first: '2027-07-21', last: '2027-07-28' }
+// Volunteers are expected before the teams (IOL Board, 26 Dec 2026). The day is not settled, so their arrival may be up
+// to a week earlier; their departure stays within the Olympiad like everyone's.
+const VOLUNTEER_ARRIVAL_FROM = '2027-07-14'
+const travelWindow = (kind) => (kind === 'volunteer' ? { ...TRAVEL_WINDOW, arrivalFirst: VOLUNTEER_ARRIVAL_FROM } : TRAVEL_WINDOW)
 const ORGANISER_TRAVEL_WINDOW = { first: '2027-07-07', last: '2027-08-11' }
 /** The days of the organisers' airport transfers: arrivals on the first hotel night, departures the day after the last. */
 const transferDays = (event) => {
@@ -490,7 +494,7 @@ app.get('/api/registration/delegations/:delegationId', ...signedIn, delegationAc
     guardianConsent: settings.guardianConsent,
     // Deadlines and wording shown beside the steps, and the choices People and Travel offer.
     event: { ...settings.event, languagesLocked: pastDay(settings.event.languageLock), travelLocked: pastDay(settings.event.travelDeadline), peopleLocked: pastDay(settings.event.peopleDeadline), earlyBirdEnds: settings.fees.earlyBirdEnds, registrationEnds: settings.fees.registrationEnds },
-    options: { diets: DIET_OPTIONS, airports: AIRPORTS, travelWindow: TRAVEL_WINDOW },
+    options: { diets: DIET_OPTIONS, airports: AIRPORTS, travelWindow: travelWindow(delegation.kind) },
     bank: settings.invoice.bank,
     teams: camelizeRows(teams.rows),
     members: camelizeRows(members.rows.map((m) => ({ ...filterMember(m, req.user.role), needs_guardian_consent: needsGuardianConsent(m, settings.guardianConsent) }))),
@@ -1441,8 +1445,15 @@ async function checkTrip(req, body, existing = null) {
   }
   // Travelling your own way, too, stays within the Olympiad (IOL Board, 21 Dec 2026). Organisers may record a date
   // a little outside it, for the rare case they have agreed by email.
-  const allowed = isAdmin(req) ? ORGANISER_TRAVEL_WINDOW : TRAVEL_WINDOW
-  if (date && (date < allowed.first || date > allowed.last)) throw new HttpError(400, `Choose a date from ${longDate(allowed.first)} to ${longDate(allowed.last)}, the dates of the Olympiad: the day you reach or leave the hotel.`)
+  let allowed = ORGANISER_TRAVEL_WINDOW
+  let early = false
+  if (!isAdmin(req)) {
+    const { kind } = (await query('SELECT kind FROM delegations WHERE id = $1', [existing?.delegation_id ?? req.params.delegationId])).rows[0]
+    const { first, last, arrivalFirst } = travelWindow(kind)
+    early = direction === 'arrival' && Boolean(arrivalFirst)
+    allowed = { first: early ? arrivalFirst : first, last }
+  }
+  if (date && (date < allowed.first || date > allowed.last)) throw new HttpError(400, `Choose a date from ${longDate(allowed.first)} to ${longDate(allowed.last)}${early ? '' : ', the dates of the Olympiad'}: the day you reach or leave the hotel.`)
   return transport
 }
 
