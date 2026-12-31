@@ -60,6 +60,13 @@ export const stageLabel: Record<string, string> = {
   registered: 'Registered, not paid', payment_review: 'Payment under review', paid: 'Paid', badge_issued: 'Badge issued', checked_in: 'Checked in',
 }
 
+export type WelfareNotes = { diet?: string[] | null; foodAllergyNotes?: string | null; medicalAccessibilityNotes?: string | null; contestAccessNotes?: string | null }
+/** The food options someone ticked; "No special diet" is an answer, not one of them. */
+export const specialDiet = (p: WelfareNotes) => (p.diet ?? []).filter((option) => option !== 'No special diet')
+const quiet = (text?: string | null) => !text || /^(no restrictions|no special requirements)$/i.test(text.trim())
+/** Whether the Welfare team has something to read about this person: food, health, or help in the contests. */
+export const hasWelfareNotes = (p: WelfareNotes) => specialDiet(p).length > 0 || !quiet(p.foodAllergyNotes) || !quiet(p.medicalAccessibilityNotes) || !quiet(p.contestAccessNotes)
+
 /** A table that scrolls sideways on phones; focusable so keyboard users can scroll it too. */
 export function TableWrap({ label, children }: { label: string; children: ReactNode }) {
   return <div className="reg-table-wrap" role="region" aria-label={`${label} table`} tabIndex={0}><table className="reg-table">{children}</table></div>

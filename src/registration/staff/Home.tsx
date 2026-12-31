@@ -4,8 +4,8 @@ import type { ComponentType, ReactNode } from 'react'
 import { ArrowRight, Banknote, Check, CreditCard, Download, Globe2, HeartPulse, Mail, QrCode, Search, UserCog } from 'lucide-react'
 import { portalPath } from '../../launch'
 import type { Role } from '../api'
-import { eventText } from './Records'
-import { Panel, Problem, useLoad, when } from './common'
+import { actorText, eventText } from './Records'
+import { Panel, Problem, hasWelfareNotes, useLoad, when, type WelfareNotes } from './common'
 
 type Count = { status: string; count: number }
 type Dashboard = { registration: Count[]; invites: Count[]; stages: Count[]; proofsWaiting: number; invitesNotSent: number; emailsFailed: number }
@@ -43,7 +43,7 @@ export default function Home({ role, sections, onGo }: { role: Role; sections: s
   const seesTotals = can('registration_admin', 'finance_admin', 'viewer')
   const dashboard = useLoad<Dashboard>(seesTotals ? '/api/admin/dashboard' : null)
   const scans = useLoad<{ people: { stage: string }[] }>(role === 'checkin_staff' ? '/api/admin/people' : null)
-  const welfare = useLoad<{ people: { foodAllergyNotes?: string | null; medicalAccessibilityNotes?: string | null }[] }>(role === 'welfare_staff' ? '/api/admin/welfare' : null)
+  const welfare = useLoad<{ people: WelfareNotes[] }>(role === 'welfare_staff' ? '/api/admin/welfare' : null)
   const activity = useLoad<{ events: AuditEvent[] }>(can('registration_admin') ? '/api/admin/audit?limit=5' : null)
 
   const d = dashboard.data
@@ -60,7 +60,7 @@ export default function Home({ role, sections, onGo }: { role: Role; sections: s
     tasks.push({ key: 'checkin', count: waiting, text: waiting === 1 ? 'person with a badge, not checked in yet' : 'people with a badge, not checked in yet', clear: 'Nobody is waiting to check in', action: { label: 'Open the badge scanner', href: portalPath('/check-in') } })
   }
   if (welfare.data) {
-    const notes = welfare.data.people.filter((p) => p.foodAllergyNotes || p.medicalAccessibilityNotes).length
+    const notes = welfare.data.people.filter(hasWelfareNotes).length
     tasks.push({ key: 'welfare', count: notes, text: notes === 1 ? 'person with food or medical notes to read' : 'people with food or medical notes to read', clear: 'No food or medical notes yet', action: { label: 'Open the welfare list', go: 'welfare' } })
   }
   const loading = ([[dashboard, seesTotals], [scans, role === 'checkin_staff'], [welfare, role === 'welfare_staff']] as const)
@@ -139,7 +139,7 @@ export default function Home({ role, sections, onGo }: { role: Role; sections: s
                   : <ol className="reg-activity">
                     {activity.data.events.map((e) => (
                       <li key={e.id}>
-                        <p><strong>{e.actorName ?? 'Someone'}</strong> {(eventText[e.eventType] ?? e.eventType.replace(/_/g, ' ')).replace(/^\w/, (c) => c.toLowerCase())}{e.countryTerritory ? <span> · {e.countryTerritory}</span> : null}</p>
+                        <p><strong>{actorText(e)}</strong> {(eventText[e.eventType] ?? e.eventType.replace(/_/g, ' ')).replace(/^\w/, (c) => c.toLowerCase())}{e.countryTerritory ? <span> · {e.countryTerritory}</span> : null}</p>
                         <time dateTime={e.createdAt}>{when(e.createdAt)}</time>
                       </li>
                     ))}
