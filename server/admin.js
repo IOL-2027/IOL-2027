@@ -152,13 +152,17 @@ async function juryOverview() {
 /* Invitation codes                                                    */
 /* ------------------------------------------------------------------ */
 
-const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789' // no 0/O or 1/I, which are easy to misread
+// A code is random from end to end and says nothing about its country, so nobody can work out one country's code from
+// another's (31 Dec 2026; it used to start with the country's letters). Without vowels, so that no code spells a word,
+// and without 0/O and 1/I, which are easy to misread: 4.9 billion possible codes.
+const CODE_LETTERS = 'BCDFGHJKLMNPQRSTVWXZ'
+const CODE_CHARS = `${CODE_LETTERS}23456789`
+const randomFrom = (chars, length) => Array.from({ length }, () => chars[crypto.randomInt(chars.length)]).join('')
+const newInviteCode = () => `IOL2027-${randomFrom(CODE_LETTERS, 3)}-${randomFrom(CODE_CHARS, 4)}`
 
-function newInviteCode(country) {
-  const letters = country.replace(/\(.*?\)/g, '').normalize('NFD').replace(/[^A-Za-z]/g, '').toUpperCase().padEnd(3, 'X').slice(0, 3)
-  const suffix = Array.from({ length: 4 }, () => CODE_CHARS[crypto.randomInt(CODE_CHARS.length)]).join('')
-  return `IOL2027-${letters}-${suffix}`
-}
+// Test codes stay in use beside the real ones until registration opens. Their country's name ends in "(TEST)", which
+// makes it a different name; lists and counts of codes to send out leave them aside.
+const REAL_CODE = `country_territory NOT ILIKE '%(TEST)%'`
 
 async function sendInvite(invite, actorId) {
   if (invite.status !== 'active') throw new HttpError(409, 'Only active, unused codes can be sent.')
@@ -193,8 +197,8 @@ export function registerAdminRoutes(app, { signedIn }) {
       query('SELECT travel_status AS status, count(*)::int AS count FROM delegations GROUP BY 1 ORDER BY 1'),
       query('SELECT role AS status, count(*)::int AS count FROM members GROUP BY 1 ORDER BY 1'),
       query(`SELECT count(*)::int AS count FROM payments WHERE status = 'awaiting_review'`),
-      query('SELECT status, count(*)::int AS count FROM invite_codes GROUP BY 1 ORDER BY 1'),
-      query(`SELECT count(*)::int AS count FROM invite_codes WHERE status = 'active' AND sent_at IS NULL`),
+      query(`SELECT status, count(*)::int AS count FROM invite_codes WHERE NOT shared AND (status <> 'active' OR ${REAL_CODE}) GROUP BY 1 ORDER BY 1`),
+      query(`SELECT count(*)::int AS count FROM invite_codes WHERE status = 'active' AND NOT shared AND sent_at IS NULL AND ${REAL_CODE}`),
       // Emails kept for retrying that gave up; the email log can try them again.
       query(`SELECT count(*)::int AS count FROM email_deliveries WHERE status = 'failed' AND message IS NOT NULL`),
       peopleRows(),
@@ -333,7 +337,7 @@ export function registerAdminRoutes(app, { signedIn }) {
 
   // Every country's code that has not been used yet, as a PDF for the secretariat to pass on (meeting of 24 Dec 2026).
   app.get('/api/admin/invites/codes.pdf', ...signedIn, requireRole('registration_admin'), asyncHandler(async (req, res) => {
-    const invites = (await query(`SELECT country_territory, accredited_organisation, code FROM invite_codes WHERE status = 'active' AND NOT shared ORDER BY country_territory`)).rows
+    const invites = (await query(`SELECT country_territory, accredited_organisation, code FROM invite_codes WHERE status = 'active' AND NOT shared AND ${REAL_CODE} ORDER BY country_territory`)).rows
     if (!invites.length) throw new HttpError(404, 'There are no unused country codes to print.')
     await insertAudit(requireDb(), { actorAccountId: req.user.id, eventType: 'invite_codes_downloaded', entityType: 'invite_code', details: { count: invites.length } })
     res.set('Content-Type', 'application/pdf')
@@ -343,19 +347,19 @@ export function registerAdminRoutes(app, { signedIn }) {
 
   app.post('/api/admin/invites', ...signedIn, requireRole('registration_admin'), asyncHandler(async (req, res) => {
     // One code shared by all jury members, and one by all volunteers (IOL Board, 16 Nov 2026): each person who is given
-    // it creates their own account. Only one of each is active at a time.
+    // it creates their own account. Only one of each is active at a time, not counting the test codes.
     if (['jury', 'volunteer'].includes(req.body.kind)) {
       const kind = req.body.kind
       const name = kind === 'jury' ? 'IOL 2027 jury' : 'IOL 2027 volunteers'
       const created = await withTransaction(async (client) => {
-        const taken = await client.query(`SELECT 1 FROM invite_codes WHERE kind = $1 AND status = 'active'`, [kind])
+        const taken = await client.query(`SELECT 1 FROM invite_codes WHERE kind = $1 AND status = 'active' AND ${REAL_CODE}`, [kind])
         if (taken.rowCount) throw new HttpError(409, `There is already an active ${kind} code. Revoke it first to make a new one.`)
         let inserted
         for (let attempt = 0; !inserted && attempt < 5; attempt++) {
           inserted = (await client.query(
             `INSERT INTO invite_codes (code, country_territory, status, created_by_account_id, fee_category, max_teams, kind, shared)
              VALUES ($1, $2, 'active', $3, 'accredited', 1, $4, true) ON CONFLICT (code) DO NOTHING RETURNING *`,
-            [newInviteCode(kind === 'jury' ? 'Jury' : 'Volunteers'), name, req.user.id, kind],
+            [newInviteCode(), name, req.user.id, kind],
           )).rows[0]
         }
         if (!inserted) throw new HttpError(500, 'Could not create a unique code. Try again.')
@@ -389,7 +393,7 @@ export function registerAdminRoutes(app, { signedIn }) {
           inserted = (await client.query(
             `INSERT INTO invite_codes (code, country_territory, accredited_organisation, contact_email, status, created_by_account_id, fee_category, max_teams)
              VALUES ($1, $2, $3, $4, 'active', $5, $6, $7) ON CONFLICT (code) DO NOTHING RETURNING *`,
-            [newInviteCode(row.country), row.country, row.organisation, row.email, req.user.id, row.category, row.category === 'non_accredited' ? 1 : 2],
+            [newInviteCode(), row.country, row.organisation, row.email, req.user.id, row.category, row.category === 'non_accredited' ? 1 : 2],
           )).rows[0]
         }
         if (!inserted) throw new HttpError(500, 'Could not create a unique code. Try again.')
@@ -428,7 +432,7 @@ export function registerAdminRoutes(app, { signedIn }) {
     const status = req.body.status ?? invite.status
     if (!['active', 'revoked'].includes(status)) throw new HttpError(400, 'Status must be active or revoked.')
     if (status === 'active' && invite.status === 'revoked') {
-      const other = await query(`SELECT 1 FROM invite_codes WHERE id <> $1 AND status IN ('active', 'used') AND (lower(country_territory) = lower($2) OR (shared AND kind = $3))`, [invite.id, invite.country_territory, invite.kind])
+      const other = await query(`SELECT 1 FROM invite_codes WHERE id <> $1 AND status IN ('active', 'used') AND lower(country_territory) = lower($2)`, [invite.id, invite.country_territory])
       if (other.rowCount) throw new HttpError(409, invite.shared ? `There is already another active ${invite.kind} code.` : 'This country already has another active or used code.')
     }
     const email = 'contactEmail' in req.body ? optionalString(req.body.contactEmail)?.toLowerCase() ?? null : invite.contact_email
