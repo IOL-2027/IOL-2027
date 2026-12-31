@@ -570,6 +570,14 @@ const owing = (await S.finance.get('/api/admin/delegations')).json.delegations
 check('a volunteer owes nothing, a jury member with an observer does', owing.find((d) => d.id === volunteer.id)?.paymentStatus === 'nothing_to_pay' && owing.find((d) => d.id === juror.id)?.paymentStatus !== 'nothing_to_pay'
   && owing.filter((d) => d.kind === 'country').every((d) => d.paymentStatus !== 'nothing_to_pay'), JSON.stringify(owing.filter((d) => d.kind !== 'country').map((d) => [d.kind, d.paymentStatus])))
 check('the statistics count them apart from the proofs still to come', (await S.admin.get('/api/admin/dashboard')).json.payment.find((p) => p.status === 'nothing_to_pay')?.count === owing.filter((d) => d.paymentStatus === 'nothing_to_pay').length)
+// Countries on their own, and travel by who still has to give a date (1 Jan 2027).
+const totals = (await S.admin.get('/api/admin/dashboard')).json, listed = (kind) => owing.filter((d) => (d.kind === 'country') === (kind === 'country'))
+check('the statistics count the countries without the jury members and volunteers', listed('others').length > 0 && totals.countries.total === listed('country').length
+  && totals.countries.submitted === listed('country').filter((d) => d.registrationStatus === 'submitted').length && totals.registration.reduce((n, r) => n + r.count, 0) === owing.length, JSON.stringify([totals.countries, totals.registration]))
+const travelOf = (id) => owing.find((d) => d.id === id)?.travelStatus
+check('travel is complete once everyone has an arrival and a departure, and not started without a trip', travelOf(thaiId) === 'complete' && owing.some((d) => d.travelStatus === 'fill_later' && !d.submittedAt), JSON.stringify(owing.map((d) => [d.countryTerritory, d.kind, d.travelStatus])))
+check('the statistics and the files say the same', totals.travel.every((t) => owing.filter((d) => d.travelStatus === t.status).length === t.count)
+  && (await S.admin.get('/api/admin/exports/summary')).text.split('\n').some((row) => row.startsWith('Thailand') && row.includes(',complete,')))
 const welfareCsv = await S.welfare.get('/api/admin/exports/welfare')
 check('welfare CSV has no passport column', welfareCsv.status === 200 && !welfareCsv.text.includes('Passport'))
 check('spreadsheet formulas are neutralised in CSV', welfareCsv.text.includes("'=HYPERLINK"), welfareCsv.text.slice(0, 300))

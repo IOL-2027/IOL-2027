@@ -63,6 +63,7 @@ export const stageLabel: Record<string, string> = {
 /** Payment in the same words everywhere, those of the Payments page. */
 const paymentLabels: Record<string, string> = { awaiting_proof: 'Waiting for proof', awaiting_review: 'Waiting for review', approved: 'Approved', rejected: 'Returned', nothing_to_pay: 'Nothing to pay' }
 export const paymentLabel = (status: string) => paymentLabels[status] ?? human(status)
+export const travelLabel = (status: string) => (status === 'fill_later' ? 'Not started' : human(status))
 export const roleName = (role: string) => (role === 'team_leader' ? 'Team Leader' : role === 'jury' ? 'Jury member' : human(role))
 
 export type WelfareNotes = { diet?: string[] | null; foodAllergyNotes?: string | null; medicalAccessibilityNotes?: string | null; contestAccessNotes?: string | null }
