@@ -82,13 +82,11 @@ These exist **only on the development environment**. Team Leaders sign in at htt
 | Viewer | `viewer@iol2027.web.app` | |
 | Super admin | `superadmin@iol2027.web.app` | |
 
-**Password:** all test accounts share one password, stored in Google Secret Manager as `iol2027-test-account-password` in project `iol2027`. Read it with:
+**Passwords.** On the shared system each staff account has had its own password since 31 December 2026. They are stored together as JSON in Google Secret Manager, as `iol2027-staff-passwords` in project `iol2027`, and the organisers hand each team its own. The country and participant accounts in the table (`@iol2027.test`) were deleted there on the same day; they exist only in a local database after `npm run db:seed-test`, where every account uses the password given in `TEST_ACCOUNT_PASSWORD`.
 
-```bash
-gcloud secrets versions access latest --secret=iol2027-test-account-password --project=iol2027
-```
+**Do not run `db:seed-test` against the shared database.** It would delete the registrations made with test codes and set every staff account back to one shared password.
 
-It is never committed to the repository. Recreate or reset the accounts with `npm run db:seed-test` (see `server/README.md`).
+Passwords are never committed to the repository. Recreate or reset the local accounts with `npm run db:seed-test` (see `server/README.md`).
 
 ### Demo walkthrough: the whole flow with two accounts
 
