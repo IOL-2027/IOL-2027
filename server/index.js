@@ -18,8 +18,8 @@ import { invoicePdf } from './invoice-pdf.js'
 import { badgeQrDataUrl, findBadge, issueBadge, missingTravel, sendBadgesIfSettled } from './badges.js'
 import {
   DELEGATION_ADMINS, DELEGATION_READERS, HttpError,
-  checkPasswordRules, createSession, destroySession, filterMember, hashPassword, loginBlocked, recordLogin,
-  requireAuth, requireRequestHeader, requireRole, requireVerified, sessionMiddleware, verifyPassword,
+  checkPasswordRules, createSession, destroySession, filterMember, hashPassword, loginBlocked, recordLogin, recordWrongCode,
+  requireAuth, requireRequestHeader, requireRole, requireVerified, sessionMiddleware, verifyPassword, wrongCodesBlocked,
 } from './auth.js'
 import { cleanPhone } from './phone.js'
 import { checkPassportNumber, checkThaiId, cleanNationality } from './identity.js'
@@ -206,7 +206,13 @@ app.get('/api/registration/options', (_req, res) => {
 // "ananya@chula.ac.th" becomes "a•••••@chula.ac.th": enough for the code holder to recognise the account.
 const maskEmail = (email) => `${email[0]}•••••${email.slice(email.indexOf('@'))}`
 
-app.post('/api/registration/invite/verify', asyncHandler(async (req, res) => {
+/** Stops an address that has tried many wrong invitation codes, here and at sign-up. */
+const limitWrongCodes = asyncHandler(async (req, _res, next) => {
+  if (await wrongCodesBlocked(requireDb(), req.ip)) throw new HttpError(429, 'Too many wrong codes. Try again in 15 minutes.')
+  next()
+})
+
+app.post('/api/registration/invite/verify', limitWrongCodes, asyncHandler(async (req, res) => {
   const code = requiredString(req.body.code, 'invite code').toUpperCase()
   const invite = (await query(
     `SELECT i.code, i.country_territory, i.accredited_organisation, i.max_teams, i.status, i.used_by_account_id, i.kind, i.shared, a.email AS used_by_email
@@ -221,7 +227,10 @@ app.post('/api/registration/invite/verify', asyncHandler(async (req, res) => {
       codeUsed: true, countryTerritory: invite.country_territory, accountHint: invite.used_by_email ? maskEmail(invite.used_by_email) : null,
     })
   }
-  if (invite?.status !== 'active') throw new HttpError(404, 'That code was not found. Check the invitation email, or contact the organisers.')
+  if (invite?.status !== 'active') {
+    await recordWrongCode(requireDb(), req.ip)
+    throw new HttpError(404, 'That code was not found. Check the invitation email, or contact the organisers.')
+  }
   const { country_territory, accredited_organisation, max_teams, kind } = invite
   res.json({ invite: camelizeRow({ code: invite.code, country_territory, accredited_organisation, max_teams, kind }) })
 }))
@@ -316,7 +325,7 @@ app.post('/api/auth/password-reset/confirm', asyncHandler(async (req, res) => {
   res.json(await currentUserPayload(await userById(outcome)))
 }))
 
-app.post('/api/registration/team-leader-account', asyncHandler(async (req, res) => {
+app.post('/api/registration/team-leader-account', limitWrongCodes, asyncHandler(async (req, res) => {
   const inviteCode = requiredString(req.body.inviteCode, 'Invitation code').toUpperCase()
   const email = requiredString(req.body.email, 'Email').toLowerCase()
   // The national representative's name is asked in Team and observers, not at sign-up (since 12 Nov 2026).
@@ -360,6 +369,9 @@ app.post('/api/registration/team-leader-account', asyncHandler(async (req, res) 
     if (!reuse && !invite.shared) await client.query(`UPDATE invite_codes SET status = 'used', used_at = now(), used_by_account_id = $1, updated_at = now() WHERE id = $2`, [account.id, invite.id])
     await insertAudit(client, { actorAccountId: account.id, delegationId: delegation.id, eventType: 'team_leader_account_created', entityType: 'delegation', entityId: delegation.id, details: { inviteCode } })
     return { account, delegation }
+  }).catch(async (error) => {
+    if (error.status === 404) await recordWrongCode(requireDb(), req.ip)
+    throw error
   })
 
   await createSession(requireDb(), req, res, created.account.id)

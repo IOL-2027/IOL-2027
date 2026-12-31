@@ -10,10 +10,13 @@ function check(name, ok, detail = '') { ok ? pass++ : fail++; results.push(`${ok
 
 class Client {
   cookie = ''
+  /** The address the request says it comes from, for limits counted by address. */
+  from = ''
   async req(method, path, body, { header = true, form } = {}) {
     const headers = {}
     if (header) headers['X-IOL-Request'] = '1'
     if (this.cookie) headers.Cookie = this.cookie
+    if (this.from) headers['X-Forwarded-For'] = this.from
     let payload
     if (form) payload = form
     else if (body !== undefined) { headers['Content-Type'] = 'application/json'; payload = JSON.stringify(body) }
@@ -617,13 +620,14 @@ check('activity log shows the approval by Finance', audit.json.events.some((e) =
 check('activity log records exports', (await S.admin.get('/api/admin/audit?eventType=export_downloaded')).json.events.length >= 3)
 check('Finance cannot read the activity log (403)', await can(S.finance, '/api/admin/audit') === 403)
 
-// --- invitation codes
+// --- invitation codes: random, without vowels, 0/O or 1/I, and without the country's letters in them (31 Dec 2026)
+const randomCode = /^IOL2027-[BCDFGHJKLMNPQRSTVWXZ]{3}-[BCDFGHJKLMNPQRSTVWXZ2-9]{4}$/
 check('Finance cannot list invitation codes (403)', await can(S.finance, '/api/admin/invites') === 403)
 const made = await S.admin.post('/api/admin/invites', { invites: [
   { countryTerritory: 'Testopia (TEST)', accreditedOrganisation: 'Testopia Olympiad', contactEmail: 'contact@testopia.test' },
   { countryTerritory: 'Mockland (TEST)' },
 ] })
-check('admin creates invitation codes in bulk', made.status === 201 && made.json.invites.length === 2 && made.json.invites.every((i) => /^IOL2027-[A-Z]{3}-[A-Z2-9]{4}$/.test(i.code)), JSON.stringify(made.json))
+check('admin creates invitation codes in bulk', made.status === 201 && made.json.invites.length === 2 && made.json.invites.every((i) => randomCode.test(i.code)), JSON.stringify(made.json))
 check('a second code for the same country is refused (409)', (await S.admin.post('/api/admin/invites', { countryTerritory: 'testopia (test)' })).status === 409)
 check('a bad contact email is refused (400)', (await S.admin.post('/api/admin/invites', { countryTerritory: 'Elsewhere (TEST)', contactEmail: 'not-an-email' })).status === 400)
 const [testopia, mockland] = made.json.invites
@@ -636,6 +640,24 @@ check('revoking a code', (await S.admin.patch(`/api/admin/invites/${testopia.id}
 check('a revoked code no longer verifies', (await new Client().post('/api/registration/invite/verify', { code: testopia.code })).status === 404)
 const usedInvite = (await S.admin.get('/api/admin/invites')).json.invites.find((i) => i.code === 'IOL2027-THA-SEED')
 check('a used code cannot be changed (409)', (await S.admin.patch(`/api/admin/invites/${usedInvite.id}`, { status: 'revoked' })).status === 409)
+
+// Test codes stay in use beside the real ones, and are left out of what goes to the countries.
+check('test codes are not in the list to pass on: with no others there is nothing to print (404)', (await S.admin.get('/api/admin/invites/codes.pdf')).status === 404)
+const unusedBefore = (await S.admin.get('/api/admin/dashboard')).json
+const realCodes = await S.admin.post('/api/admin/invites', { invites: [{ countryTerritory: 'Belgium' }, { countryTerritory: 'Serbia' }, { countryTerritory: 'Poland' }] })
+check('real codes get their fee rates by name: Belgium accredited (6 Dec 2026), Serbia not, Poland a previous host', realCodes.json?.invites?.map((i) => `${i.feeCategory}/${i.maxTeams}`).join() === 'accredited/2,non_accredited/1,previous_host/2' && realCodes.json.invites.every((i) => randomCode.test(i.code)), JSON.stringify(realCodes.json))
+const unusedAfter = (await S.admin.get('/api/admin/dashboard')).json
+check('Home counts the real codes only', unusedBefore.invitesNotSent === 0 && unusedAfter.invitesNotSent === 3 && !unusedBefore.invites.some((i) => i.status === 'active') && unusedAfter.invites.find((i) => i.status === 'active')?.count === 3, JSON.stringify([unusedBefore.invites, unusedAfter.invites, unusedBefore.invitesNotSent, unusedAfter.invitesNotSent]))
+for (const kind of ['jury', 'volunteer']) {
+  const real = (await S.admin.post('/api/admin/invites', { kind })).json?.invites?.[0]
+  check(`a real ${kind} code can be made beside the test one`, randomCode.test(real?.code ?? '') && real.shared === true, JSON.stringify(real))
+  check(`a second real ${kind} code is refused (409)`, (await S.admin.post('/api/admin/invites', { kind })).status === 409)
+  const verified = await Promise.all([real?.code, kind === 'jury' ? 'IOL2027-JUR-TEST' : 'IOL2027-VOL-TEST'].map(async (code) => (await new Client().post('/api/registration/invite/verify', { code })).json?.invite?.kind))
+  check(`the real and the test ${kind} code both work`, verified.join() === `${kind},${kind}`, verified.join())
+  await S.admin.patch(`/api/admin/invites/${real.id}`, { status: 'revoked' })
+  const next = (await S.admin.post('/api/admin/invites', { kind })).json?.invites?.[0]
+  check(`a revoked ${kind} code cannot come back beside a new one (409)`, Boolean(next) && (await S.admin.patch(`/api/admin/invites/${real.id}`, { status: 'active' })).status === 409)
+}
 
 // --- organiser settings: fees and guardian consent
 const s0 = await S.finance.get('/api/admin/settings')
@@ -884,6 +906,15 @@ check('results staff is no longer a role (400)', (await S.superadmin.post('/api/
 check('logout ends the session',(await tl.post('/api/auth/logout')).status === 204 && (await tl.get('/api/auth/me')).json.user === null)
 const lock = new Client()
 for (let i = 0; i < 5; i++) await lock.post('/api/auth/login', { email: 'nobody@iol2027.test', password: 'wrong-password-' + i })
+// Nobody can find an invitation code by trying one after another: 50 wrong ones from one address and it has to wait.
+const guesser = new Client(); guesser.from = '203.0.113.9'
+const guesses = []
+for (let i = 0; i < 50; i += 10) guesses.push(...await Promise.all(Array.from({ length: 10 }, (_, j) => (i < 40
+  ? guesser.post('/api/registration/invite/verify', { code: `IOL2027-QQQ-${1000 + i + j}` })
+  : guesser.post('/api/registration/team-leader-account', { inviteCode: `IOL2027-QQQ-${1000 + i + j}`, email: `guess${j}@iol2027.test`, password: 'a-long-enough-password' })).then((r) => r.status))))
+const stopped = await Promise.all([guesser.post('/api/registration/invite/verify', { code: 'IOL2027-JUR-TEST' }), guesser.post('/api/registration/team-leader-account', { inviteCode: 'IOL2027-JUR-TEST', email: 'guess@iol2027.test', password: 'a-long-enough-password' })])
+check('50 wrong codes from one address, at the check or at sign-up, and even a right one has to wait (429)', guesses.every((s) => s === 404) && stopped.every((r) => r.status === 429), `${guesses.join()} then ${stopped.map((r) => r.status)}`)
+check('other addresses are not held up', (await new Client().post('/api/registration/invite/verify', { code: 'IOL2027-JUR-TEST' })).status === 200)
 check('6th failed sign-in within 15 minutes -> 429', (await lock.post('/api/auth/login', { email: 'nobody@iol2027.test', password: 'whatever-password' })).status === 429)
 
 console.log(results.join('\n'))

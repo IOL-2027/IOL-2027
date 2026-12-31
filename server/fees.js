@@ -16,11 +16,11 @@ const previousHosts = [
   'Bulgaria', 'Russia', 'Netherlands', 'Estonia', 'Poland', 'Sweden', 'United States of America', 'Slovenia', 'United Kingdom',
   'China', 'India', 'Ireland', 'Czechia', 'Republic of Korea', 'Latvia', 'Isle of Man', 'Brazil', 'Taiwan', 'Romania',
 ]
-// Every accredited country or territory (ioling.org/countries, "Last updated 27 Oct 2026"). Only these may bring two
+// Every accredited country or territory (ioling.org/countries, "Last updated 6 Dec 2026"). Only these may bring two
 // teams. The United Arab Emirates' application was in progress then: it counts as not accredited until the Board
 // accepts it, and the registration admin changes its fee rate on the invitation code.
 const accreditedCountries = [
-  'Australia', 'Austria', 'Brazil', 'Bulgaria', 'Canada Anglophone', 'Canada Francophone', 'China', 'Colombia', 'Czechia', 'Estonia',
+  'Australia', 'Austria', 'Belgium', 'Brazil', 'Bulgaria', 'Canada Anglophone', 'Canada Francophone', 'China', 'Colombia', 'Czechia', 'Estonia',
   'Finland', 'Georgia', 'Germany', 'Greece', 'Hong Kong, China', 'Hungary', 'India', 'Iran', 'Ireland', 'Isle of Man', 'Israel', 'Japan',
   'Kazakhstan', 'Latvia', 'Macau', 'Malaysia', 'Malta', 'Moldova', 'Nepal', 'Netherlands', 'Philippines', 'Poland', 'Republic of Korea',
   'Romania', 'Russia', 'Singapore', 'Slovenia', 'Spain', 'Sweden', 'Switzerland', 'Taiwan', 'Thailand', 'Türkiye', 'Ukraine',
