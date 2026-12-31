@@ -37,7 +37,7 @@ export function Countries({ onOpen }: { onOpen?: (delegationId: string) => void 
             <tr key={d.id}>
               {/* A jury member or volunteer by their own name: they all share their code's label (review of 27 Nov 2026). */}
               <th scope="row">{d.kind && d.kind !== 'country' ? <>{d.kind === 'jury' ? 'Jury' : 'Volunteer'} · {d.nationalRepresentativeName || d.teamLeaderEmail}</> : d.countryTerritory}</th>
-              <td>{d.nationalRepresentativeName}<small>{d.teamLeaderEmail}</small></td>
+              <td>{d.kind && d.kind !== 'country' ? (d.nationalRepresentativeName ? <small>{d.teamLeaderEmail}</small> : <span className="reg-muted">—</span>) : <>{d.nationalRepresentativeName}<small>{d.teamLeaderEmail}</small></>}</td>
               <td>{d.kind && d.kind !== 'country' ? (d.numberOfObservers ? <small>with an observer</small> : <span className="reg-muted">—</span>) : <>{d.numberOfTeams}<small>{d.numberOfObservers} {d.numberOfObservers === 1 ? 'observer' : 'observers'}</small></>}</td>
               <td>{d.people}</td>
               <td>{human(d.registrationStatus)}{d.submittedAt && <small>{day(d.submittedAt)}</small>}</td>
@@ -108,7 +108,7 @@ export function People({ onOpen }: { onOpen?: (delegationId: string) => void }) 
           <tbody>{rows.map((p) => (
             <tr key={p.id}>
               <th scope="row">{p.displayName}{p.badgeName && p.badgeName !== p.displayName && <small>Badge: {p.badgeName}</small>}</th>
-              <td>{p.countryTerritory}{p.teamName && <small>{p.teamName}</small>}</td>
+              <td>{p.countryTerritory}{p.teamName && p.teamName !== p.countryTerritory && <small>{p.teamName}</small>}</td>
               <td>{roleName(p.role)}</td>
               <td><span className={`reg-stage-chip reg-stage-${p.stage}`}>{stageLabel[p.stage]}</span>{p.checkedInAt && <small>{day(p.checkedInAt)}</small>}</td>
               {showDetails && <td>{p.missingDetails?.length

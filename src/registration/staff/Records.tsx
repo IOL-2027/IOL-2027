@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Download, RotateCw } from 'lucide-react'
-import { api, roleLabel, type Role } from '../api'
+import { api, roleBeside, roleLabel, type Role } from '../api'
 import { Done, FilterField, Note, PAGE_SIZE, Pager, Panel, Problem, TableWrap, errorText, human, useLoad, when } from './common'
 
 // In the order they are listed. Each file has one row per thing and plain values: dates as YYYY-MM-DD, times in
@@ -44,7 +44,7 @@ export function Exports() {
 
 type AuditEvent = {
   id: string; eventType: string; entityType: string; details: Record<string, unknown>; createdAt: string
-  actorName: string | null; actorEmail: string | null; actorRole: string | null; countryTerritory: string | null
+  actorName: string | null; actorEmail: string | null; actorRole: Role | null; countryTerritory: string | null
 }
 
 export const eventText: Record<string, string> = {
@@ -110,15 +110,18 @@ export function Activity() {
       {data && (data.events.length === 0 ? <Note>Nothing recorded yet.</Note> : (
         <TableWrap label="Activity log">
           <thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">What</th><th scope="col">Country</th><th scope="col">Detail</th></tr></thead>
-          <tbody>{data.events.map((e) => (
-            <tr key={e.id}>
-              <td className="reg-nowrap">{when(e.createdAt)}</td>
-              <td>{e.actorName ?? <span className="reg-muted">{actorText(e)}</span>}{e.actorRole && <small>{roleLabel[e.actorRole as Role] ?? human(e.actorRole)}</small>}</td>
-              <td>{eventText[e.eventType] ?? human(e.eventType)}</td>
-              <td>{e.countryTerritory ?? '—'}</td>
-              <td>{summary(e) || '—'}</td>
-            </tr>
-          ))}</tbody>
+          <tbody>{data.events.map((e) => {
+            const role = e.actorRole && roleBeside(e.actorName, e.actorRole)
+            return (
+              <tr key={e.id}>
+                <td className="reg-nowrap">{when(e.createdAt)}</td>
+                <td>{e.actorName ?? <span className="reg-muted">{actorText(e)}</span>}{role && <small>{role}</small>}</td>
+                <td>{eventText[e.eventType] ?? human(e.eventType)}</td>
+                <td>{e.countryTerritory ?? '—'}</td>
+                <td>{summary(e) || '—'}</td>
+              </tr>
+            )
+          })}</tbody>
         </TableWrap>
       ))}
       {data && <Pager offset={offset} count={data.events.length} total={data.total} onPage={showPage('activity', setOffset)} />}

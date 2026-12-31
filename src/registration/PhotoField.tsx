@@ -90,7 +90,7 @@ export function PhotoField({ current, busy, onSave }: { current?: Attachment; bu
   return (
     <div className={`reg-field reg-field-wide reg-photo${error ? ' has-error' : ''}`}>
       <span className="reg-label-text" id="photo-label">Photo</span>
-      <p className="reg-hint" id="photo-hint">For your badge and the IOL 2027 website: a clear, recent photo of your face, like a passport photo. JPG, PNG or HEIC (iPhone). Then move and zoom it to fit the frame.</p>
+      <p className="reg-hint" id="photo-hint">A clear, recent photo of your face, like a passport photo. JPG, PNG or HEIC (iPhone). Then move and zoom it to fit the frame.</p>
       {error && <p className="reg-error" id="photo-error"><CircleAlert size={16} aria-hidden="true" />{error}</p>}
       {image ? (
         <div className="reg-photo-crop">
