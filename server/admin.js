@@ -886,7 +886,7 @@ export function registerAdminRoutes(app, { signedIn }) {
       `INSERT INTO accounts (email, full_name, password_hash, role) VALUES ($1, $2, $3, $4) RETURNING id, email, full_name, role, created_at`,
       [email, fullName, hashPassword(crypto.randomBytes(32).toString('base64url')), role],
     )).rows[0]
-    await insertAudit(requireDb(), { actorAccountId: req.user.id, eventType: 'account_created', entityType: 'account', entityId: account.id, details: { role } })
+    await insertAudit(requireDb(), { actorAccountId: req.user.id, eventType: 'account_created', entityType: 'account', entityId: account.id, details: { role, account: email } })
     const sent = await issuePasswordCode({ id: account.id, email, fullName }, { setup: true })
     res.status(201).json({ account: camelizeRow(account), ...sent })
   }))
@@ -900,7 +900,7 @@ export function registerAdminRoutes(app, { signedIn }) {
 
   app.patch('/api/admin/accounts/:accountId', ...signedIn, requireRole('super_admin'), asyncHandler(async (req, res) => {
     if (req.params.accountId === req.user.id) throw new HttpError(400, 'You cannot change your own role or disable your own account.')
-    const account = (await query('SELECT id, role, disabled_at FROM accounts WHERE id = $1', [req.params.accountId])).rows[0]
+    const account = (await query('SELECT id, email, role, disabled_at FROM accounts WHERE id = $1', [req.params.accountId])).rows[0]
     if (!account) throw new HttpError(404, 'Account not found.')
     const role = req.body.role ?? account.role
     if (!ROLES.includes(role)) throw new HttpError(400, 'Unknown role.')
@@ -914,8 +914,8 @@ export function registerAdminRoutes(app, { signedIn }) {
     // New permissions apply straight away: the person signs in again.
     await query('DELETE FROM sessions WHERE account_id = $1', [account.id])
     const events = []
-    if (role !== account.role) events.push(['role_changed', { role }])
-    if (disabled !== Boolean(account.disabled_at)) events.push([disabled ? 'account_disabled' : 'account_enabled', {}])
+    if (role !== account.role) events.push(['role_changed', { role, account: account.email }])
+    if (disabled !== Boolean(account.disabled_at)) events.push([disabled ? 'account_disabled' : 'account_enabled', { account: account.email }])
     for (const [eventType, details] of events) await insertAudit(requireDb(), { actorAccountId: req.user.id, eventType, entityType: 'account', entityId: account.id, details })
     res.json({ account: camelizeRow(result.rows[0]) })
   }))

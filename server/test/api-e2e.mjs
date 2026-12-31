@@ -716,6 +716,8 @@ check('new staff can use their role', (await staffClient.get('/api/admin/welfare
 check('a staff account cannot become a Team Leader (400)', (await S.superadmin.patch(`/api/admin/accounts/${staff.json.account.id}`, { role: 'team_leader' })).status === 400)
 const disabled = await S.superadmin.patch(`/api/admin/accounts/${staff.json.account.id}`, { disabled: true })
 check('disabling an account signs that person out', disabled.status === 200 && Boolean(disabled.json.account.disabledAt) && (await staffClient.get('/api/auth/me')).json.user === null)
+const accountLog = (await S.admin.get('/api/admin/audit?eventType=account_disabled')).json.events[0]
+check('activity log says which account was disabled', accountLog?.details?.account === staff.json.account.email)
 check('a disabled account cannot sign in', (await new Client().post('/api/auth/login', { email: 'new.staff@iol2027.web.app', password: 'new-staff-password-2027' })).status === 401)
 
 // --- password reset
