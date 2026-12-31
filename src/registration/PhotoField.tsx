@@ -30,7 +30,8 @@ async function loadImage(file: File): Promise<HTMLImageElement> {
   return image
 }
 
-export function PhotoField({ current, busy, onSave }: { current?: Attachment; busy: boolean; onSave: (photo: Blob) => void }) {
+/** `jury`: their photo goes on the website's Jury page, so the box says so. A volunteer's goes nowhere public. */
+export function PhotoField({ current, busy, jury, onSave }: { current?: Attachment; busy: boolean; jury?: boolean; onSave: (photo: Blob) => void }) {
   const [image, setImage] = useState<HTMLImageElement | null>(null)
   const [view, setView] = useState<View>({ x: 0, y: 0, zoom: 1 })
   const [error, setError] = useState('')
@@ -90,7 +91,7 @@ export function PhotoField({ current, busy, onSave }: { current?: Attachment; bu
   return (
     <div className={`reg-field reg-field-wide reg-photo${error ? ' has-error' : ''}`}>
       <span className="reg-label-text" id="photo-label">Photo</span>
-      <p className="reg-hint" id="photo-hint">A clear, recent photo of your face, like a passport photo. JPG, PNG or HEIC (iPhone). Then move and zoom it to fit the frame.</p>
+      <p className="reg-hint" id="photo-hint">{jury ? 'For the Jury page of the IOL 2027 website: a' : 'A'} clear, recent photo of your face, like a passport photo. JPG, PNG or HEIC (iPhone). Then move and zoom it to fit the frame.</p>
       {error && <p className="reg-error" id="photo-error"><CircleAlert size={16} aria-hidden="true" />{error}</p>}
       {image ? (
         <div className="reg-photo-crop">

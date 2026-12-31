@@ -1702,7 +1702,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
             <div className="reg-grid" key="fields">{group.fields.map((f) => control(f, f.label === 'People on this trip' ? tripTools : undefined))}</div>
           ))}
           {photoMember && (
-            <PhotoField key={photoFor(photoMember, data.attachments)?.id ?? 'none'} busy={busy} current={photoFor(photoMember, data.attachments)} onSave={(blob) => uploadPhoto(photoMember.id, blob)} />
+            <PhotoField key={photoFor(photoMember, data.attachments)?.id ?? 'none'} jury={photoMember.role === 'jury'} busy={busy} current={photoFor(photoMember, data.attachments)} onSave={(blob) => uploadPhoto(photoMember.id, blob)} />
           )}
         </form>
       )}
