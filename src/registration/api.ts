@@ -157,3 +157,9 @@ export const roleLabel: Record<Role, string> = {
   finance_admin: 'Finance admin', checkin_staff: 'Check-in staff', welfare_staff: 'Welfare staff',
   content_editor: 'Content editor', viewer: 'Viewer', super_admin: 'Super admin', jury_coordinator: 'Jury coordinator',
 }
+
+/** The role to write beside a name. Empty when the name says it already, as a team's own account does ("Finance Admin"). */
+export function roleBeside(name: string | null | undefined, role: Role) {
+  const label = roleLabel[role]
+  return name?.toLowerCase().includes(label.split(' ')[0].toLowerCase()) ? '' : label
+}

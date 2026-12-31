@@ -1709,9 +1709,17 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     </div>
   )
 
+  // Under the title, each thing once: a jury member's or volunteer's own name is the title already.
+  const name = d.nationalRepresentativeName
+  const headIntro = [
+    !name ? d.teamLeaderEmail : country ? name : '',
+    `${kindNoun[kind]}${country && d.representativeIsTeamLeader ? ' and Team Leader' : ''}`,
+    staff && name ? d.teamLeaderEmail : '',
+  ].filter(Boolean).join(' · ')
+
   return <>
-    <PageHead title={country ? d.countryTerritory : d.nationalRepresentativeName || (kind === 'jury' ? 'Jury registration' : 'Volunteer registration')} session={session} compact={activeId !== 'start'}
-      intro={`${d.nationalRepresentativeName || d.teamLeaderEmail} · ${kindNoun[kind]}${country && d.representativeIsTeamLeader ? ' and Team Leader' : ''}${staff ? ` · ${d.teamLeaderEmail}` : ''}`}
+    <PageHead title={country ? d.countryTerritory : name || (kind === 'jury' ? 'Jury registration' : 'Volunteer registration')} session={session} compact={activeId !== 'start'}
+      intro={headIntro}
       aside={
         <div className="reg-head-progress">
           <p><strong>{submitted ? 'Submitted' : `${stepsDone} of ${numbered.length}`}</strong>{submitted ? ' · people and travel can still change' : ` steps done${inProgress ? ` · ${inProgress} in progress` : ''}`}</p>

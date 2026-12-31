@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Check, Download, Eye, EyeOff, FileText, RotateCcw } from 'lucide-react'
 import { api, feeCategoryLabel, type FeeCategory } from '../api'
 import { openReceipt } from '../invoice'
-import { Done, FilterField, Note, Panel, Problem, day, errorText, human, useLoad, when } from './common'
+import { Done, FilterField, Note, Panel, Problem, day, errorText, paymentLabel, useLoad, when } from './common'
 
 type PaymentRow = {
   id: string; delegationId: string; countryTerritory: string; nationalRepresentativeName: string; teamLeaderEmail: string
@@ -104,10 +104,12 @@ export default function Payments({ canReview }: { canReview: boolean }) {
               <strong>{p.kind && p.kind !== 'country' ? `${p.kind === 'jury' ? 'Jury' : 'Volunteer'} · ${p.nationalRepresentativeName || p.teamLeaderEmail}` : p.countryTerritory}</strong>
               <span className="reg-pay-amount">{p.currency} {Number(p.amountDue).toLocaleString('en-US')} · {p.kind && p.kind !== 'country' ? (p.kind === 'jury' ? 'Jury member' : 'Volunteer') : <>{p.feeTier === 'early_bird' ? 'Early bird' : 'Regular'} · {feeCategoryLabel[p.feeCategory as FeeCategory] ?? p.feeCategory}</>}</span>
               <span>Reference <span className="reg-code">{p.paymentReference}</span>{p.receiptNumber && <> · Receipt {p.receiptNumber}</>}</span>
-              <span>{human(p.status)}{p.reviewedByName ? ` by ${p.reviewedByName}` : ''} · {when(p.reviewedAt ?? p.updatedAt)}</span>
+              <span>{paymentLabel(p.status)}{p.reviewedByName ? ` by ${p.reviewedByName}` : ''} · {when(p.reviewedAt ?? p.updatedAt)}</span>
             </div>
             <dl className="reg-pay-details">
-              <div><dt>National representative</dt><dd>{p.nationalRepresentativeName}<small>{p.teamLeaderEmail}</small></dd></div>
+              {p.kind && p.kind !== 'country'
+                ? <div><dt>Email</dt><dd>{p.teamLeaderEmail}</dd></div>
+                : <div><dt>National representative</dt><dd>{p.nationalRepresentativeName}<small>{p.teamLeaderEmail}</small></dd></div>}
               <div><dt>Invoice to</dt><dd>{p.invoiceRecipientName ?? '—'}{p.invoiceRecipientTin && <small>TIN {p.invoiceRecipientTin}</small>}{p.invoiceRecipientAddress && <small>{p.invoiceRecipientAddress}</small>}</dd></div>
               <div><dt>Invoices</dt><dd>{p.invoiceCount}{p.invoiceSplits
                 ? p.invoiceSplits.map((s, i) => <small key={i}>{p.invoiceNumber}-{i + 1}: {s.recipientName}, {p.currency} {Number(s.amount).toLocaleString('en-US')}</small>)
@@ -117,7 +119,7 @@ export default function Payments({ canReview }: { canReview: boolean }) {
                 return singles ? `, ${singles} single ${singles === 1 ? 'room' : 'rooms'}` : ''
               })()}</dd></div>
             </dl>
-            {p.reviewNote && <p className="reg-pay-note"><strong>Note to the national representative:</strong> {p.reviewNote}</p>}
+            {p.reviewNote && <p className="reg-pay-note"><strong>Note to the {p.kind === 'jury' ? 'jury member' : p.kind === 'volunteer' ? 'volunteer' : 'national representative'}:</strong> {p.reviewNote}</p>}
             <div className="reg-pay-files">
               {/* A split invoice is one PDF per payer. */}
               {p.invoiceSplits?.length

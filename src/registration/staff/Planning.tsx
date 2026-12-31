@@ -101,7 +101,7 @@ export function TransportPanel({ canEdit }: { canEdit: boolean }) {
   const ownWay = own ? [] : (data?.trips ?? []).filter((t) => t.transport === 'own')
   const ownPeople = ownWay.reduce((n, t) => n + t.people.length, 0)
   return (
-    <Panel id="transport" title="Transport" intro="Everyone’s flights, by day and time, for planning airport pickups and drop-offs (Suvarnabhumi and Don Mueang only). Set each trip’s pickup time and bus, then email everyone their pickup details."
+    <Panel id="transport" title="Transport" intro={`Everyone’s flights, by day and time, for planning airport pickups and drop-offs (Suvarnabhumi and Don Mueang only). ${canEdit ? 'Set each trip’s pickup time and bus, then email everyone their pickup details.' : 'The Registration team sets the pickup times and buses.'}`}
       actions={canEdit ? <button type="button" className="reg-btn reg-btn-primary" disabled={busy} onClick={sendAll}><Send size={16} aria-hidden="true" />{busy ? 'Sending…' : 'Email pickup details'}</button> : undefined}>
       <div className="reg-filter-bar">
         <div className="reg-filter" role="group" aria-label="Direction">

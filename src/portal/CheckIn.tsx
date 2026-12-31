@@ -19,7 +19,7 @@ type Access = 'checking' | 'ask' | 'asking' | 'allowed' | 'blocked' | 'missing' 
 type Recent = { at: string; name: string; accepted: boolean }
 
 export const holderRole: Record<string, string> = {
-  contestant: 'Contestant', team_leader: 'Team Leader', observer: 'Observer', staff: 'Staff', guide: 'Guide', volunteer: 'Volunteer', guest: 'Guest',
+  contestant: 'Contestant', team_leader: 'Team Leader', observer: 'Observer', staff: 'Staff', guide: 'Guide', volunteer: 'Volunteer', guest: 'Guest', jury: 'Jury member',
 }
 
 // A badge held in front of the camera is read many times a second; the same badge is recorded once, then again

@@ -3,7 +3,7 @@
 // reach the team (the user, 22 Dec 2026). Nothing else about the people.
 import { useMemo, useState } from 'react'
 import { Download } from 'lucide-react'
-import { FilterField, Note, Panel, Problem, TableWrap, day, human, useLoad } from './common'
+import { FilterField, Note, Panel, Problem, TableWrap, day, human, paymentLabel, useLoad } from './common'
 
 type Contestant = { id: string; displayName: string; examLanguage: string | null; accessNeeds: boolean | null; accessNotes: string | null }
 type ContestTeam = { id: string; name: string; code: string; contestLanguage: string | null; teamLeader: { name: string; phone: string | null } | null; contestants: Contestant[] }
@@ -63,7 +63,7 @@ export default function Contest() {
             return teams.map((t, i) => (
               <tr key={`${c.id}-${t?.id ?? 'none'}`}>
                 {i === 0 && <th scope="row" rowSpan={teams.length}>{c.countryTerritory}</th>}
-                {i === 0 && <td rowSpan={teams.length}>{human(c.registrationStatus)}{c.submittedAt && <small>{day(c.submittedAt)}</small>}<small>Payment: {human(c.paymentStatus).toLowerCase()}</small></td>}
+                {i === 0 && <td rowSpan={teams.length}>{human(c.registrationStatus)}{c.submittedAt && <small>{day(c.submittedAt)}</small>}<small>Payment: {paymentLabel(c.paymentStatus).toLowerCase()}</small></td>}
                 <td>{t ? <>{t.name}<small>{t.contestLanguage ?? 'Language not chosen yet'}</small></> : <span className="reg-muted">No team yet</span>}</td>
                 <td className="reg-contact">{!t?.teamLeader ? <span className="reg-muted">Not added yet</span> : <>
                   <strong>{t.teamLeader.name}</strong>

@@ -15,14 +15,14 @@ const db = new pg.Client({ connectionString: process.env.DATABASE_URL })
 await db.connect()
 
 const staff = [
-  ['admin@iol2027.web.app', 'Registration Admin (TEST)', 'registration_admin'],
-  ['finance@iol2027.web.app', 'Finance Admin (TEST)', 'finance_admin'],
-  ['checkin@iol2027.web.app', 'Check-in Staff (TEST)', 'checkin_staff'],
-  ['welfare@iol2027.web.app', 'Welfare Staff (TEST)', 'welfare_staff'],
-  ['content@iol2027.web.app', 'Content Editor (TEST)', 'content_editor'],
-  ['viewer@iol2027.web.app', 'Viewer (TEST)', 'viewer'],
-  ['superadmin@iol2027.web.app', 'Super Admin (TEST)', 'super_admin'],
-  ['jurycoord@iol2027.web.app', 'Jury Coordinator (TEST)', 'jury_coordinator'],
+  ['admin@iol2027.web.app', 'Registration Admin', 'registration_admin'],
+  ['finance@iol2027.web.app', 'Finance Admin', 'finance_admin'],
+  ['checkin@iol2027.web.app', 'Check-in Staff', 'checkin_staff'],
+  ['welfare@iol2027.web.app', 'Welfare Staff', 'welfare_staff'],
+  ['content@iol2027.web.app', 'Content Editor', 'content_editor'],
+  ['viewer@iol2027.web.app', 'Viewer', 'viewer'],
+  ['superadmin@iol2027.web.app', 'Super Admin', 'super_admin'],
+  ['jurycoord@iol2027.web.app', 'Jury Coordinator', 'jury_coordinator'],
 ]
 
 const delegations = [

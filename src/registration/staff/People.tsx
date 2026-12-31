@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { ArrowRight, Check, CircleAlert } from 'lucide-react'
-import { FilterField, Note, Panel, Problem, TableWrap, day, human, stageLabel, useLoad } from './common'
+import { FilterField, Note, Panel, Problem, TableWrap, day, hasWelfareNotes, human, paymentLabel, roleName, specialDiet, stageLabel, useLoad } from './common'
 
 type DelegationRow = {
   id: string; kind?: 'country' | 'jury' | 'volunteer'; countryTerritory: string; nationalRepresentativeName: string; teamLeaderEmail: string; numberOfTeams: number; numberOfObservers: number
@@ -13,10 +13,9 @@ type PersonRow = {
 }
 type WelfareRow = {
   id: string; displayName: string; role: string; countryTerritory: string; genderForRoomAllocation: string | null
-  foodAllergyNotes: string | null; medicalAccessibilityNotes: string | null; contestAccessNotes: string | null; mobileWhatsapp: string | null; roomTypePreference: string | null
+  diet: string[] | null; foodAllergyNotes: string | null; medicalAccessibilityNotes: string | null; contestAccessNotes: string | null; mobileWhatsapp: string | null; roomTypePreference: string | null
 }
 
-const roleName = (role: string) => (role === 'team_leader' ? 'Team Leader' : role === 'jury' ? 'Jury member' : human(role))
 
 export function Countries({ onOpen }: { onOpen?: (delegationId: string) => void }) {
   const { data, error } = useLoad<{ delegations: DelegationRow[] }>('/api/admin/delegations')
@@ -38,11 +37,11 @@ export function Countries({ onOpen }: { onOpen?: (delegationId: string) => void 
             <tr key={d.id}>
               {/* A jury member or volunteer by their own name: they all share their code's label (review of 27 Nov 2026). */}
               <th scope="row">{d.kind && d.kind !== 'country' ? <>{d.kind === 'jury' ? 'Jury' : 'Volunteer'} · {d.nationalRepresentativeName || d.teamLeaderEmail}</> : d.countryTerritory}</th>
-              <td>{d.nationalRepresentativeName}<small>{d.teamLeaderEmail}</small></td>
+              <td>{d.kind && d.kind !== 'country' ? (d.nationalRepresentativeName ? <small>{d.teamLeaderEmail}</small> : <span className="reg-muted">—</span>) : <>{d.nationalRepresentativeName}<small>{d.teamLeaderEmail}</small></>}</td>
               <td>{d.kind && d.kind !== 'country' ? (d.numberOfObservers ? <small>with an observer</small> : <span className="reg-muted">—</span>) : <>{d.numberOfTeams}<small>{d.numberOfObservers} {d.numberOfObservers === 1 ? 'observer' : 'observers'}</small></>}</td>
               <td>{d.people}</td>
               <td>{human(d.registrationStatus)}{d.submittedAt && <small>{day(d.submittedAt)}</small>}</td>
-              <td>{human(d.paymentStatus)}</td>
+              <td>{paymentLabel(d.paymentStatus)}</td>
               {onOpen && <td><button type="button" className="reg-btn-link" onClick={() => onOpen(d.id)}>Open<span className="reg-visually-hidden"> {d.countryTerritory}</span> <ArrowRight size={16} aria-hidden="true" /></button></td>}
             </tr>
           ))}</tbody>
@@ -109,7 +108,7 @@ export function People({ onOpen }: { onOpen?: (delegationId: string) => void }) 
           <tbody>{rows.map((p) => (
             <tr key={p.id}>
               <th scope="row">{p.displayName}{p.badgeName && p.badgeName !== p.displayName && <small>Badge: {p.badgeName}</small>}</th>
-              <td>{p.countryTerritory}{p.teamName && <small>{p.teamName}</small>}</td>
+              <td>{p.countryTerritory}{p.teamName && p.teamName !== p.countryTerritory && <small>{p.teamName}</small>}</td>
               <td>{roleName(p.role)}</td>
               <td><span className={`reg-stage-chip reg-stage-${p.stage}`}>{stageLabel[p.stage]}</span>{p.checkedInAt && <small>{day(p.checkedInAt)}</small>}</td>
               {showDetails && <td>{p.missingDetails?.length
@@ -128,8 +127,9 @@ export function People({ onOpen }: { onOpen?: (delegationId: string) => void }) 
 export function Welfare() {
   const { data, error } = useLoad<{ people: WelfareRow[]; requests: { countryTerritory: string; welfareNote: string }[] }>('/api/admin/welfare')
   const [onlyNotes, setOnlyNotes] = useState(false)
-  const quiet = (text: string | null) => !text || /^(no restrictions|no special requirements)$/i.test(text.trim())
-  const rows = (data?.people ?? []).filter((p) => !onlyNotes || !quiet(p.foodAllergyNotes) || !quiet(p.medicalAccessibilityNotes) || !quiet(p.contestAccessNotes))
+  const rows = (data?.people ?? []).filter((p) => !onlyNotes || hasWelfareNotes(p))
+  // What they ticked, with the details they wrote under it. A dash: they have not answered yet.
+  const food = (p: WelfareRow) => specialDiet(p).join(', ') || (p.diet?.length ? 'No special diet' : p.foodAllergyNotes ? '' : '—')
   return (
     <Panel id="welfare" title="Welfare" intro="Food, medical and accessibility information for everyone, their phone for the WhatsApp groups, and any room requests from national representatives. Everyone’s emergency contact is their Team Leader. Passport data is not shown here.">
       <div className="reg-filter-bar">
@@ -148,7 +148,7 @@ export function Welfare() {
         <tbody>{rows.map((p) => (
           <tr key={p.id}>
             <th scope="row">{p.displayName}<small>{roleName(p.role)}</small></th><td>{p.countryTerritory}</td>
-            <td>{p.foodAllergyNotes ?? '—'}</td>
+            <td>{food(p)}{p.foodAllergyNotes && <small>{p.foodAllergyNotes}</small>}</td>
             <td>{p.medicalAccessibilityNotes ?? (p.contestAccessNotes ? null : '—')}{p.contestAccessNotes && <small>Contests: {p.contestAccessNotes}</small>}</td>
             <td>{p.mobileWhatsapp ?? '—'}</td>
             <td>{p.genderForRoomAllocation ?? 'Gender not given'}{p.roomTypePreference && <small>{p.roomTypePreference === 'single' ? 'Single room' : p.roomTypePreference === 'shared' ? 'Shares a twin room' : p.roomTypePreference}</small>}</td>
