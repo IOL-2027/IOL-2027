@@ -54,7 +54,7 @@ export const eventText: Record<string, string> = {
   registration_submitted: 'Submitted the registration', guardian_consent_uploaded: 'Uploaded a consent form', badge_issued: 'Issued a badge',
   invite_created: 'Created an invitation code', invite_sent: 'Sent an invitation', invite_revoked: 'Revoked an invitation code', invite_reactivated: 'Reactivated an invitation code',
   invite_updated: 'Changed an invitation contact', export_downloaded: 'Downloaded an export', settings_updated: 'Changed settings', role_changed: 'Changed a role',
-  account_created: 'Created a staff account', account_disabled: 'Disabled an account', account_enabled: 'Enabled an account', password_reset: 'Reset their password',
+  account_created: 'Created a staff account', account_disabled: 'Disabled an account', account_enabled: 'Enabled an account', password_reset: 'Reset their password', staff_password_changed: 'Set a new password for a staff account',
   badges_issued: 'Issued badges', badge_new_qr: 'Gave a badge a new QR code', badges_print_file: 'Downloaded a badge print file', badges_marked_printed: 'Marked badges as printed',
   event_staff_added: 'Added staff badges', event_staff_updated: 'Changed a staff badge', event_staff_removed: 'Removed a staff badge',
   email_retried: 'Tried an email again', invite_codes_downloaded: 'Downloaded the invitation codes (PDF)',
@@ -66,8 +66,8 @@ export const eventText: Record<string, string> = {
   gallery_photo_added: 'Added a gallery photo', gallery_video_added: 'Added a gallery video', gallery_item_changed: 'Changed a gallery item', gallery_item_removed: 'Removed a gallery item',
 }
 
-/** Who did it. Badges and the change to the regular rate happen by themselves, with nobody's name on them. */
-export const actorText = (e: { eventType: string; actorName: string | null }) => e.actorName ?? (['badges_issued', 'fee_tier_changed'].includes(e.eventType) ? 'The system' : 'Account since removed')
+/** Who did it. Badges and the change to the regular rate happen by themselves, and server/set-staff-password.js has nobody's name on it. */
+export const actorText = (e: { eventType: string; actorName: string | null }) => e.actorName ?? (['badges_issued', 'fee_tier_changed', 'staff_password_changed'].includes(e.eventType) ? 'The system' : 'Account since removed')
 
 const settingName: Record<string, string> = { fees: 'Fees', guardianConsent: 'Guardian consent policy', invoice: 'Invoice and bank account', badges: 'Badge print cut-off' }
 
@@ -78,7 +78,7 @@ function summary(event: AuditEvent) {
   if (event.eventType === 'payment_rejected') return String(d.note ?? '')
   if (event.eventType === 'payment_approved' && d.receiptNumber) return `Receipt ${d.receiptNumber}`
   if (event.eventType === 'settings_updated') return settingName[String(d.key)] ?? human(String(d.key ?? ''))
-  if (event.eventType === 'role_changed' || event.eventType === 'account_created') return roleLabel[d.role as Role] ?? human(String(d.role ?? ''))
+  if (['role_changed', 'account_created', 'account_disabled', 'account_enabled', 'staff_password_changed'].includes(event.eventType)) return [d.account, d.role && (roleLabel[d.role as Role] ?? human(String(d.role)))].filter(Boolean).join(': ')
   if (event.eventType === 'invite_created') return String(d.country ?? '')
   if (event.eventType === 'invite_sent') return d.emailSent ? 'Email sent' : 'Recorded; email switched off'
   if (d.originalFilename) return String(d.originalFilename)

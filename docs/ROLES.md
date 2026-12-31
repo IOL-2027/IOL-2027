@@ -82,7 +82,14 @@ These exist **only on the development environment**. Team Leaders sign in at htt
 | Viewer | `viewer@iol2027.web.app` | |
 | Super admin | `superadmin@iol2027.web.app` | |
 
-**Passwords.** On the shared system each staff account has had its own password since 31 December 2026. They are stored together as JSON in Google Secret Manager, as `iol2027-staff-passwords` in project `iol2027`, and the organisers hand each team its own. The country and participant accounts in the table (`@iol2027.test`) were deleted there on the same day; they exist only in a local database after `npm run db:seed-test`, where every account uses the password given in `TEST_ACCOUNT_PASSWORD`.
+**Passwords.** On the shared system each staff account has had its own password since 31 December 2026. They are stored together as JSON in Google Secret Manager, as `iol2027-staff-passwords` in project `iol2027`, and each one is on the first page of that team's manual. The country and participant accounts in the table (`@iol2027.test`) were deleted there on the same day; they exist only in a local database after `npm run db:seed-test`, where every account uses the password given in `TEST_ACCOUNT_PASSWORD`.
+
+**Changing one staff password**, for example when someone leaves a team. These accounts have no mailbox, so "Forgot your password?" cannot do it.
+
+1. Choose a password of at least 12 characters that no other account uses.
+2. With the database proxy running (`server/README.md`): `NEW_PASSWORD=... DATABASE_URL=... npm run staff:password -- finance@iol2027.web.app`. The account is signed out on every device.
+3. Read `iol2027-staff-passwords`, change that line and save the JSON as a new version: `gcloud secrets versions add iol2027-staff-passwords --data-file=- --project=iol2027`.
+4. Correct the first page of that team's manual and give the team the new file.
 
 **Do not run `db:seed-test` against the shared database.** It would delete the registrations made with test codes and set every staff account back to one shared password.
 
