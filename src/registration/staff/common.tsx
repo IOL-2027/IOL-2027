@@ -60,6 +60,11 @@ export const stageLabel: Record<string, string> = {
   registered: 'Registered, not paid', payment_review: 'Payment under review', paid: 'Paid', badge_issued: 'Badge issued', checked_in: 'Checked in',
 }
 
+/** Payment in the same words everywhere, those of the Payments page. */
+const paymentLabels: Record<string, string> = { awaiting_proof: 'Waiting for proof', awaiting_review: 'Waiting for review', approved: 'Approved', rejected: 'Returned', nothing_to_pay: 'Nothing to pay' }
+export const paymentLabel = (status: string) => paymentLabels[status] ?? human(status)
+export const roleName = (role: string) => (role === 'team_leader' ? 'Team Leader' : role === 'jury' ? 'Jury member' : human(role))
+
 export type WelfareNotes = { diet?: string[] | null; foodAllergyNotes?: string | null; medicalAccessibilityNotes?: string | null; contestAccessNotes?: string | null }
 /** The food options someone ticked; "No special diet" is an answer, not one of them. */
 export const specialDiet = (p: WelfareNotes) => (p.diet ?? []).filter((option) => option !== 'No special diet')
