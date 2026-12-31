@@ -1631,7 +1631,7 @@ async function missingForSubmission(delegationId) {
     if (!paid.rowCount) missing.push('Upload proof of payment')
   }
   const teams = (await query('SELECT id, name, contest_language FROM teams WHERE delegation_id = $1 ORDER BY code', [delegationId])).rows
-  if (country) for (const team of teams.filter((t) => !t.contest_language)) missing.push(`${team.name}: working language missing`)
+  if (country) for (const team of teams.filter((t) => !t.contest_language)) missing.push(`${team.name}: team contest language missing`)
   const members = await query(
     `SELECT m.*, EXISTS (SELECT 1 FROM attachments a WHERE a.member_id = m.id AND a.kind = 'guardian_consent') AS has_consent,
        EXISTS (SELECT 1 FROM attachments a WHERE a.member_id = m.id AND a.kind = 'photo') AS has_photo

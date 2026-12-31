@@ -113,7 +113,7 @@ async function reminders(now) {
     { key: 'reminder_people', deadline: event.peopleDeadline, title: 'Everyone’s details are due soon', lead: 'Please complete everyone’s details in People by', step: 'people',
       // Only what is entered in People: each person's gaps, Team Leaders and contestants per team, observers. Travel,
       // consent forms, team languages and the invoice have their own steps (release check, 29 Nov 2026).
-      items: async (d) => (await missingFor(d.id)).missing.filter((item) => item.includes(':') && !/^(Invoice|Travel|Consent forms|Team Leaders):/.test(item) && !/: working language missing$/.test(item)) },
+      items: async (d) => (await missingFor(d.id)).missing.filter((item) => item.includes(':') && !/^(Invoice|Travel|Consent forms|Team Leaders):/.test(item) && !/: team contest language missing$/.test(item)) },
     { key: 'reminder_travel', deadline: event.travelDeadline, title: 'Flight details are due soon', lead: 'Please add everyone’s arrival and departure in Travel by', step: 'travel',
       items: async (d) => missingTravel(d.id) },
     { key: 'reminder_languages', deadline: event.languageLock, title: 'Contest languages lock soon', lead: 'Contest languages can be chosen and changed until', step: 'teams',
