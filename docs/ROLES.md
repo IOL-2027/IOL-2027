@@ -14,9 +14,9 @@ The source requirements list Guest, Team Leader and Admin, and later Super Admin
 | **Registration admin** (`registration_admin`) | Registration team | View and edit every delegation, issue and print badges (including for staff, guides, volunteers and guests), read the email log and send failed emails again, manage invite codes. Gets the daily summary email (as do super admins) | Payment approval (Finance only) |
 | **Finance admin** (`finance_admin`) | Finance team | Payment review queue, approve or reject proofs, see amounts and contacts | Passport numbers, health and food notes |
 | **Check-in staff** (`checkin_staff`) | Event-week desk volunteers | Scan badges and search people by name | Passport numbers, health notes, payment data |
-| **Welfare staff** (`welfare_staff`) | Welfare, food and medical team | Read food, medical and accessibility data, and the phones, for everyone | Payment data; cannot edit registrations |
+| **Welfare staff** (`welfare_staff`) | Welfare, food and medical team | Read food, medical and accessibility data, and the phones, for everyone; see the countries, and the flights with their pickup times | Passport numbers, payment amounts and proofs; cannot edit registrations |
 | **Content editor** (`content_editor`) | PR and web content | The website's homepage slides and its gallery (photos, YouTube videos, sorted into the day and venue albums); the registration exports | All participant data |
-| **Viewer** (`viewer`) | Committee members who need numbers | Read-only dashboard totals | All personal data |
+| **Viewer** (`viewer`) | Committee members who need numbers | Read-only: the totals, which registrations are not submitted yet and what each still needs, and the flights with the names of the people on them | Passports, dates of birth, food and health notes, phones, payment amounts and proofs |
 | **Jury coordinator** (`jury_coordinator`) | The IOL jury's contact (IOL Board, 21 Dec 2026) | The Contest page: which countries have signed up, each team's and contestant's contest language, and each contestant's accessibility requirements for the individual and team contests, and each team's Team Leader with their WhatsApp phone (added 22 Dec 2026). The Jury page (meeting of 22 Dec 2026): each jury member who has signed up and the observer they bring, with their email, WhatsApp phone, arrival and departure, and where the registration stands. The contest, contestants and jury CSVs only | Passports, dates of birth, food, medical notes, payments, and the phones of anyone but Team Leaders, the jury and the jury's observers; cannot open a registration |
 | **Super admin** (`super_admin`) | Web/Dev leads | Everything, including assigning roles | Nothing hidden; use only for administration |
 
@@ -31,6 +31,8 @@ The source requirements list Guest, Team Leader and Admin, and later Super Admin
 | Approve or reject payments | | | | ✅ | | | | ✅ |
 | Dashboard totals | | | ✅ | ✅ | | | ✅ | ✅ |
 | List all delegations | | | ✅ | ✅ | | ✅ | | ✅ |
+| Incomplete: registrations not submitted yet, and what is missing | | | ✅ | | | | ✅ | ✅ |
+| Transport: flights with names, pickup times and buses | | | ✅ edit | | | read | read | ✅ |
 | Issue badges | | | ✅ | | | | | ✅ |
 | Badges: print files, new QR, staff and volunteer badges, the contacts on the back | | | ✅ | | | | | ✅ |
 | Invitation codes: create, send, revoke, download as a PDF | | | ✅ | | | | | ✅ |
@@ -66,7 +68,7 @@ The API enforces this matrix on every request (`server/auth.js`). Hiding a butto
 
 ## Test accounts
 
-These exist **only on the development environment**. Team Leaders sign in at https://iol2027-dev.web.app/portal and staff at https://iol2027-dev.web.app/portal/staff (either page works for any account; the role decides what opens). The badge scanner is at https://iol2027-dev.web.app/portal/check-in; badges are only scanned there. Until launch the portal is the test environment. Staff accounts use `@iol2027.web.app` (the website's domain, which has no mailboxes) and the others the reserved `.test` domain; the system never sends email to either.
+Everyone signs in at https://iol2027.web.app/portal, and the role decides what opens. The badge scanner is at https://iol2027.web.app/portal/check-in. The test site, https://iol2027-dev.web.app/portal, uses the same API and database, so the same accounts work there too. Until registration opens on 18 January 2027, everything in that database is test data. Staff accounts use `@iol2027.web.app` (the website's domain, which has no mailboxes) and the others the reserved `.test` domain; the system never sends email to either.
 
 | Role | Email | Linked to |
 | --- | --- | --- |
@@ -82,14 +84,14 @@ These exist **only on the development environment**. Team Leaders sign in at htt
 | Viewer | `viewer@iol2027.web.app` | |
 | Super admin | `superadmin@iol2027.web.app` | |
 
-**Passwords.** On the shared system each staff account has had its own password since 31 December 2026. They are stored together as JSON in Google Secret Manager, as `iol2027-staff-passwords` in project `iol2027`, and each one is on the first page of that team's manual. The country and participant accounts in the table (`@iol2027.test`) were deleted there on the same day; they exist only in a local database after `npm run db:seed-test`, where every account uses the password given in `TEST_ACCOUNT_PASSWORD`.
+**Passwords.** On the shared system each staff account has had its own password since 31 December 2026. They are stored together as JSON in Google Secret Manager, as `iol2027-staff-passwords` in project `iol2027`, and each one is in that team's manual, on the first page of the Thai part and again on the first page of the English part. The country and participant accounts in the table (`@iol2027.test`) were deleted there on the same day; they exist only in a local database after `npm run db:seed-test`, where every account uses the password given in `TEST_ACCOUNT_PASSWORD`.
 
 **Changing one staff password**, for example when someone leaves a team. These accounts have no mailbox, so "Forgot your password?" cannot do it.
 
 1. Choose a password of at least 12 characters that no other account uses.
 2. With the database proxy running (`server/README.md`): `NEW_PASSWORD=... DATABASE_URL=... npm run staff:password -- finance@iol2027.web.app`. The account is signed out on every device.
 3. Read `iol2027-staff-passwords`, change that line and save the JSON as a new version: `gcloud secrets versions add iol2027-staff-passwords --data-file=- --project=iol2027`.
-4. Correct the first page of that team's manual and give the team the new file.
+4. Correct the password in that team's manual, in both the Thai and the English part, and give the team the new file.
 
 **Do not run `db:seed-test` against the shared database.** It would delete the registrations made with test codes and set every staff account back to one shared password.
 
