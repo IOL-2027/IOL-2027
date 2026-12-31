@@ -562,7 +562,14 @@ check('Finance’s invoice list gives a jury member the last day of registration
 check('…and a country at the early bird rate the early bird day', invoiceRows.some((row) => row.includes('early_bird') && row.includes('2027-03-12')), invoiceRows.slice(0, 3).join(' / '))
 check('Finance exports payments', (await S.finance.get('/api/admin/exports/payments')).text.includes('Receipt number'))
 const narin = (await S.admin.get(`/api/registration/delegations/${thaiId}`)).json.members.find((m) => m.role === 'contestant')
-await S.admin.patch(`/api/registration/members/${narin.id}`, { foodAllergyNotes: '=HYPERLINK("http://example.com")' })
+await S.admin.patch(`/api/registration/members/${narin.id}`, { diet: ['Halal', 'Nut allergy'], foodAllergyNotes: '=HYPERLINK("http://example.com")' })
+// The food boxes ticked, and people with nothing to pay (31 Dec 2026).
+const welfarePage = (await S.welfare.get('/api/admin/welfare')).json.people
+check('the welfare page has the food each person ticked', welfarePage.find((p) => p.id === narin.id)?.diet?.join() === 'Halal,Nut allergy' && welfarePage.every((p) => p.diet === null || Array.isArray(p.diet)), JSON.stringify(welfarePage.find((p) => p.id === narin.id)))
+const owing = (await S.finance.get('/api/admin/delegations')).json.delegations
+check('a volunteer owes nothing, a jury member with an observer does', owing.find((d) => d.id === volunteer.id)?.paymentStatus === 'nothing_to_pay' && owing.find((d) => d.id === juror.id)?.paymentStatus !== 'nothing_to_pay'
+  && owing.filter((d) => d.kind === 'country').every((d) => d.paymentStatus !== 'nothing_to_pay'), JSON.stringify(owing.filter((d) => d.kind !== 'country').map((d) => [d.kind, d.paymentStatus])))
+check('the statistics count them apart from the proofs still to come', (await S.admin.get('/api/admin/dashboard')).json.payment.find((p) => p.status === 'nothing_to_pay')?.count === owing.filter((d) => d.paymentStatus === 'nothing_to_pay').length)
 const welfareCsv = await S.welfare.get('/api/admin/exports/welfare')
 check('welfare CSV has no passport column', welfareCsv.status === 200 && !welfareCsv.text.includes('Passport'))
 check('spreadsheet formulas are neutralised in CSV', welfareCsv.text.includes("'=HYPERLINK"), welfareCsv.text.slice(0, 300))

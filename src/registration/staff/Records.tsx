@@ -59,7 +59,15 @@ export const eventText: Record<string, string> = {
   event_staff_added: 'Added staff badges', event_staff_updated: 'Changed a staff badge', event_staff_removed: 'Removed a staff badge',
   email_retried: 'Tried an email again', invite_codes_downloaded: 'Downloaded the invitation codes (PDF)',
   volunteer_applications_downloaded: 'Downloaded the volunteer applications', volunteer_application_removed: 'Removed a volunteer application',
+  consent_forms_uploaded: 'Uploaded signed consent forms', consent_form_removed: 'Removed a signed consent form', consents_saved: 'Saved the consent answers', photo_uploaded: 'Uploaded a photo',
+  payment_proof_file_removed: 'Removed a file of the proof', fee_tier_changed: 'Changed the fee rate', invite_fee_rate_changed: 'Changed a country’s fee rate', unverified_email_changed: 'Corrected the email of a new account',
+  transport_planned: 'Set a pickup time and bus', pickup_schedule_sent: 'Emailed the pickup details',
+  slide_added: 'Added a homepage slide', slide_changed: 'Changed a homepage slide', slide_removed: 'Removed a homepage slide', slides_reordered: 'Reordered the homepage slides',
+  gallery_photo_added: 'Added a gallery photo', gallery_video_added: 'Added a gallery video', gallery_item_changed: 'Changed a gallery item', gallery_item_removed: 'Removed a gallery item',
 }
+
+/** Who did it. Badges and the change to the regular rate happen by themselves, with nobody's name on them. */
+export const actorText = (e: { eventType: string; actorName: string | null }) => e.actorName ?? (['badges_issued', 'fee_tier_changed'].includes(e.eventType) ? 'The system' : 'Account since removed')
 
 const settingName: Record<string, string> = { fees: 'Fees', guardianConsent: 'Guardian consent policy', invoice: 'Invoice and bank account', badges: 'Badge print cut-off' }
 
@@ -105,7 +113,7 @@ export function Activity() {
           <tbody>{data.events.map((e) => (
             <tr key={e.id}>
               <td className="reg-nowrap">{when(e.createdAt)}</td>
-              <td>{e.actorName ?? <span className="reg-muted">Account since removed</span>}{e.actorRole && <small>{roleLabel[e.actorRole as Role] ?? human(e.actorRole)}</small>}</td>
+              <td>{e.actorName ?? <span className="reg-muted">{actorText(e)}</span>}{e.actorRole && <small>{roleLabel[e.actorRole as Role] ?? human(e.actorRole)}</small>}</td>
               <td>{eventText[e.eventType] ?? human(e.eventType)}</td>
               <td>{e.countryTerritory ?? '—'}</td>
               <td>{summary(e) || '—'}</td>
