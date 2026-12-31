@@ -4,11 +4,11 @@ import type { ComponentType, ReactNode } from 'react'
 import { ArrowRight, Banknote, Check, CreditCard, Download, Globe2, HeartPulse, Mail, QrCode, Search, UserCog } from 'lucide-react'
 import { portalPath } from '../../launch'
 import type { Role } from '../api'
-import { eventText } from './Records'
-import { Panel, Problem, useLoad, when } from './common'
+import { actorText, eventText } from './Records'
+import { Panel, Problem, hasWelfareNotes, useLoad, when, type WelfareNotes } from './common'
 
 type Count = { status: string; count: number }
-type Dashboard = { registration: Count[]; invites: Count[]; stages: Count[]; proofsWaiting: number; invitesNotSent: number; emailsFailed: number }
+type Dashboard = { countries: { total: number; submitted: number }; invites: Count[]; stages: Count[]; proofsWaiting: number; invitesNotSent: number; emailsFailed: number }
 type AuditEvent = { id: string; eventType: string; createdAt: string; actorName: string | null; countryTerritory: string | null }
 type Icon = ComponentType<{ size?: number; 'aria-hidden'?: boolean | 'true' }>
 type Action = { label: string; go?: string; href?: string }
@@ -43,7 +43,7 @@ export default function Home({ role, sections, onGo }: { role: Role; sections: s
   const seesTotals = can('registration_admin', 'finance_admin', 'viewer')
   const dashboard = useLoad<Dashboard>(seesTotals ? '/api/admin/dashboard' : null)
   const scans = useLoad<{ people: { stage: string }[] }>(role === 'checkin_staff' ? '/api/admin/people' : null)
-  const welfare = useLoad<{ people: { foodAllergyNotes?: string | null; medicalAccessibilityNotes?: string | null }[] }>(role === 'welfare_staff' ? '/api/admin/welfare' : null)
+  const welfare = useLoad<{ people: WelfareNotes[] }>(role === 'welfare_staff' ? '/api/admin/welfare' : null)
   const activity = useLoad<{ events: AuditEvent[] }>(can('registration_admin') ? '/api/admin/audit?limit=5' : null)
 
   const d = dashboard.data
@@ -60,7 +60,7 @@ export default function Home({ role, sections, onGo }: { role: Role; sections: s
     tasks.push({ key: 'checkin', count: waiting, text: waiting === 1 ? 'person with a badge, not checked in yet' : 'people with a badge, not checked in yet', clear: 'Nobody is waiting to check in', action: { label: 'Open the badge scanner', href: portalPath('/check-in') } })
   }
   if (welfare.data) {
-    const notes = welfare.data.people.filter((p) => p.foodAllergyNotes || p.medicalAccessibilityNotes).length
+    const notes = welfare.data.people.filter(hasWelfareNotes).length
     tasks.push({ key: 'welfare', count: notes, text: notes === 1 ? 'person with food or medical notes to read' : 'people with food or medical notes to read', clear: 'No food or medical notes yet', action: { label: 'Open the welfare list', go: 'welfare' } })
   }
   const loading = ([[dashboard, seesTotals], [scans, role === 'checkin_staff'], [welfare, role === 'welfare_staff']] as const)
@@ -120,7 +120,7 @@ export default function Home({ role, sections, onGo }: { role: Role; sections: s
                   {sections.includes('overview') && <button type="button" className="reg-btn-link" onClick={() => onGo('overview')}>All statistics</button>}
                 </div>
                 <dl className="reg-glance">
-                  <div><dt>Countries with an account<small>{countOf(d.registration, 'submitted')} submitted</small></dt><dd>{total(d.registration)}</dd></div>
+                  <div><dt>Countries with an account<small>{d.countries.submitted} submitted</small></dt><dd>{d.countries.total}</dd></div>
                   <div><dt>People entered<small>{countOf(d.stages, 'paid') + countOf(d.stages, 'badge_issued') + countOf(d.stages, 'checked_in')} paid</small></dt><dd>{total(d.stages)}</dd></div>
                   <div><dt>Invitation codes not used yet<small>{countOf(d.invites, 'used')} used</small></dt><dd>{countOf(d.invites, 'active')}</dd></div>
                   <div><dt>Proofs waiting for Finance<small>{d.proofsWaiting ? 'Finance reviews these' : 'None waiting'}</small></dt><dd>{d.proofsWaiting}</dd></div>
@@ -139,7 +139,7 @@ export default function Home({ role, sections, onGo }: { role: Role; sections: s
                   : <ol className="reg-activity">
                     {activity.data.events.map((e) => (
                       <li key={e.id}>
-                        <p><strong>{e.actorName ?? 'Someone'}</strong> {(eventText[e.eventType] ?? e.eventType.replace(/_/g, ' ')).replace(/^\w/, (c) => c.toLowerCase())}{e.countryTerritory ? <span> · {e.countryTerritory}</span> : null}</p>
+                        <p><strong>{actorText(e)}</strong> {(eventText[e.eventType] ?? e.eventType.replace(/_/g, ' ')).replace(/^\w/, (c) => c.toLowerCase())}{e.countryTerritory ? <span> · {e.countryTerritory}</span> : null}</p>
                         <time dateTime={e.createdAt}>{when(e.createdAt)}</time>
                       </li>
                     ))}

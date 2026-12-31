@@ -27,6 +27,9 @@ function parseLines(text: string) {
   })
 }
 
+/** A code for trying the system: its country's name ends in "(TEST)". */
+const isTest = (invite: Invite) => /\(test\)/i.test(invite.countryTerritory)
+
 const statusText = (invite: Invite) => (invite.status === 'used' ? 'Used' : invite.status === 'revoked' ? 'Revoked' : 'Not used yet')
 
 export default function Invites() {
@@ -107,7 +110,7 @@ export default function Invites() {
   const term = search.trim().toLowerCase()
   const shared = (data?.invites ?? []).filter((i) => i.shared)
   const rows = (data?.invites ?? []).filter((i) => !i.shared && (show === 'all' || i.status === show) && (!term || `${i.countryTerritory} ${i.code} ${i.contactEmail ?? ''}`.toLowerCase().includes(term)))
-  const unused = (data?.invites ?? []).filter((i) => !i.shared && i.status === 'active').length
+  const unused = (data?.invites ?? []).filter((i) => !i.shared && i.status === 'active' && !isTest(i)).length
   const unsent = (data?.invites ?? []).filter((i) => !i.shared && i.status === 'active' && i.contactEmail && !i.sentAt).length
 
   return (
@@ -124,7 +127,7 @@ export default function Invites() {
             <TextField idPrefix="invite" name="email" label="Contact email (optional)" type="email" autoComplete="off" />
             <div className="reg-field">
               <label htmlFor="invite-fee">Fee rate</label>
-              <p className="reg-hint" id="invite-fee-hint">Automatic goes by name: previous IOL hosts, then the countries accredited on ioling.org/countries (27 Oct 2026); any other is not accredited. Check it when a name is spelt differently.</p>
+              <p className="reg-hint" id="invite-fee-hint">Automatic goes by name: previous IOL hosts, then the countries accredited on ioling.org/countries (6 Dec 2026); any other is not accredited. Check it when a name is spelt differently.</p>
               <select id="invite-fee" name="feeCategory" className="reg-control" defaultValue="" aria-describedby="invite-fee-hint">
                 <option value="">Automatic</option>
                 {feeCategories.map((c) => <option key={c} value={c}>{feeCategoryLabel[c]}</option>)}
@@ -147,11 +150,12 @@ export default function Invites() {
       <h3 className="reg-staff-subhead">Jury and volunteer codes</h3>
       <p className="reg-hint">One code for all jury members and one for all volunteers. Each person given the code creates their own account. Give it only to the people the organisers have chosen (volunteers after the organisers have read their applications).</p>
       <ul className="reg-shared-codes">
-        {(['jury', 'volunteer'] as const).map((kind) => {
-          const live = shared.find((i) => i.kind === kind && i.status === 'active')
-          return (
-            <li key={kind}>
-              <div><strong>{kind === 'jury' ? 'Jury' : 'Volunteers'}</strong>{live
+        {(['jury', 'volunteer'] as const).flatMap((kind) => {
+          // The real code first, or the button that makes one, then any test code still in use.
+          const active = shared.filter((i) => i.kind === kind && i.status === 'active')
+          return [active.find((i) => !isTest(i)), ...active.filter(isTest)].map((live) => (
+            <li key={live?.id ?? kind}>
+              <div><strong>{kind === 'jury' ? 'Jury' : 'Volunteers'}{live && isTest(live) ? ' (test)' : ''}</strong>{live
                 ? <span><span className="reg-code">{live.code}</span> · {live.registrations ?? 0} {live.registrations === 1 ? 'registration' : 'registrations'}</span>
                 : <span className="reg-muted">No active code</span>}</div>
               <div className="reg-row-actions">
@@ -161,7 +165,7 @@ export default function Invites() {
                 </> : <button type="button" className="reg-btn-link" onClick={() => makeShared(kind)}><Plus size={15} aria-hidden="true" />Create a {kind} code</button>}
               </div>
             </li>
-          )
+          ))
         })}
       </ul>
 

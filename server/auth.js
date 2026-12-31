@@ -146,6 +146,21 @@ export async function recordLogin(db, email, ip, succeeded) {
   if (succeeded) await db.query('DELETE FROM login_attempts WHERE lower(email) = lower($1) AND NOT succeeded', [email])
 }
 
+// Wrong invitation codes are counted by address in the same table, so that nobody can find a code by trying one after
+// another. The limit leaves room for a university where many volunteers sign up from one address.
+const WRONG_CODES = 50
+const wrongCodeKey = (ip) => `invitation code from ${ip}`
+
+export async function wrongCodesBlocked(db, ip) {
+  const { rows } = await db.query(
+    `SELECT count(*)::int AS wrong FROM login_attempts WHERE lower(email) = lower($1) AND attempted_at > now() - $2::interval`,
+    [wrongCodeKey(ip), `${LOCKOUT_WINDOW_MIN} minutes`],
+  )
+  return rows[0].wrong >= WRONG_CODES
+}
+
+export const recordWrongCode = (db, ip) => recordLogin(db, wrongCodeKey(ip), ip, false)
+
 const SENSITIVE_HEALTH = ['food_allergy_notes', 'diet', 'medical_accessibility_notes', 'emergency_contact', 'emergency_contact_phone', 'contest_access_needs', 'contest_access_notes']
 const SENSITIVE_IDENTITY = ['passport_name', 'passport_number', 'date_of_birth']
 

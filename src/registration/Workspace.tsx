@@ -1702,16 +1702,24 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
             <div className="reg-grid" key="fields">{group.fields.map((f) => control(f, f.label === 'People on this trip' ? tripTools : undefined))}</div>
           ))}
           {photoMember && (
-            <PhotoField key={photoFor(photoMember, data.attachments)?.id ?? 'none'} busy={busy} current={photoFor(photoMember, data.attachments)} onSave={(blob) => uploadPhoto(photoMember.id, blob)} />
+            <PhotoField key={photoFor(photoMember, data.attachments)?.id ?? 'none'} jury={photoMember.role === 'jury'} busy={busy} current={photoFor(photoMember, data.attachments)} onSave={(blob) => uploadPhoto(photoMember.id, blob)} />
           )}
         </form>
       )}
     </div>
   )
 
+  // Under the title, each thing once: a jury member's or volunteer's own name is the title already.
+  const name = d.nationalRepresentativeName
+  const headIntro = [
+    !name ? d.teamLeaderEmail : country ? name : '',
+    `${kindNoun[kind]}${country && d.representativeIsTeamLeader ? ' and Team Leader' : ''}`,
+    staff && name ? d.teamLeaderEmail : '',
+  ].filter(Boolean).join(' · ')
+
   return <>
-    <PageHead title={country ? d.countryTerritory : d.nationalRepresentativeName || (kind === 'jury' ? 'Jury registration' : 'Volunteer registration')} session={session} compact={activeId !== 'start'}
-      intro={`${d.nationalRepresentativeName || d.teamLeaderEmail} · ${kindNoun[kind]}${country && d.representativeIsTeamLeader ? ' and Team Leader' : ''}${staff ? ` · ${d.teamLeaderEmail}` : ''}`}
+    <PageHead title={country ? d.countryTerritory : name || (kind === 'jury' ? 'Jury registration' : 'Volunteer registration')} session={session} compact={activeId !== 'start'}
+      intro={headIntro}
       aside={
         <div className="reg-head-progress">
           <p><strong>{submitted ? 'Submitted' : `${stepsDone} of ${numbered.length}`}</strong>{submitted ? ' · people and travel can still change' : ` steps done${inProgress ? ` · ${inProgress} in progress` : ''}`}</p>

@@ -13,6 +13,7 @@
     "preview": "vite preview --host 0.0.0.0",
     "db:migrate": "node server/migrate.js",
     "db:seed-test": "node server/seed-test.js",
+    "staff:password": "node server/set-staff-password.js",
     "test:api": "node server/test/api-e2e.mjs"
   },
   "dependencies": {

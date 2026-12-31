@@ -1,7 +1,7 @@
 // Form pieces shared by the national representative portal, sign-in screens and the staff back office.
 import { lazy, Suspense, useRef, useState, type ComponentType, type InputHTMLAttributes, type ReactNode } from 'react'
 import { Check, CircleAlert, Clock, Eye, EyeOff, Hourglass, LogOut } from 'lucide-react'
-import { ApiError, roleLabel, type User } from './api'
+import { ApiError, roleBeside, type User } from './api'
 import { mail, selectOptions, type Field } from './portalData'
 import type { PhoneProps } from './PhoneField'
 import { IdNumberField } from './IdNumberField'
@@ -294,7 +294,7 @@ export function SessionBar({ user, onSignOut }: { user?: User | null; onSignOut?
     else onSignOut?.()
   }
   if (!user) return null
-  const staffRole = user.role === 'team_leader' || user.role === 'participant' ? '' : roleLabel[user.role]
+  const staffRole = user.role === 'team_leader' || user.role === 'participant' ? '' : roleBeside(user.fullName, user.role)
   return (
     <div className="reg-head-session">
       {user && <span className="reg-head-who">Signed in as <strong>{user.fullName || user.email}</strong>{staffRole && <span className="reg-head-role">, {staffRole}</span>}</span>}

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Download, RotateCw } from 'lucide-react'
-import { api, roleLabel, type Role } from '../api'
+import { api, roleBeside, roleLabel, type Role } from '../api'
 import { Done, FilterField, Note, PAGE_SIZE, Pager, Panel, Problem, TableWrap, errorText, human, useLoad, when } from './common'
 
 // In the order they are listed. Each file has one row per thing and plain values: dates as YYYY-MM-DD, times in
@@ -44,7 +44,7 @@ export function Exports() {
 
 type AuditEvent = {
   id: string; eventType: string; entityType: string; details: Record<string, unknown>; createdAt: string
-  actorName: string | null; actorEmail: string | null; actorRole: string | null; countryTerritory: string | null
+  actorName: string | null; actorEmail: string | null; actorRole: Role | null; countryTerritory: string | null
 }
 
 export const eventText: Record<string, string> = {
@@ -54,12 +54,20 @@ export const eventText: Record<string, string> = {
   registration_submitted: 'Submitted the registration', guardian_consent_uploaded: 'Uploaded a consent form', badge_issued: 'Issued a badge',
   invite_created: 'Created an invitation code', invite_sent: 'Sent an invitation', invite_revoked: 'Revoked an invitation code', invite_reactivated: 'Reactivated an invitation code',
   invite_updated: 'Changed an invitation contact', export_downloaded: 'Downloaded an export', settings_updated: 'Changed settings', role_changed: 'Changed a role',
-  account_created: 'Created a staff account', account_disabled: 'Disabled an account', account_enabled: 'Enabled an account', password_reset: 'Reset their password',
+  account_created: 'Created a staff account', account_disabled: 'Disabled an account', account_enabled: 'Enabled an account', password_reset: 'Reset their password', staff_password_changed: 'Set a new password for a staff account',
   badges_issued: 'Issued badges', badge_new_qr: 'Gave a badge a new QR code', badges_print_file: 'Downloaded a badge print file', badges_marked_printed: 'Marked badges as printed',
   event_staff_added: 'Added staff badges', event_staff_updated: 'Changed a staff badge', event_staff_removed: 'Removed a staff badge',
   email_retried: 'Tried an email again', invite_codes_downloaded: 'Downloaded the invitation codes (PDF)',
   volunteer_applications_downloaded: 'Downloaded the volunteer applications', volunteer_application_removed: 'Removed a volunteer application',
+  consent_forms_uploaded: 'Uploaded signed consent forms', consent_form_removed: 'Removed a signed consent form', consents_saved: 'Saved the consent answers', photo_uploaded: 'Uploaded a photo',
+  payment_proof_file_removed: 'Removed a file of the proof', fee_tier_changed: 'Changed the fee rate', invite_fee_rate_changed: 'Changed a country’s fee rate', unverified_email_changed: 'Corrected the email of a new account',
+  transport_planned: 'Set a pickup time and bus', pickup_schedule_sent: 'Emailed the pickup details',
+  slide_added: 'Added a homepage slide', slide_changed: 'Changed a homepage slide', slide_removed: 'Removed a homepage slide', slides_reordered: 'Reordered the homepage slides',
+  gallery_photo_added: 'Added a gallery photo', gallery_video_added: 'Added a gallery video', gallery_item_changed: 'Changed a gallery item', gallery_item_removed: 'Removed a gallery item',
 }
+
+/** Who did it. Badges and the change to the regular rate happen by themselves, and server/set-staff-password.js has nobody's name on it. */
+export const actorText = (e: { eventType: string; actorName: string | null }) => e.actorName ?? (['badges_issued', 'fee_tier_changed', 'staff_password_changed'].includes(e.eventType) ? 'The system' : 'Account since removed')
 
 const settingName: Record<string, string> = { fees: 'Fees', guardianConsent: 'Guardian consent policy', invoice: 'Invoice and bank account', badges: 'Badge print cut-off' }
 
@@ -70,7 +78,7 @@ function summary(event: AuditEvent) {
   if (event.eventType === 'payment_rejected') return String(d.note ?? '')
   if (event.eventType === 'payment_approved' && d.receiptNumber) return `Receipt ${d.receiptNumber}`
   if (event.eventType === 'settings_updated') return settingName[String(d.key)] ?? human(String(d.key ?? ''))
-  if (event.eventType === 'role_changed' || event.eventType === 'account_created') return roleLabel[d.role as Role] ?? human(String(d.role ?? ''))
+  if (['role_changed', 'account_created', 'account_disabled', 'account_enabled', 'staff_password_changed'].includes(event.eventType)) return [d.account, d.role && (roleLabel[d.role as Role] ?? human(String(d.role)))].filter(Boolean).join(': ')
   if (event.eventType === 'invite_created') return String(d.country ?? '')
   if (event.eventType === 'invite_sent') return d.emailSent ? 'Email sent' : 'Recorded; email switched off'
   if (d.originalFilename) return String(d.originalFilename)
@@ -102,15 +110,18 @@ export function Activity() {
       {data && (data.events.length === 0 ? <Note>Nothing recorded yet.</Note> : (
         <TableWrap label="Activity log">
           <thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">What</th><th scope="col">Country</th><th scope="col">Detail</th></tr></thead>
-          <tbody>{data.events.map((e) => (
-            <tr key={e.id}>
-              <td className="reg-nowrap">{when(e.createdAt)}</td>
-              <td>{e.actorName ?? <span className="reg-muted">Account since removed</span>}{e.actorRole && <small>{roleLabel[e.actorRole as Role] ?? human(e.actorRole)}</small>}</td>
-              <td>{eventText[e.eventType] ?? human(e.eventType)}</td>
-              <td>{e.countryTerritory ?? '—'}</td>
-              <td>{summary(e) || '—'}</td>
-            </tr>
-          ))}</tbody>
+          <tbody>{data.events.map((e) => {
+            const role = e.actorRole && roleBeside(e.actorName, e.actorRole)
+            return (
+              <tr key={e.id}>
+                <td className="reg-nowrap">{when(e.createdAt)}</td>
+                <td>{e.actorName ?? <span className="reg-muted">{actorText(e)}</span>}{role && <small>{role}</small>}</td>
+                <td>{eventText[e.eventType] ?? human(e.eventType)}</td>
+                <td>{e.countryTerritory ?? '—'}</td>
+                <td>{summary(e) || '—'}</td>
+              </tr>
+            )
+          })}</tbody>
         </TableWrap>
       ))}
       {data && <Pager offset={offset} count={data.events.length} total={data.total} onPage={showPage('activity', setOffset)} />}
