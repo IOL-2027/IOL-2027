@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { ArrowRight, Check, CircleAlert } from 'lucide-react'
-import { FilterField, Note, Panel, Problem, TableWrap, day, hasWelfareNotes, human, specialDiet, stageLabel, useLoad } from './common'
+import { FilterField, Note, Panel, Problem, TableWrap, day, hasWelfareNotes, human, paymentLabel, roleName, specialDiet, stageLabel, useLoad } from './common'
 
 type DelegationRow = {
   id: string; kind?: 'country' | 'jury' | 'volunteer'; countryTerritory: string; nationalRepresentativeName: string; teamLeaderEmail: string; numberOfTeams: number; numberOfObservers: number
@@ -16,7 +16,6 @@ type WelfareRow = {
   diet: string[] | null; foodAllergyNotes: string | null; medicalAccessibilityNotes: string | null; contestAccessNotes: string | null; mobileWhatsapp: string | null; roomTypePreference: string | null
 }
 
-const roleName = (role: string) => (role === 'team_leader' ? 'Team Leader' : role === 'jury' ? 'Jury member' : human(role))
 
 export function Countries({ onOpen }: { onOpen?: (delegationId: string) => void }) {
   const { data, error } = useLoad<{ delegations: DelegationRow[] }>('/api/admin/delegations')
@@ -42,7 +41,7 @@ export function Countries({ onOpen }: { onOpen?: (delegationId: string) => void 
               <td>{d.kind && d.kind !== 'country' ? (d.numberOfObservers ? <small>with an observer</small> : <span className="reg-muted">—</span>) : <>{d.numberOfTeams}<small>{d.numberOfObservers} {d.numberOfObservers === 1 ? 'observer' : 'observers'}</small></>}</td>
               <td>{d.people}</td>
               <td>{human(d.registrationStatus)}{d.submittedAt && <small>{day(d.submittedAt)}</small>}</td>
-              <td>{human(d.paymentStatus)}</td>
+              <td>{paymentLabel(d.paymentStatus)}</td>
               {onOpen && <td><button type="button" className="reg-btn-link" onClick={() => onOpen(d.id)}>Open<span className="reg-visually-hidden"> {d.countryTerritory}</span> <ArrowRight size={16} aria-hidden="true" /></button></td>}
             </tr>
           ))}</tbody>

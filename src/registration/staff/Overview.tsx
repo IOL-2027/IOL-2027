@@ -1,4 +1,4 @@
-import { Panel, Problem, human, stageLabel, useLoad } from './common'
+import { Panel, Problem, human, paymentLabel, roleName, stageLabel, useLoad } from './common'
 
 type Count = { status: string; count: number }
 type Dashboard = {
@@ -10,10 +10,10 @@ const countOf = (rows: Count[] = [], status: string) => rows.find((r) => r.statu
 
 export default function Overview({ onGo }: { onGo?: (section: string) => void }) {
   const { data, error } = useLoad<Dashboard>('/api/admin/dashboard')
-  const group = (title: string, rows: Count[] = []) => (
+  const group = (title: string, rows: Count[] = [], label: (status: string) => string = human) => (
     <div className="reg-stat-group">
       <h3>{title}</h3>
-      <dl>{rows.length ? rows.map((r) => <div key={r.status}><dt>{human(r.status)}</dt><dd>{r.count}</dd></div>) : <div><dt>None yet</dt><dd>0</dd></div>}</dl>
+      <dl>{rows.length ? rows.map((r) => <div key={r.status}><dt>{label(r.status)}</dt><dd>{r.count}</dd></div>) : <div><dt>None yet</dt><dd>0</dd></div>}</dl>
     </div>
   )
   const people = total(data?.stages)
@@ -41,7 +41,7 @@ export default function Overview({ onGo }: { onGo?: (section: string) => void })
           {data.stages.map((s) => <li key={s.status}><span className={`reg-stage-dot reg-stage-${s.status}`} aria-hidden="true" />{stageLabel[s.status]} <strong>{s.count}</strong></li>)}
         </ul>
 
-        <div className="reg-stat-groups">{group('Registration', data.registration)}{group('Payment', data.payment)}{group('Travel', data.travel)}{group('People by role', data.people)}</div>
+        <div className="reg-stat-groups">{group('Registration', data.registration)}{group('Payment', data.payment, paymentLabel)}{group('Travel', data.travel)}{group('People by role', data.people, roleName)}</div>
       </>}
     </Panel>
   )
