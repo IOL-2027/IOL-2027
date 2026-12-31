@@ -8,7 +8,7 @@ import { actorText, eventText } from './Records'
 import { Panel, Problem, hasWelfareNotes, useLoad, when, type WelfareNotes } from './common'
 
 type Count = { status: string; count: number }
-type Dashboard = { registration: Count[]; invites: Count[]; stages: Count[]; proofsWaiting: number; invitesNotSent: number; emailsFailed: number }
+type Dashboard = { countries: { total: number; submitted: number }; invites: Count[]; stages: Count[]; proofsWaiting: number; invitesNotSent: number; emailsFailed: number }
 type AuditEvent = { id: string; eventType: string; createdAt: string; actorName: string | null; countryTerritory: string | null }
 type Icon = ComponentType<{ size?: number; 'aria-hidden'?: boolean | 'true' }>
 type Action = { label: string; go?: string; href?: string }
@@ -120,7 +120,7 @@ export default function Home({ role, sections, onGo }: { role: Role; sections: s
                   {sections.includes('overview') && <button type="button" className="reg-btn-link" onClick={() => onGo('overview')}>All statistics</button>}
                 </div>
                 <dl className="reg-glance">
-                  <div><dt>Countries with an account<small>{countOf(d.registration, 'submitted')} submitted</small></dt><dd>{total(d.registration)}</dd></div>
+                  <div><dt>Countries with an account<small>{d.countries.submitted} submitted</small></dt><dd>{d.countries.total}</dd></div>
                   <div><dt>People entered<small>{countOf(d.stages, 'paid') + countOf(d.stages, 'badge_issued') + countOf(d.stages, 'checked_in')} paid</small></dt><dd>{total(d.stages)}</dd></div>
                   <div><dt>Invitation codes not used yet<small>{countOf(d.invites, 'used')} used</small></dt><dd>{countOf(d.invites, 'active')}</dd></div>
                   <div><dt>Proofs waiting for Finance<small>{d.proofsWaiting ? 'Finance reviews these' : 'None waiting'}</small></dt><dd>{d.proofsWaiting}</dd></div>

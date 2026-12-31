@@ -1,8 +1,8 @@
-import { Panel, Problem, human, paymentLabel, roleName, stageLabel, useLoad } from './common'
+import { Panel, Problem, human, paymentLabel, roleName, stageLabel, travelLabel, useLoad } from './common'
 
 type Count = { status: string; count: number }
 type Dashboard = {
-  registration: Count[]; payment: Count[]; travel: Count[]; people: Count[]; invites: Count[]; stages: Count[]; proofsWaiting: number
+  countries: { total: number; submitted: number }; registration: Count[]; payment: Count[]; travel: Count[]; people: Count[]; invites: Count[]; stages: Count[]; proofsWaiting: number
 }
 
 const total = (rows: Count[] = []) => rows.reduce((sum, r) => sum + r.count, 0)
@@ -18,11 +18,11 @@ export default function Overview({ onGo }: { onGo?: (section: string) => void })
   )
   const people = total(data?.stages)
   return (
-    <Panel id="overview" title="Statistics" intro="Live totals across every country.">
+    <Panel id="overview" title="Statistics" intro="Live totals for the whole event. The lists at the bottom count countries, jury members and volunteers together.">
       <Problem message={error} />
       {data && <>
         <div className="reg-stats">
-          <div><strong>{total(data.registration)}</strong><span>Countries with an account</span><small>{countOf(data.registration, 'submitted')} submitted</small></div>
+          <div><strong>{data.countries.total}</strong><span>Countries with an account</span><small>{data.countries.submitted} submitted</small></div>
           <div><strong>{people}</strong><span>People entered</span><small>{countOf(data.stages, 'paid') + countOf(data.stages, 'badge_issued') + countOf(data.stages, 'checked_in')} paid</small></div>
           <div>
             <strong>{data.proofsWaiting}</strong><span>Proofs waiting for Finance</span>
@@ -41,7 +41,7 @@ export default function Overview({ onGo }: { onGo?: (section: string) => void })
           {data.stages.map((s) => <li key={s.status}><span className={`reg-stage-dot reg-stage-${s.status}`} aria-hidden="true" />{stageLabel[s.status]} <strong>{s.count}</strong></li>)}
         </ul>
 
-        <div className="reg-stat-groups">{group('Registration', data.registration)}{group('Payment', data.payment, paymentLabel)}{group('Travel', data.travel)}{group('People by role', data.people, roleName)}</div>
+        <div className="reg-stat-groups">{group('Registration', data.registration)}{group('Payment', data.payment, paymentLabel)}{group('Travel', data.travel, travelLabel)}{group('People by role', data.people, roleName)}</div>
       </>}
     </Panel>
   )

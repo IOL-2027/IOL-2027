@@ -58,6 +58,17 @@ const STAGES = ['registered', 'payment_review', 'paid', 'badge_issued', 'checked
 const PAYMENT_STATUS = `CASE WHEN d.kind <> 'country' AND d.payment_status = 'awaiting_proof' AND coalesce(d.number_of_observers, 0) = 0
   AND NOT coalesce(d.single_rooms->'teamLeaders' @> 'true'::jsonb, false) THEN 'nothing_to_pay' ELSE d.payment_status END`
 
+// Travel for the lists and totals, by the rule the badges wait for (missingTravel in badges.js): complete once everyone
+// has a dated arrival and departure. A volunteer who submitted without any trip lives in or near Bangkok and needs none.
+const datedTrip = (direction) => `EXISTS (SELECT 1 FROM travel_record_people tp JOIN travel_records tr ON tr.id = tp.travel_record_id
+  WHERE tp.member_id = m.id AND tr.direction = '${direction}' AND tr.local_date IS NOT NULL)`
+const TRAVEL_STATUS = `CASE
+  WHEN NOT EXISTS (SELECT 1 FROM travel_records tr WHERE tr.delegation_id = d.id)
+    THEN CASE WHEN d.kind = 'volunteer' AND d.registration_status NOT IN ('draft', 'cancelled') THEN 'not_needed' ELSE 'fill_later' END
+  WHEN EXISTS (SELECT 1 FROM members m WHERE m.delegation_id = d.id)
+    AND NOT EXISTS (SELECT 1 FROM members m WHERE m.delegation_id = d.id AND NOT (${datedTrip('arrival')} AND ${datedTrip('departure')})) THEN 'complete'
+  ELSE 'in_progress' END`
+
 function stageOf(row) {
   if (row.checked_in_at) return 'checked_in'
   if (row.badge_status === 'active') return 'badge_issued'
@@ -196,10 +207,12 @@ export function registerAdminRoutes(app, { signedIn }) {
   /* Overview ------------------------------------------------------- */
 
   app.get('/api/admin/dashboard', ...signedIn, requireRole('registration_admin', 'finance_admin', 'viewer'), asyncHandler(async (_req, res) => {
-    const [registration, payment, travel, people, proofQueue, invites, unsent, emails, all] = await Promise.all([
+    const [countries, registration, payment, travel, people, proofQueue, invites, unsent, emails, all] = await Promise.all([
+      // Countries on their own: the counts by status below take in the jury members and volunteers too.
+      query(`SELECT count(*)::int AS total, count(*) FILTER (WHERE registration_status = 'submitted')::int AS submitted FROM delegations WHERE kind = 'country'`),
       query('SELECT registration_status AS status, count(*)::int AS count FROM delegations GROUP BY 1 ORDER BY 1'),
       query(`SELECT ${PAYMENT_STATUS} AS status, count(*)::int AS count FROM delegations d GROUP BY 1 ORDER BY 1`),
-      query('SELECT travel_status AS status, count(*)::int AS count FROM delegations GROUP BY 1 ORDER BY 1'),
+      query(`SELECT ${TRAVEL_STATUS} AS status, count(*)::int AS count FROM delegations d GROUP BY 1 ORDER BY 1`),
       query('SELECT role AS status, count(*)::int AS count FROM members GROUP BY 1 ORDER BY 1'),
       query(`SELECT count(*)::int AS count FROM payments WHERE status = 'awaiting_review'`),
       query(`SELECT status, count(*)::int AS count FROM invite_codes WHERE NOT shared AND (status <> 'active' OR ${REAL_CODE}) GROUP BY 1 ORDER BY 1`),
@@ -210,7 +223,7 @@ export function registerAdminRoutes(app, { signedIn }) {
     ])
     const stages = STAGES.map((stage) => ({ status: stage, count: all.filter((p) => p.stage === stage).length }))
     res.json({
-      registration: registration.rows, payment: payment.rows, travel: travel.rows, people: people.rows, invites: invites.rows,
+      countries: countries.rows[0], registration: registration.rows, payment: payment.rows, travel: travel.rows, people: people.rows, invites: invites.rows,
       stages, proofsWaiting: proofQueue.rows[0].count, invitesNotSent: unsent.rows[0].count, emailsFailed: emails.rows[0].count,
     })
   }))
@@ -228,7 +241,7 @@ export function registerAdminRoutes(app, { signedIn }) {
   app.get('/api/admin/delegations', ...signedIn, requireRole('registration_admin', 'finance_admin', 'welfare_staff'), asyncHandler(async (_req, res) => {
     const result = await query(
       `SELECT d.id, d.kind, d.country_territory, d.national_representative_name, d.team_leader_email, d.number_of_teams, d.number_of_observers,
-         d.fee_category, d.registration_status, ${PAYMENT_STATUS} AS payment_status, d.travel_status, d.submitted_at,
+         d.fee_category, d.registration_status, ${PAYMENT_STATUS} AS payment_status, ${TRAVEL_STATUS} AS travel_status, d.submitted_at,
          (SELECT count(*)::int FROM members m WHERE m.delegation_id = d.id) AS people
        FROM delegations d ORDER BY d.country_territory`,
     )
@@ -509,7 +522,7 @@ export function registerAdminRoutes(app, { signedIn }) {
         ['single_room_total', 'Single rooms'], ['needs_room', 'Needs a hotel room'], ['people', 'People entered'], ['registration_status', 'Registration'], ['payment_status', 'Payment'], ['travel_status', 'Travel'],
         ['welfare_note', 'Room and welfare requests'], ['dress_code_acknowledged_at', 'Dress code confirmed at'], ['insurance_acknowledged_at', 'Insurance notice confirmed at'],
         ['submitted_at', 'Submitted at']],
-      rows: async () => (await query(`SELECT d.*, ${PAYMENT_STATUS} AS payment_status, (SELECT count(*)::int FROM members m WHERE m.delegation_id = d.id) AS people,
+      rows: async () => (await query(`SELECT d.*, ${PAYMENT_STATUS} AS payment_status, ${TRAVEL_STATUS} AS travel_status, (SELECT count(*)::int FROM members m WHERE m.delegation_id = d.id) AS people,
           (SELECT t.name FROM teams t WHERE t.delegation_id = d.id ORDER BY t.code OFFSET COALESCE(d.representative_team, 0) LIMIT 1) AS rep_team_name
         FROM delegations d ORDER BY d.kind, d.country_territory`))
         .rows.map((row) => ({ ...row, single_room_total: singleRoomTotal(row), needs_room: row.kind === 'country' ? 'yes' : yesNo(row.needs_accommodation), representative_leads: row.representative_team === null || row.representative_team === undefined ? '' : row.rep_team_name ?? '' })),
@@ -521,7 +534,7 @@ export function registerAdminRoutes(app, { signedIn }) {
         ['registration_status', 'Registration'], ['payment_status', 'Payment'], ['travel_status', 'Travel'], ['amount_due', 'Amount due (USD)'],
         ['badges_issued', 'Badges issued'], ['checked_in', 'People checked in']],
       rows: async () => (await query(
-        `SELECT d.*, ${PAYMENT_STATUS} AS payment_status,
+        `SELECT d.*, ${PAYMENT_STATUS} AS payment_status, ${TRAVEL_STATUS} AS travel_status,
            (SELECT count(*)::int FROM members m WHERE m.delegation_id = d.id AND m.role = 'contestant') AS contestants,
            (SELECT count(*)::int FROM members m WHERE m.delegation_id = d.id AND m.role = 'team_leader') AS team_leaders,
            (SELECT count(*)::int FROM members m WHERE m.delegation_id = d.id AND m.role = 'observer') AS observers,
