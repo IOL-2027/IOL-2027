@@ -412,7 +412,7 @@ export function buildVolunteerApplicationEmail({ fullName, email, phone, country
 }
 
 /**
- * A reminder before something closes (IOL Board, 16 Nov 2026): the early bird rate, the last day of registration,
+ * A reminder before something closes (IOL Board, 16 Nov 2026): the early bird rate, the last day to pay,
  * People, travel or the contest languages. `items` lists what is still missing, in plain words.
  */
 export function buildReminderEmail({ fullName, countryTerritory, title, lead, deadline, items = [], buttonLabel, url, kind = 'country' }) {

@@ -6,14 +6,14 @@
 //   - from 8:00 Bangkok time, once a day: emails each Team Leader whose badges changed since their last badge email,
 //     then sends the registration admins a summary of badges to print, if it differs from the last one;
 //   - and, in the week before each deadline, reminds each registration that still has something to do (once each):
-//     the early bird rate, the last day of registration, People, travel and the contest languages.
+//     the early bird rate, the last day to pay, People, travel and the contest languages.
 // Without JOBS_AUDIENCE and JOBS_INVOKER (local development) the endpoint answers 404; call runTick() instead.
 import { OAuth2Client } from 'google-auth-library'
 import { HttpError } from './auth.js'
 import { badgeCounts } from './badge-admin.js'
 import { bangkokDate, missingTravel, sendBadgesIfSettled } from './badges.js'
 import { buildReminderEmail, buildSummaryEmail, retryDueEmails, sendEmail } from './email.js'
-import { loadSettings } from './fees.js'
+import { delegationFees, loadSettings } from './fees.js'
 import { asyncHandler, portalUrl, query, requireDb } from './lib.js'
 
 const audience = process.env.JOBS_AUDIENCE
@@ -108,8 +108,11 @@ async function reminders(now) {
     { key: 'reminder_early_bird', deadline: fees.earlyBirdEnds, title: 'The early bird rate ends soon', lead: 'To keep the early bird rate, transfer the fees by', step: 'payment',
       // Countries only: the early bird rate is for team fees, so it means nothing to jury members and volunteers (IOL Board, 21 Dec 2026).
       items: async (d) => (d.kind === 'country' && !(await paid(d.id)) ? ['Transfer the fees and upload the bank’s proof of transfer'] : []) },
-    { key: 'reminder_registration_end', deadline: fees.registrationEnds, title: 'Registration closes soon', lead: 'Please finish and submit your registration by', step: 'submit',
-      items: async (d) => (d.registration_status === 'draft' ? (await missingFor(d.id)).missing : []) },
+    // The last day to pay, and nothing more (decided on 1 Dec 2026): people can follow until 31 May and flights until
+    // 30 June, so a registration cannot be submitted by then. A jury member or volunteer pays only for an observer or a
+    // single room.
+    { key: 'reminder_registration_end', deadline: fees.registrationEnds, title: 'Payment is due soon', lead: 'Please transfer the fees by', step: 'payment',
+      items: async (d) => ((d.kind === 'country' || delegationFees(fees, d).total > 0) && !(await paid(d.id)) ? ['Transfer the fees and upload the bank’s proof of transfer'] : []) },
     { key: 'reminder_people', deadline: event.peopleDeadline, title: 'Everyone’s details are due soon', lead: 'Please complete everyone’s details in People by', step: 'people',
       // Only what is entered in People: each person's gaps, Team Leaders and contestants per team, observers. Travel,
       // consent forms, team languages and the invoice have their own steps (release check, 29 Nov 2026).
