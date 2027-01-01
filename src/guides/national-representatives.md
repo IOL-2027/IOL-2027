@@ -315,7 +315,7 @@ You do not have to wait for your payment to be confirmed before you submit.
 
 # Our emails {#emails}
 
-They all come from iol2027.th@gmail.com. The portal also lists them on the Submit page, under **Emails we sent you**.
+They all come from iol2027.th@gmail.com. The portal also lists them on the Submit page, under **Emails we sent you**, except the verification code and the visa letters.
 
 | Email | When it comes |
 | --- | --- |
