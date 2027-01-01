@@ -45,7 +45,7 @@ When `GMAIL_USER` and `GMAIL_APP_PASSWORD` are set, Gmail is used even if a Rese
 2. The email should arrive within a minute, from **IOL 2027 Registration &lt;iol2027.th@gmail.com&gt;**. Check spam the first time.
 3. A copy of everything sent appears in the **Sent** folder of iol2027.th@gmail.com, and in **Back office → Email log**.
 
-Addresses ending in `.test` and the staff test accounts at `@iol2027.web.app` (the website's domain, which has no mailboxes) are never really sent; the email log shows them as **Skipped**, and the dev site shows the code on screen instead.
+Emails to addresses ending in `.test` are never really sent, and neither is anything for the shared staff accounts, which sign in with a username and have no mailbox; the email log shows them as **Skipped**, and the dev site shows the code on screen instead.
 
 ---
 
@@ -76,7 +76,7 @@ Verification and password codes, staff account set-up codes and invitation codes
 | **Failed**: "Daily user sending limit exceeded" | The 500-a-day limit; wait 24 hours. |
 | **Trying again** | Sending failed; the server tries again on its own. The reason is shown under it. |
 | **Queued** | Email is switched off on that server (no Gmail or Resend settings). |
-| **Skipped** | A `.test` or `@iol2027.web.app` address; expected for test accounts. |
+| **Skipped** | A `.test` address or a shared staff account, neither of which has a mailbox; expected. |
 
 ## Resend (no longer used)
 

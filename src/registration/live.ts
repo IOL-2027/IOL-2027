@@ -114,8 +114,19 @@ const memberFieldDefs: MemberFieldDef[] = [
 
 /** Whose record this is: the account holder's own (a jury member or volunteer), or someone in the delegation. */
 export const isSelf = (role: MemberRole) => role === 'jury' || role === 'volunteer'
-const languageHelp = (data: DelegationData, what: string) => (data.event.languagesLocked
+/** A jury member or a volunteer registering themselves, rather than a country's delegation. */
+export const isPersonal = (data: DelegationData) => (data.delegation.kind ?? 'country') !== 'country'
+/** Everyone who travels: a jury member, their observer or a volunteer who lives in Thailand comes on their own (1 Jan 2027). */
+export const travellers = (data: DelegationData) => data.members.filter((m) => !m.livesInThailand)
+/** A volunteer who submitted before they were asked whether they live in Thailand, when flights were optional for them. */
+export const tripsNotAsked = (data: DelegationData) => data.delegation.kind === 'volunteer' && data.delegation.registrationStatus !== 'draft' && !data.travelRecords.length
+/** One person with an arrival and a departure of their own: who is on a trip is never in question. */
+const travelsAlone = (data: DelegationData) => isPersonal(data) && travellers(data).length <= 1
+/** Past its closing date, for whoever has it open: the organisers can still change it from the back office. */
+export const isClosed = (data: DelegationData, what: 'languages' | 'people' | 'travel') => Boolean(!data.organiser && data.event[`${what}Locked`])
+const languageHelp = (data: DelegationData, what: string) => (isClosed(data, 'languages')
   ? `Contest languages could be changed until ${longDate(data.event.languageLock)}. To change it now, email the organisers.`
+  : data.event.languagesLocked ? `${what} Closed to countries on ${longDate(data.event.languageLock)}; you can still change it for them.`
   : `${what} You can change it until ${longDate(data.event.languageLock)}.`)
 
 /** The national representative's own Team Leader record, which Team and observers adds and places in a team. */
@@ -129,11 +140,11 @@ function memberDefs(role: MemberRole, data: DelegationData, own = false) {
     // and of a jury member's observer is fixed, and so is the team the national representative leads.
     .filter((def) => (!def.roles || def.roles.includes(role)) && !(def.key === 'role' && (!country || own || isSelf(role))) && !(def.key === 'teamId' && own))
     .map((def): MemberFieldDef => {
-      if (def.key === 'examLanguage') return { ...def, disabled: data.event.languagesLocked, help: languageHelp(data, 'The language of their individual contest paper. Not in the list? Email the organisers.') }
+      if (def.key === 'examLanguage') return { ...def, disabled: isClosed(data, 'languages'), help: languageHelp(data, 'The language of their individual contest paper. Not in the list? Email the organisers.') }
       if (def.key === 'diet') return { ...def, options: data.options.diets.filter((d) => d !== NO_DIET) }
-      if (def.key === 'dateOfBirth') return { ...def, ...birthRange(role), help: birthHelp[role] }
+      if (def.key === 'dateOfBirth') return { ...def, ...birthRange(role), half: !country, help: birthHelp[role] ?? (country ? undefined : 'As in the passport, or on the Thai ID card.') }
       if (def.key === 'teamId' && role === 'team_leader') return { ...def, help: 'The team they lead. Each team has one Team Leader.' }
-      if (def.key === 'passportNationality') return { ...def, home: country ? data.delegation.countryTerritory : undefined }
+      if (def.key === 'passportNationality') return { ...def, half: !country, home: country ? data.delegation.countryTerritory : undefined }
       if (def.key === 'mobileWhatsapp') return { ...def, home: country ? data.delegation.countryTerritory : undefined, ...(isSelf(role) ? { help: 'Choose the country, then enter the number. Used to add you to the IOL 2027 WhatsApp groups.' } : {}) }
       return def
     })
@@ -235,15 +246,21 @@ export function personGaps(member: Member, data: DelegationData) {
   return gaps
 }
 
+/** Above a jury member's or volunteer's own details: what they register as, and the address they sign in with. */
+export const ownFacts = (role: MemberRole, data: DelegationData) => [
+  { label: 'Registering as', value: roleToLabel[role] },
+  { label: 'Account email', value: data.delegation.teamLeaderEmail },
+]
+
 export function personRecord(member: Member, data: DelegationData): PortalRecord {
   const missing = personGaps(member, data)
   const team = data.teams.find((t) => t.id === member.teamId)
-  // Team Leaders' and observers' single rooms are chosen in the first step and copied here (the server's
-  // syncSingleRooms), so the record shows the answer instead of asking again.
-  const setupStep = (data.delegation.kind ?? 'country') === 'country' ? 'Team and observers' : 'Name and room'
-  const room = member.role === 'contestant' ? []
+  // Team Leaders' and observers' single rooms are chosen in Team and observers and copied here (the server's
+  // syncSingleRooms), so the record shows the answer instead of asking again. Someone registering themselves answers in
+  // Room, which comes after this page, so nothing is said about it here (the user, 1 Jan 2027).
+  const room = member.role === 'contestant' || isPersonal(data) ? []
     : [{ label: 'Single room', value: member.roomTypePreference === 'single' ? 'Yes' : member.roomTypePreference === 'shared' ? 'No, shares a twin room' : 'Not chosen yet',
-      help: member.roomTypePreference ? `Chosen in ${setupStep}. Change it there.` : `Choose it in ${setupStep}.` }]
+      help: member.roomTypePreference ? 'Chosen in Team and observers. Change it there.' : 'Choose it in Team and observers.' }]
   // The national representative's own record: their role and team come from Team and observers.
   const role = isOwnLeader(member, data)
     ? [{ label: 'Role', value: `Team Leader${team ? `, ${team.name}` : ''}`, help: 'You, as chosen in Team and observers. Change it there.' }]
@@ -264,7 +281,7 @@ export function personRecord(member: Member, data: DelegationData): PortalRecord
     status: missing.length ? 'attention' : 'complete',
     issue: missing.length ? (missing.length === 1 ? `${missing[0]} missing` : `${missing.length} details missing`) : undefined,
     missing,
-    facts: [...role, ...room],
+    facts: isSelf(member.role) ? ownFacts(member.role, data) : role.length || room.length ? [...role, ...room] : undefined,
     fields: personFields(member, data),
   }
 }
@@ -307,7 +324,7 @@ export function teamRecord(team: Team, data: DelegationData): PortalRecord {
     fields: [
       // The Board's wording (26 Dec 2026).
       { label: 'Team name', value: team.name, help: 'It should be clear from the team name which country the team represents.' },
-      { label: 'Team contest language', value: team.contestLanguage ?? '', kind: 'select', options: languageOptions(team.contestLanguage ?? ''), disabled: data.event.languagesLocked, help: languageHelp(data, 'One language for the whole team’s paper. Not in the list? Email the organisers.') },
+      { label: 'Team contest language', value: team.contestLanguage ?? '', kind: 'select', options: languageOptions(team.contestLanguage ?? ''), disabled: isClosed(data, 'languages'), help: languageHelp(data, 'One language for the whole team’s paper. Not in the list? Email the organisers.') },
     ],
   }
 }
@@ -319,6 +336,10 @@ export const transportChoices = {
   departure: ['Drop-off at the airport by the organisers', 'I will arrange my own transportation to the airport'],
 }
 export const airportLabel = (direction: 'arrival' | 'departure') => (direction === 'arrival' ? 'Arrival airport' : 'Departure airport')
+/** The boxes that say who is on a trip. */
+export const TRIP_PEOPLE = 'People on this trip'
+/** How a new trip starts. Volunteers are expected before the organisers' pickup runs, so their arrival is their own way. */
+export const usualTransport = (direction: 'arrival' | 'departure', data: DelegationData) => (direction === 'arrival' && data.options.travelWindow.arrivalFirst ? 'own' : 'organisers')
 
 /** The days of the organisers' airport transfers: arrivals on the first hotel night, departures the day after the last (as on the server). */
 export const transferDays = (event: { hotelFirstNight: string; hotelLastNight: string }) => {
@@ -343,7 +364,7 @@ export const missingTripFields = (direction: 'arrival' | 'departure', trip: Pick
  */
 export function tripRecord(direction: 'arrival' | 'departure', trip: TravelRecord | undefined, data: DelegationData, number?: number, mode?: 'organisers' | 'own', id?: string): PortalRecord {
   const selfId = trip?.id ?? id ?? `new-${direction}`
-  const { members, event, options } = data
+  const { event, options } = data
   // The organisers' transfers run on one day each way, at several times (meeting of 15 Dec 2026): choosing the
   // transfer fixes the date, shown greyed out so the day is plain; your own way, any date.
   const transferDay = transferDays(event)[direction]
@@ -351,26 +372,32 @@ export function tripRecord(direction: 'arrival' | 'departure', trip: TravelRecor
   // theirs starts as their own way, and its dates begin earlier.
   const early = direction === 'arrival' ? options.travelWindow.arrivalFirst : undefined
   const window = { first: early ?? options.travelWindow.first, last: options.travelWindow.last }
-  const transport = mode ?? trip?.transport ?? (early ? 'own' : 'organisers')
+  const transport = mode ?? trip?.transport ?? usualTransport(direction, data)
   // People are ticked by their record, never by name: two may share one, and a name with a comma in it was read as two
   // people and dropped from the trip (23 Dec 2026).
-  const nameOf = Object.fromEntries(members.map((m) => [m.id, tellApart(m, data)]))
-  const chosen = (trip?.memberIds ?? []).filter((id) => nameOf[id] !== undefined)
+  const people = travellers(data)
+  const nameOf = Object.fromEntries(people.map((m) => [m.id, tellApart(m, data)]))
   // Each person arrives once and leaves once: anyone already on another trip this way cannot be ticked here.
   const sameWay = data.travelRecords.filter((t) => t.direction === direction && t.id !== selfId).sort((a, b) => `${a.localDate}${a.localTime}${a.createdAt}`.localeCompare(`${b.localDate}${b.localTime}${b.createdAt}`))
   const unavailable: Record<string, string> = {}
-  for (const m of members) {
+  for (const m of people) {
     const other = sameWay.find((t) => t.memberIds.includes(m.id))
     if (other) unavailable[m.id] = `On ${direction === 'arrival' ? 'another arrival' : 'another departure'}${other.flightServiceNumber ? ` (${other.flightServiceNumber})` : ''}`
   }
+  // A jury member and their observer usually travel together, so a new trip starts with both of them on it.
+  const chosen = (trip?.memberIds ?? (isPersonal(data) ? people.map((m) => m.id).filter((id) => !unavailable[id]) : [])).filter((id) => nameOf[id] !== undefined)
   // Saved with the organisers' transfer before it ran on one day only: to be changed to your own way, or another date.
   const wrongDay = Boolean(trip && trip.transport === 'organisers' && trip.localDate && trip.localDate !== transferDay)
   // Saved before travel dates were kept within the Olympiad, 21 to 28 July 2027 (IOL Board, 21 Dec 2026).
   const outside = Boolean(trip?.localDate && (trip.localDate < window.first || trip.localDate > window.last))
   const complete = tripComplete(trip) && !wrongDay && !outside
   const missing = trip && !complete ? missingTripFields(direction, { ...trip, transport }) : []
-  const changes = event.travelLocked ? `Closed on ${longDate(event.travelDeadline)}: email the organisers to change a flight` : `Open until ${longDate(event.travelDeadline)}`
+  const shut = isClosed(data, 'travel')
+  const changes = shut ? `Closed on ${longDate(event.travelDeadline)}: email the organisers to change a flight` : event.travelLocked ? `Closed on ${longDate(event.travelDeadline)}, except for the organisers` : `Open until ${longDate(event.travelDeadline)}`
   const own = transport === 'own'
+  const emailed = Boolean(data.delegation.pickupEmailedAt && trip?.transport === 'organisers' && (trip.locPickupTime || trip.locTransportGroup))
+  const replan = emailed && Boolean(trip?.planOutdated)
+  const planned = emailed && !replan ? trip : undefined
   return {
     id: selfId,
     label: `${direction === 'arrival' ? 'Arrival' : 'Departure'}${number ? ` ${number}` : ''}`,
@@ -378,42 +405,43 @@ export function tripRecord(direction: 'arrival' | 'departure', trip: TravelRecor
     status: complete ? 'complete' : 'later',
     issue: wrongDay ? `Transfer runs on ${longDate(transferDay)} only` : outside ? `Date outside ${Number(window.first.slice(8))}–${Number(window.last.slice(8))} July` : trip && !complete ? 'Incomplete' : undefined,
     missing: missing.length ? missing : undefined,
-    facts: own ? [{ label: 'Changes', value: changes }] : direction === 'arrival'
-      ? [
-        { label: 'Meeting point', value: 'Sent after you submit flights' },
-        { label: 'Pickup group', value: 'Assigned by the transport team' },
-        { label: 'Changes', value: changes },
-      ]
-      : [
-        { label: 'Hotel pickup time', value: 'Sent after departure planning' },
-        { label: 'Bus group', value: 'Assigned by the transport team' },
-        { label: 'Changes', value: changes },
-      ],
+    // The pickup the transport team planned, from the moment it is emailed (1 Jan 2027: it was only in the email before).
+    facts: own ? [{ label: 'Changes', value: changes }] : [
+      { label: direction === 'arrival' ? 'Pickup time' : 'Bus leaves the hotel', value: planned ? planned.locPickupTime?.slice(0, 5) ?? 'To follow' : 'Emailed once the buses are planned', help: replan ? 'Your flight changed after the pickup was planned. We email you the new time.' : undefined },
+      { label: 'Bus', value: planned ? planned.locTransportGroup ?? 'To follow' : 'Assigned by the transport team' },
+      { label: 'Meeting point', value: planned ? planned.locMeetingPointNote ?? 'To follow' : 'Emailed with the pickup time' },
+      { label: 'Changes', value: changes },
+    ],
     fields: [
-      { label: transportLabel(direction), value: transportChoices[direction][own ? 1 : 0], kind: 'radio', options: transportChoices[direction], disabled: event.travelLocked,
+      { label: transportLabel(direction), value: transportChoices[direction][own ? 1 : 0], kind: 'radio', options: transportChoices[direction], disabled: shut,
         help: direction === 'arrival'
           ? `The organisers meet flights at Suvarnabhumi (BKK) and Don Mueang (DMK) on ${longDate(transferDay)} only, at several times through the day. ${early ? 'Volunteers are expected before that day: to arrive earlier, choose your own way.' : 'Arriving on another day? Choose your own way.'}`
           : `The organisers take everyone to Suvarnabhumi (BKK) and Don Mueang (DMK) on ${longDate(transferDay)} only, at several times through the day. Leaving on another day? Choose your own way.` },
       // The airport and the flight first, then the date and time side by side (UX overhaul, 17 Dec 2026).
       // On your own way they are hidden rather than gone, so changing your mind keeps what was typed.
       ...[
-        { label: airportLabel(direction), hidden: own, value: trip?.travelPoint && options.airports.includes(trip.travelPoint) ? trip.travelPoint : '', kind: 'select' as const, options: options.airports, disabled: event.travelLocked },
+        { label: airportLabel(direction), hidden: own, value: trip?.travelPoint && options.airports.includes(trip.travelPoint) ? trip.travelPoint : '', kind: 'select' as const, options: options.airports, disabled: shut },
         // The flight that lands in or leaves Bangkok (IOL Board, 21 Dec 2026), not an earlier or later connection.
-        { label: 'Flight number', hidden: own, value: trip?.flightServiceNumber ?? '', disabled: event.travelLocked,
+        { label: 'Flight number', hidden: own, value: trip?.flightServiceNumber ?? '', disabled: shut,
           help: direction === 'arrival' ? 'The last leg of the journey: the flight that lands in Bangkok. For example TG 661.' : 'The first leg of the journey: the flight that leaves Bangkok. For example TG 660.' },
       ],
-      { label: 'Date', value: own ? trip?.localDate ?? '' : transferDay, kind: 'date', half: true, min: window.first, max: window.last, disabled: event.travelLocked || !own,
+      { label: 'Date', value: own ? trip?.localDate ?? '' : transferDay, kind: 'date', half: true, min: window.first, max: window.last, disabled: shut || !own,
         help: own ? `The day you ${direction === 'arrival' ? 'reach the hotel' : 'leave the hotel'}, from ${Number(window.first.slice(8))} to ${Number(window.last.slice(8))} July 2027.` : `Fixed: the organisers’ ${direction === 'arrival' ? 'pickup' : 'drop-off'} runs on this day only.` },
-      { label: 'Time', value: trip?.localTime?.slice(0, 5) ?? '', kind: 'time', half: true, disabled: event.travelLocked,
+      { label: 'Time', value: trip?.localTime?.slice(0, 5) ?? '', kind: 'time', half: true, disabled: shut,
         help: own ? `About when you ${direction === 'arrival' ? 'reach the hotel' : 'leave the hotel'}, Bangkok time.` : `Bangkok local time when the flight ${direction === 'arrival' ? 'lands' : 'leaves'}.` },
-      { label: 'People on this trip', value: chosen.join(','), kind: 'checkboxes', options: members.map((m) => m.id), optionLabels: nameOf, unavailable, disabled: event.travelLocked,
-        help: 'Everyone travelling together. Anyone on a different flight goes on a trip of their own.' },
+      ...(travelsAlone(data) ? [] : [{ label: TRIP_PEOPLE, value: chosen.join(','), kind: 'checkboxes' as const, options: people.map((m) => m.id), optionLabels: nameOf, unavailable, disabled: shut,
+        help: 'Everyone travelling together. Anyone on a different flight goes on a trip of their own.' }]),
     ],
   }
 }
 
-export function tripPayload(form: FormData, direction: 'arrival' | 'departure', members: Member[], event: { hotelFirstNight: string; hotelLastNight: string }) {
-  const ids = form.getAll('People on this trip').map(String)
+/** Who a trip's form says is on it. Someone on their own is not asked: it is their trip. */
+export const peopleOnTrip = (form: FormData, data: DelegationData) => {
+  const ids = form.getAll(TRIP_PEOPLE).map(String)
+  return travellers(data).filter((m) => travelsAlone(data) || ids.includes(m.id)).map((m) => m.id)
+}
+
+export function tripPayload(form: FormData, direction: 'arrival' | 'departure', data: DelegationData) {
   const own = String(form.get(transportLabel(direction)) ?? '') !== transportChoices[direction][0]
   return {
     direction,
@@ -421,8 +449,8 @@ export function tripPayload(form: FormData, direction: 'arrival' | 'departure', 
     travelPoint: own ? null : String(form.get(airportLabel(direction)) ?? '') || null,
     flightServiceNumber: own ? (null as string | null) : String(form.get('Flight number') ?? '').trim() || null,
     // With the organisers the date is fixed, and its greyed-out field is not sent.
-    localDate: own ? String(form.get('Date') ?? '') || null : transferDays(event)[direction],
+    localDate: own ? String(form.get('Date') ?? '') || null : transferDays(data.event)[direction],
     localTime: String(form.get('Time') ?? '') || null,
-    peopleIds: members.filter((m) => ids.includes(m.id)).map((m) => m.id),
+    peopleIds: peopleOnTrip(form, data),
   }
 }

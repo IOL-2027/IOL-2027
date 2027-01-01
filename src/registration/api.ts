@@ -54,12 +54,18 @@ export type Member = {
   contestAccessNeeds?: boolean | null; contestAccessNotes?: string | null
   /** Set by the server from the guardian consent policy and the date of birth. */
   needsGuardianConsent?: boolean
+  /** Asked of a jury member, their observer and a volunteer in Travel (1 Jan 2027): they come on their own, so no trips. */
+  livesInThailand?: boolean
 }
 export type TravelRecord = {
   id: string; direction: 'arrival' | 'departure'; travelPoint: string | null; flightServiceNumber: string | null
   localDate: string | null; localTime: string | null; terminal: string | null; memberIds: string[]; createdAt?: string
   /** Picked up (or dropped off) at the airport by the organisers, or making their own way. */
   transport?: 'organisers' | 'own'
+  /** The pickup the transport team planned, shown once it has been emailed (`pickupEmailedAt` on the registration). */
+  locPickupTime?: string | null; locTransportGroup?: string | null; locMeetingPointNote?: string | null
+  /** The flight was changed after its pickup was planned, so the plan no longer fits. */
+  planOutdated?: boolean
 }
 export type Payment = {
   id: string; status: 'awaiting_proof' | 'awaiting_review' | 'approved' | 'rejected' | 'refunded'
@@ -84,6 +90,8 @@ export type Delegation = {
   dressCodeAcknowledgedAt?: string | null; insuranceAcknowledgedAt?: string | null; consentFormsEmailedAt?: string | null
   /** When the badges were last emailed to the registration. */
   badgesMailed?: string | null
+  /** When the planned airport pickups were last emailed: from then on Travel shows them. */
+  pickupEmailedAt?: string | null
   teamLeaderEmail: string; numberOfTeams: number; numberOfObservers: number; registrationStatus: string
   paymentStatus: string; declaredArrivalDate: string | null; declaredDepartureDate: string | null
   stayWindowNote: string | null; welfareNote: string | null; contestantRoomType: string | null; completedSteps: string[]; submittedAt: string | null
@@ -123,6 +131,8 @@ export type DelegationData = {
   delegation: Delegation; fees: Fees; teams: Team[]; members: Member[]; travelRecords: TravelRecord[]
   payments: Payment[]; attachments: Attachment[]; guardianConsent: GuardianConsentPolicy; bank: BankDetails | null; feeRules: FeeRules
   event: EventInfo; options: FormOptions
+  /** Opened by an organiser from the back office, who can still change what has closed for everyone else. */
+  organiser?: boolean
 }
 
 export class ApiError extends Error {

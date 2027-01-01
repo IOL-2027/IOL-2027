@@ -66,12 +66,12 @@ Mandarin Hotel Bangkok images come from the hotel's official website.
 
 | Site | URL | Deploys from |
 | --- | --- | --- |
-| Public website (`prod` target) | https://iol2027.web.app | push to `main` |
+| Public website (`prod` target) | https://iol2027.ioling.org (Firebase's own name for the same site, https://iol2027.web.app, keeps working) | push to `main` |
 | Development website (`dev` target) | https://iol2027-dev.web.app, portal at https://iol2027-dev.web.app/portal | push to `development` (not indexed by search engines). Its `/api/**` goes to the test API on Cloud Run (`iol2027-api`) |
 | Old portal address (`portal` target) | https://iol2027-portal.web.app | redirects to the development site's `/portal` since 30 Oct 2026; deployed by hand (`firebase deploy --only hosting:portal`), not by the workflows |
 | Pull request previews | posted as a PR comment | every PR (public website only), expires after 7 days |
 
-Custom domains: the IOL Board, which manages `ioling.org`, adds the DNS records Firebase gives for each name (one A and one TXT record per name), for example `iol2027.ioling.org`. The portal is part of the website (`/portal`), so one name is enough. Until then the `web.app` addresses are used; `PORTAL_URL` on the API says where links in emails point.
+Custom domain: the website's address is `iol2027.ioling.org`. The IOL Board, which manages `ioling.org`, adds the DNS records Firebase gives for it (one A and one TXT record). The portal is part of the website (`/portal`), so one name is enough. Until the records are in, the name does not open this site. Once it does, set `PORTAL_URL=https://iol2027.ioling.org/portal` on the API, which says where links in emails point.
 
 ### Branches until registration opens (18 January 2027)
 

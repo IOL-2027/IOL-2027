@@ -4,7 +4,11 @@ import { api, roleLabel, type Role, type User } from '../api'
 import { Alert, TextField } from '../ui'
 import { DevCodeNote, Done, FilterField, Panel, Problem, TableWrap, errorText, useLoad, when } from './common'
 
-type AccountRow = { id: string; email: string; fullName: string; role: Role; lastLoginAt: string | null; disabledAt: string | null; emailVerifiedAt: string | null }
+/** username: one of the shared accounts, which sign in with it and have no mailbox; `email` is then that name too. */
+type AccountRow = { id: string; username: string | null; email: string; fullName: string; role: Role; lastLoginAt: string | null; disabledAt: string | null; emailVerifiedAt: string | null; kind?: 'country' | 'jury' | 'volunteer' | null; country?: string | null }
+
+/** What an account is for. A jury member and a volunteer register as a representative does, and are named for what they are. */
+const roleOf = (a: AccountRow) => (a.kind === 'jury' ? 'Jury member' : a.kind === 'volunteer' ? 'Volunteer' : roleLabel[a.role])
 
 export default function Accounts({ me }: { me: User }) {
   const { data, error, reload } = useLoad<{ accounts: AccountRow[]; roles: Role[]; staffRoles: Role[] }>('/api/admin/accounts')
@@ -62,16 +66,16 @@ export default function Accounts({ me }: { me: User }) {
   }
 
   const term = search.trim().toLowerCase()
-  const rows = (data?.accounts ?? []).filter((a) => !term || `${a.fullName} ${a.email} ${roleLabel[a.role]}`.toLowerCase().includes(term))
+  const rows = (data?.accounts ?? []).filter((a) => !term || `${a.fullName} ${a.email} ${roleOf(a)} ${a.country ?? ''}`.toLowerCase().includes(term))
   const status = (a: AccountRow) => (a.disabledAt ? 'Disabled' : !a.lastLoginAt ? 'Not signed in yet' : 'Active')
 
   return (
-    <Panel id="accounts" title="Accounts and roles" intro="Create staff accounts and choose what each person can do. National representatives get their accounts through invitation codes, not here.">
+    <Panel id="accounts" title="Accounts and roles" intro="Create staff accounts and choose what each person can do. The shared accounts sign in with a username, such as finance; someone you add here signs in with their own email address. National representatives get their accounts through invitation codes, not here.">
       <form ref={formRef} className="reg-staff-form" onSubmit={create} noValidate>
         <h3 className="reg-staff-subhead">Add a staff member</h3>
         <div className="reg-grid reg-grid-3">
           <TextField idPrefix="staff" name="name" label="Full name" error={fieldErrors.name} autoComplete="off" />
-          <TextField idPrefix="staff" name="email" label="Email" type="email" error={fieldErrors.email} autoComplete="off" />
+          <TextField idPrefix="staff" name="email" label="Their own email address" type="email" error={fieldErrors.email} autoComplete="off" />
           <div className="reg-field">
             <label htmlFor="staff-role">Role</label>
             <select id="staff-role" name="role" className="reg-control" value={newRole} onChange={(e) => setNewRole(e.target.value as Role)}>
@@ -89,7 +93,7 @@ export default function Accounts({ me }: { me: User }) {
 
       <div className="reg-filter-bar">
         <FilterField id="account-search" label="Search">
-          <input id="account-search" className="reg-control reg-control-compact" type="search" placeholder="Name, email or role" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <input id="account-search" className="reg-control reg-control-compact" type="search" placeholder="Name, email, country or role" value={search} onChange={(e) => setSearch(e.target.value)} />
         </FilterField>
       </div>
       {data && <TableWrap label="Accounts">
@@ -99,8 +103,8 @@ export default function Accounts({ me }: { me: User }) {
           const fixedRole = self || !data.staffRoles.includes(a.role)
           return (
             <tr key={a.id}>
-              <th scope="row">{a.fullName}<small>{a.email}</small></th>
-              <td>{fixedRole ? roleLabel[a.role] : (
+              <th scope="row">{a.fullName}<small>{a.username ? <>Username: {a.username}</> : a.email}</small></th>
+              <td>{fixedRole ? <>{roleOf(a)}{a.country && <small>{a.country}</small>}</> : (
                 <><label className="reg-visually-hidden" htmlFor={`role-${a.id}`}>Role for {a.email}</label>
                   <select id={`role-${a.id}`} className="reg-control reg-control-compact" value={a.role} onChange={(e) => changeRole(a, e.target.value as Role)}>
                     {data.staffRoles.map((r) => <option key={r} value={r}>{roleLabel[r]}</option>)}
@@ -109,7 +113,7 @@ export default function Accounts({ me }: { me: User }) {
               <td>{status(a)}</td>
               <td>{when(a.lastLoginAt)}</td>
               <td>{!self && <div className="reg-row-actions">
-                {!a.disabledAt && !a.lastLoginAt && data.staffRoles.includes(a.role) && <button type="button" className="reg-btn-link" onClick={() => newCode(a)}><KeyRound size={15} aria-hidden="true" />New setup code<span className="reg-visually-hidden"> for {a.email}</span></button>}
+                {!a.username && !a.disabledAt && !a.lastLoginAt && data.staffRoles.includes(a.role) && <button type="button" className="reg-btn-link" onClick={() => newCode(a)}><KeyRound size={15} aria-hidden="true" />New setup code<span className="reg-visually-hidden"> for {a.email}</span></button>}
                 <button type="button" className="reg-btn-link" onClick={() => toggle(a)}><Power size={15} aria-hidden="true" />{a.disabledAt ? 'Enable' : 'Disable'}<span className="reg-visually-hidden"> {a.email}</span></button>
               </div>}</td>
             </tr>

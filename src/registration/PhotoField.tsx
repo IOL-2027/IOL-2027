@@ -39,7 +39,8 @@ type PhotoFieldProps = {
   /** The words of the box, where they differ from "Save photo" and "Photo saved". */
   words?: { save: string; saved: string }
   optional?: boolean
-  onSave: (photo: Blob) => void
+  /** Saves the photo. The frame stays open until that is done, and if it says false: the photo is then still to be saved. */
+  onSave: (photo: Blob) => void | Promise<boolean | void>
 }
 
 export function PhotoField({ current, busy, hint, words = { save: 'Save photo', saved: 'Photo saved' }, optional, onSave }: PhotoFieldProps) {
@@ -96,7 +97,10 @@ export function PhotoField({ current, busy, hint, words = { save: 'Save photo', 
     canvas.height = OUT.h
     const r = OUT.w / FRAME.w
     canvas.getContext('2d')!.drawImage(image, view.x * r, view.y * r, size.w * r, size.h * r)
-    canvas.toBlob((blob) => { if (blob) { onSave(blob); setImage(null) } else setError('The photo could not be prepared. Try again.') }, 'image/jpeg', 0.9)
+    canvas.toBlob(async (blob) => {
+      if (!blob) { setError('The photo could not be prepared. Try again.'); return }
+      if ((await onSave(blob)) !== false) setImage(null)
+    }, 'image/jpeg', 0.9)
   }
 
   return (

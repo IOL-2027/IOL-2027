@@ -552,6 +552,7 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-row-actions { display: flex; flex-wrap: wrap; gap: 0 16px; }
 .reg-row-actions .reg-btn-link { min-height: 36px; font-size: var(--reg-fs-sm); white-space: nowrap; }
 .reg-inline-form { display: grid; gap: 8px; min-width: 200px; }
+.reg-plan-changed { margin-bottom: 8px; }
 .reg-inline-form .reg-btn-link { min-height: 32px; font-size: var(--reg-fs-sm); }
 .reg-attn-text { color: var(--reg-attn-text); }
 
@@ -834,7 +835,7 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-step h3, .reg-step h4 { margin: 0; font-size: var(--reg-fs-lg); font-weight: 700; letter-spacing: -.01em; }
 .reg-step-note { margin: 0 0 16px; }
 .reg-cards { display: grid; gap: 16px; }
-.reg-step > .reg-card + .reg-card, .reg-step > .reg-card + .reg-cards, .reg-step > .reg-cards + .reg-card, .reg-step > .reg-fold + .reg-card, .reg-step > .reg-fold + .reg-cards { margin-top: 16px; }
+.reg-step > .reg-card + .reg-card, .reg-step > .reg-card + .reg-cards, .reg-step > .reg-cards + .reg-card, .reg-step > .reg-fold + .reg-card, .reg-step > .reg-fold + .reg-cards, .reg-step > .reg-card + .reg-fold { margin-top: 16px; }
 .reg-card { min-width: 0; margin: 0; padding: clamp(20px, 2.6vw, 32px); border: 1px solid var(--reg-border); border-radius: var(--reg-radius-lg); background: var(--reg-surface); }
 .reg-card-head { display: flex; align-items: flex-start; gap: 16px 16px; margin-bottom: 24px; }
 .reg-card-head:last-child { margin-bottom: 0; }
@@ -1026,12 +1027,9 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-cell-list { margin: 0; padding-left: 16px; font-size: var(--reg-fs-sm); line-height: 1.45; }
 
 /* Meeting of 24 Nov 2026 ------------------------------------------------------------------------ */
-/* Main contact comes first on Team and observers, kept short so the teams below are in view: the three facts on one row,
-   then your name beside the question whether you are also a Team Leader. */
+/* Main contact comes first on Team and observers, kept short so the teams below are in view: the three facts on one
+   row, then your name. Whether you lead a team is asked after the teams (the user, 1 Jan 2027). */
 #setup-delegation .reg-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 0 8px; }
-.reg-main-contact { align-items: start; }
-.reg-main-contact > fieldset { grid-column: auto; }
-.reg-main-contact > fieldset legend { font-size: var(--reg-fs-md); font-weight: 700; }
 @media (max-width: 720px) {
   #setup-delegation .reg-facts { grid-template-columns: 1fr; }
 }
@@ -1482,3 +1480,51 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-contest-people { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .reg-table small.reg-contest-access { color: var(--reg-attn-text); font-weight: 700; }
 .reg-staff-downloads { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+
+/* One person (the user, 1 Jan 2027): a jury member or a volunteer has no list beside the form, so the form has the whole
+   card. Where there are two things to fill in, an arrival and a departure or the jury member and their observer, two
+   large buttons above it choose which, each saying where it stands. */
+.reg-records.is-single { display: block; }
+.reg-records.is-single .reg-record-editor { display: block; padding: 0; border: 0; }
+.reg-records.is-single > .reg-aside { margin: 0 0 16px; }
+/* The wide form uses its width: long answers two to a row, and the nationality beside the date of birth, which has the
+   row to itself with a Thai ID card, when the nationality is not asked. */
+.reg-records.is-single .reg-thai-id .reg-hide-thai + .reg-field-half { grid-column: 1 / -1; }
+@media (min-width: 761px) {
+  .reg-records.is-single .reg-radios:not(.is-inline), .reg-radios.is-two { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: none; }
+  .reg-records.is-single .reg-facts > div:nth-child(3):last-child { grid-column: 1 / -1; }
+}
+/* The nationality's list lines up with the date of birth beside it, whose hint may run to two lines. */
+@media (min-width: 641px) {
+  .reg-records.is-single .reg-field-half > .reg-nationality { margin-top: auto; }
+  .reg-records.is-single .reg-field-half > :has(+ .reg-nationality) { margin-bottom: 8px; }
+}
+.reg-record-tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 45%), 1fr)); gap: 8px; margin-bottom: 24px; }
+.reg-record-tab { display: flex; align-items: flex-start; gap: 12px; min-width: 0; padding: 14px 16px; border: 1px solid var(--reg-border); border-radius: var(--reg-radius); background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; transition: background-color var(--reg-fast) ease, border-color var(--reg-fast) ease; }
+.reg-record-tab:hover { background: var(--reg-tint); }
+.reg-record-tab:focus-visible { outline: 3px solid var(--reg-focus); outline-offset: 2px; }
+.reg-record-tab.is-current { border-color: var(--plum); background: var(--reg-plum-tint); box-shadow: inset 0 0 0 1px var(--plum); }
+.reg-record-tab > svg { flex: none; margin-top: 1px; color: var(--reg-muted); }
+.reg-record-tab.is-current > svg { color: var(--plum); }
+.reg-record-tab-text { display: grid; gap: 2px; min-width: 0; }
+.reg-record-tab-text strong { font-size: var(--reg-fs-md); line-height: 1.4; }
+.reg-record-tab-text > span { font-size: var(--reg-fs-sm); overflow-wrap: anywhere; }
+.reg-record-tab-text small { display: flex; align-items: center; gap: 6px; font-size: var(--reg-fs-sm); line-height: 1.4; color: var(--reg-muted); }
+.reg-record-tab-text small svg { flex: none; }
+.reg-record-tab.is-complete small { color: var(--reg-ok-text); font-weight: 600; }
+.reg-record-tab:is(.is-attention, .is-unsaved) small { color: var(--reg-attn-text); font-weight: 600; }
+.reg-tab-note { margin: -8px 0 24px; max-width: 76ch; }
+.reg-editor-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 24px; margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--reg-border); }
+.reg-editor-foot .reg-btn-remove:only-child { margin-left: auto; }
+/* Their review: one list about themselves, and a second one beside it about the observer they bring. */
+.reg-review-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.reg-review-two .reg-review-rows > div { grid-template-columns: 1fr; }
+.reg-review-rows dd { overflow-wrap: anywhere; }
+.reg-review-rows dd.is-gap { color: var(--reg-attn-text); }
+@media (max-width: 760px) { .reg-review-two { grid-template-columns: 1fr; } }
+/* Their consent form: the download, then the signed form, one under the other. */
+.reg-consent-own { display: grid; gap: 20px; }
+.reg-consent-own > p:first-child { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0; }
+.reg-consent-own > p:first-child small { font-size: var(--reg-fs-sm); color: var(--reg-muted); }
+/* The fields of a form, closed together once their date has passed. */
+.reg-closable { display: contents; border: 0; padding: 0; margin: 0; min-width: 0; }

@@ -23,38 +23,43 @@ The organisers read every application and choose the volunteers. If you are chos
 
 # Create your account {#account}
 
-1. Go to [iol2027.web.app/portal](https://iol2027.web.app/portal) and choose **I have an invitation code**.
+1. Go to [iol2027.ioling.org/portal](https://iol2027.ioling.org/portal) and choose **I have an invitation code**.
 2. Type the code from your email and choose **Check code**.
 3. Type your own email address and choose a password of at least 12 characters. Then choose **Create account**.
 4. We email you a 6-digit code. Type it in and choose **Verify and continue**. The code works for 30 minutes.
 
 The next time, sign in on the same page with your email address and password. If you forget the password, choose **Forgot your password?** there.
 
-# Name and room {#room}
-
-1. Type your full name, as you would like it on programme lists.
-2. Say whether you need a hotel room. The organisers provide it from the night of 21 July to the night of 27 July 2027. If you live in Bangkok, you may not need one.
-3. Volunteers share a twin room with another volunteer, at no cost. A room to yourself costs USD 400: if you ask for one, the portal adds a [Payment step](/docs/national-representatives#step-2).
-4. Choose **Save and continue**.
-
-![The Name and room step](volunteer-room.webp)
-(1) Your full name
-(2) Whether you need a hotel room
-(3) A shared or a single room
-
-Volunteers are expected before the teams, who arrive on 21 July. The organisers will email you about the day, and about the nights before 21 July.
-
 # Your details {#details}
 
-1. Fill in your names, WhatsApp number, passport or Thai ID card, date of birth, shirt sizes, food and health needs. The line **Still needed** tells you what is missing.
-2. Under **Photo**, choose a clear, recent photo of your face. Move and zoom it to fit the frame, then choose **Save photo**.
-3. Choose **Save changes**.
+1. Type your official name, as it should appear on certificates. You type it only once: the display name and the badge name are the same, unless you tick a box to change them.
+2. Fill in your WhatsApp number, passport or Thai ID card, date of birth, shirt sizes, food and health needs. The line **Still needed** tells you what is missing.
+3. Under **Photo**, choose a clear, recent photo of your face. Move and zoom it to fit the frame, then choose **Save photo**.
+4. Choose **Save changes**, then **Continue**.
 
 Complete your details by 31 May 2027.
 
+# Room {#room}
+
+1. Say whether you need a hotel room. The organisers provide it from the night of 21 July to the night of 27 July 2027. If you live in Bangkok, you may not need one.
+2. Volunteers share a twin room with another volunteer, at no cost. A room to yourself costs USD 400: if you ask for one, the portal adds a [Payment step](/docs/national-representatives#step-2).
+3. Choose **Save and continue**.
+
+![The Room step](volunteer-room.webp)
+(1) Whether you need a hotel room
+(2) A shared or a single room
+(3) What you will pay
+
+Volunteers are expected before the teams, who arrive on 21 July. The organisers will email you about the day, and about the nights before 21 July.
+
 # Travel {#travel}
 
-Fill this in only if you fly in, by 30 June 2027. If you live in or near Bangkok and come on your own, there is nothing to add.
+The organisers meet people at the airport only. If you live in Thailand, tick **I currently live in Thailand**. Then there is nothing else to fill in here, and you make your own way to the hotel.
+
+![The Travel step of a volunteer who lives in Thailand](volunteer-travel.webp)
+(1) Tick this if you live in Thailand
+
+If you do not live in Thailand, leave the box empty. Choose **Arrival**, fill in your flight and choose **Save changes**, then do the same for **Departure**. You need both by 30 June 2027, even if you make your own way from the airport.
 
 # Review and requests {#review}
 
@@ -64,11 +69,12 @@ Check the summary. If you have a request about your room, write it under **Reque
 
 The form is about the photos, videos and personal data of IOL 2027.
 
-1. Choose **Download**, sign the form, then choose **Upload signed form**. Your name is already filled in. We also email you the form once your details are complete.
-2. Tick **I consent** or **I do not consent** to photos and videos.
-3. Choose **Save and continue**.
+1. Choose **Download your form** and sign it. Your name is already filled in. We also email you the form once your details are complete.
+2. Upload the signed form under **Your signed form**. A scan or a clear photo is fine.
+3. Choose **I consent** or **I do not consent** to photos and videos.
+4. Choose **Save and continue**.
 
-![The Consent forms step](volunteer-consent.webp)
+![The Consent form step](volunteer-consent.webp)
 (1) Download the form
 (2) Upload it once it is signed
 (3) Your answer

@@ -6,8 +6,9 @@ import { api, ApiError, type DelegationData, type DelegationKind, type EmailsDat
 import { mail, personFieldGroups, sections, type Field, type PortalRecord, type Section, type SectionId } from './portalData'
 import { ConsentStep, consentDone, consentFiles, consentUnanswered, guardianSigns } from './ConsentStep'
 import { ReviewSummary } from './ReviewStep'
-import { ACCESS_ANSWER, ACCESS_DETAILS, consentFor, DIET_ANSWER, DIET_LIST, dietOf, isOwnLeader, listNames, missingPersonFields, missingTripFields, needsFoodDetails, OFFICIAL_NAME, ownNameKey, personFields, roleFromLabel, sameNameAs, tellApart, personPayload, personRecord, photoFor, teamRecord, transferDays, transportChoices, transportLabel, tripComplete, tripPayload, tripRecord } from './live'
-import { FeeTable, InvoiceDetails, SelfSetup, TeamSetup, UnsavedNote, invoiceProblems, readInvoices, usd, type SetupBody } from './SetupForms'
+import { ACCESS_ANSWER, ACCESS_DETAILS, consentFor, DIET_ANSWER, DIET_LIST, dietOf, isClosed, isOwnLeader, listNames, missingPersonFields, missingTripFields, needsFoodDetails, OFFICIAL_NAME, ownFacts, ownNameKey, peopleOnTrip, personFields, roleFromLabel, sameNameAs, tellApart, personPayload, personRecord, photoFor, teamRecord, transferDays, transportChoices, transportLabel, travellers, TRIP_PEOPLE, tripComplete, tripPayload, tripRecord, tripsNotAsked, usualTransport } from './live'
+import { DetailsFirst, ObserverCard, RecordTabs, ResidenceCard } from './OnePerson'
+import { FeeTable, InvoiceDetails, isPaidFor, SelfSetup, TeamSetup, UnsavedNote, invoiceProblems, readInvoices, usd, type SetupBody } from './SetupForms'
 import { openReceipt } from './invoice'
 import { PhotoField } from './PhotoField'
 import { numberProblem } from './identity'
@@ -47,6 +48,9 @@ function recordChip(record: PortalRecord) {
 
 /** Records not saved yet have ids starting "new-": a new person, a new trip, or the empty first trip of a direction. */
 const isNew = (id: string) => id.startsWith('new-')
+/** A jury member's or volunteer's own details before they are first saved, and their observer's: always there to fill in. */
+const OWN_NEW = 'new-self'
+const OBSERVER_NEW = 'new-observer'
 /** A form's text values (files left out), kept for a record whose changes are not saved yet. */
 type Draft = [string, string][]
 const formOf = (entries: Draft) => { const form = new FormData(); entries.forEach(([k, v]) => form.append(k, v)); return form }
@@ -85,6 +89,8 @@ function withDraft(record: PortalRecord, entries: Draft | undefined, people: boo
 /** A save that failed for a reason the person can fix in the form, shown on the field. */
 class SaveProblem extends Error { constructor(message: string, readonly field?: string) { super(message) } }
 const dayOf = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })
+/** A field's name, or what is wrong with a record, inside a sentence. */
+const inSentence = (words: string) => (/^(Thai|T-shirt)/.test(words) ? words : words.charAt(0).toLowerCase() + words.slice(1))
 /** The step each email is about, for "Since your last visit" and "Emails we sent you" (29 Nov 2026). */
 const emailStep: Record<string, SectionId> = {
   payment_proof_received: 'payment', payment_proof_returned: 'payment', payment_confirmed: 'payment', reminder_early_bird: 'payment',
@@ -100,36 +106,43 @@ const welfareNoteLabel = 'Room requests and anything else the welfare team shoul
 const guideOf: Record<DelegationKind, string> = { country: '/docs/national-representatives', jury: '/docs/jury', volunteer: '/docs/volunteers' }
 
 /**
- * The steps a registration has. A jury member or volunteer registers only themselves: no Teams step, the first step is
- * About you, People holds their own details (and a jury member's observer), and Payment is there only when they owe
- * something (an observer or a single room).
+ * The steps of a jury member or volunteer, who register only themselves. Their own details come first, with their name
+ * (and a jury member's observer), then their room, and Payment only when they owe something (an observer or a single
+ * room). There is no Teams step. Until 1 Jan 2027 the room came first and asked the name too, so it was typed twice.
  */
-function stepsFor(kind: DelegationKind, owes: boolean) {
-  const country = kind === 'country'
-  const all: Section[] = sections
-    .filter((s) => country || (s.id !== 'teams' && (s.id !== 'payment' || owes)))
-    .map((s) => (country ? s
-      : s.id === 'setup' ? { ...s, title: 'Name and room', intro: kind === 'jury' ? 'Your name, your hotel room, and whether you bring an observer. This sets anything you pay.' : 'Your name, and whether you need a hotel room.' }
-      : s.id === 'people' ? { ...s, title: 'Your details', intro: kind === 'jury' ? 'Your passport (or Thai ID card) and personal details, your photo, and your observer’s details if you bring one. Press Save changes to save everything on this page.' : 'Your passport (or Thai ID card) and personal details, and your photo.' }
-      : s.id === 'start' ? { ...s, intro: 'Registration happens in a few short steps. You can stop at any point and come back later.' }
-      // Volunteers mostly live in or near Bangkok and come on their own (review of 27 Nov 2026): flights are optional.
-      : s.id === 'travel' ? (kind === 'volunteer'
-        ? { ...s, required: false, intro: 'Only if you fly in for IOL 2027. Volunteers are expected before the teams, who arrive on 21 July 2027: the organisers will confirm your day by email. Living in or near Bangkok and coming on your own? There is nothing to add here: skip this step.' }
-        : { ...s, intro: 'Your arrival and departure, added once your flights are booked. You need both, even if you make your own way to the hotel.' })
-      : s.id === 'welfare' ? { ...s, intro: 'Check what the organisers will work from, built from Your details and Travel, and add any requests.' }
-      : s.id === 'consent' ? { ...s, intro: kind === 'jury' ? 'A signed form about the photos, videos and personal data of IOL 2027, for you and your observer if you bring one, then a tick for each answer.' : 'A signed form about the photos, videos and personal data of IOL 2027, then a tick for your answer.' }
-      : s.id === 'submit' ? { ...s, intro: 'Where every step stands, and anything still missing. Once the steps above are done, you submit here.' }
-      : s))
+const personalSteps: SectionId[] = ['start', 'people', 'setup', 'payment', 'travel', 'welfare', 'consent', 'submit', 'badges']
+function personalStep(s: Section, kind: DelegationKind, observer: boolean): Section {
+  const jury = kind === 'jury'
+  if (s.id === 'start') return { ...s, intro: 'Registration happens in a few short steps. You can stop at any point and come back later.' }
+  if (s.id === 'people') return { ...s, title: 'Your details', intro: `Your name, passport (or Thai ID card) and personal details, and your photo.${jury ? ' If you bring an observer, their details go here too.' : ''} Press Save changes to save everything on this page.` }
+  if (s.id === 'setup') return { ...s, title: 'Room', intro: `Whether you need a hotel room, and whether you would like one to yourself.${jury ? ' This sets anything you pay, with your observer if you bring one.' : ' Only a single room has a fee.'}` }
+  // Someone who lives in Thailand comes on their own, as the organisers meet people at the airport only (1 Jan 2027).
+  if (s.id === 'travel') return { ...s, intro: `Whether you live in Thailand. If you do not, your arrival and your departure, added once your flights are booked: both are needed, even if you make your own way to the hotel.${jury ? '' : ' Volunteers are expected before the teams, who arrive on 21 July 2027: the organisers will confirm your day by email.'}` }
+  if (s.id === 'welfare') return { ...s, intro: 'Check what the organisers will work from, built from Your details, Room and Travel, and add any requests.' }
+  if (s.id === 'consent') return { ...s, title: observer ? s.title : 'Consent form', intro: `A signed form about the photos, videos and personal data of IOL 2027${observer ? ', one for you and one for your observer, then a tick for each answer.' : ', then a tick for your answer.'}` }
+  if (s.id === 'submit') return { ...s, intro: 'Where every step stands, and anything still missing. Once the steps above are done, you submit here.' }
+  if (s.id === 'badges') {
+    return {
+      ...s, title: observer ? s.title : 'Badge and check-in', intro: `${observer ? 'You and your observer each get a QR badge of your own.' : 'You get a QR badge of your own.'} Staff scan it on arrival and at event checkpoints.`,
+      facts: s.facts?.map((f) => (f.label === 'When badges are issued' ? { label: observer ? f.label : 'When your badge is issued', value: f.value, help: `Registration submitted, any payment confirmed, and your arrival and departure added (or that you live in Thailand). You get an email with ${observer ? 'both badges as PDFs, exactly as they' : 'your badge as a PDF, exactly as it'} will be printed, and ${observer ? 'new ones' : 'a new one'} the next morning whenever a name or QR changes.` } : f)),
+    }
+  }
+  return s
+}
+/** The steps a registration has. */
+function stepsFor(kind: DelegationKind, owes: boolean, observer: boolean) {
+  const all: Section[] = kind === 'country' ? sections
+    : personalSteps.filter((id) => id !== 'payment' || owes).map((id) => personalStep(sections.find((s) => s.id === id)!, kind, observer))
   const main = all.filter((s) => !s.afterSubmission)
   // "Before you begin" is an introduction, not a step: the numbered steps run from the first step to Submit.
   return { all, main, numbered: main.filter((s) => s.id !== 'start'), after: all.filter((s) => s.afterSubmission), required: all.filter((s) => s.required) }
 }
 /**
  * Everyone in one order across People, Travel, Review and Consent: team by team (A before B), each Team Leader before
- * the team's contestants; then contestants not in a team yet, the observers, and a jury member or volunteer; then as
- * they were added (meeting of 15 Dec 2026).
+ * the team's contestants; then contestants not in a team yet, and the observers; a jury member before the observer they
+ * bring; then as they were added (meeting of 15 Dec 2026).
  */
-const roleRank: Record<string, number> = { team_leader: 0, contestant: 1, observer: 2, jury: 3, volunteer: 4 }
+const roleRank: Record<string, number> = { team_leader: 0, contestant: 1, jury: 2, volunteer: 2, observer: 3 }
 const teamRankOf = (data: DelegationData, m: Member) => {
   const i = data.teams.findIndex((t) => t.id === m.teamId)
   return m.role === 'team_leader' || m.role === 'contestant' ? (i < 0 ? 50 : i) : 100
@@ -183,8 +196,13 @@ type StaffView = { roleLabel: string; onBack: () => void }
  * One delegation's registration, step by step. Team Leaders see their own; registration admins open
  * any country's from the back office (staff), and every change is recorded under their name.
  */
-export default function Workspace({ delegationId, onSessionEnd, staff, session }: { delegationId: string; onSessionEnd: () => void; staff?: StaffView; session?: ReactNode }) {
+export default function Workspace({ delegationId, onSessionEnd, onName, staff, session }: {
+  delegationId: string; onSessionEnd: () => void; staff?: StaffView; session?: ReactNode
+  /** The name of whoever registers, once it is saved or changed, so the page header greets them by it. */
+  onName?: (name: string) => void
+}) {
   const [data, setData] = useState<DelegationData | null>(null)
+  const organiser = Boolean(staff)
   const [loadError, setLoadError] = useState('')
   const [activeId, setActiveId] = useState<SectionId>('start')
   const [selected, setSelected] = useState<Partial<Record<SectionId, string>>>({})
@@ -227,7 +245,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   const [dirty, setDirty] = useState<Record<string, true>>({})
   // A question before something that cannot be taken back: leaving unsaved changes, removing a person or a trip.
   // `save` saves the changes and then goes on; without it the filled button keeps the person here.
-  const [ask, setAsk] = useState<{ title: string; text: ReactNode; go: string; onGo: () => void; save?: () => void } | null>(null)
+  const [ask, setAsk] = useState<{ title: string; text: ReactNode; go: string; onGo: () => void; save?: () => void; stay?: string } | null>(null)
   const askRef = useRef<HTMLDialogElement>(null)
   const stayRef = useRef<HTMLButtonElement>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
@@ -280,7 +298,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   // (feedback of 17 Dec 2026). The boxes are not React state, so this reads them after each render and each change.
   const [allTicked, setAllTicked] = useState(false)
   const everyoneTicked = () => {
-    const boxes = [...(editorRef.current?.querySelectorAll<HTMLInputElement>('input[name="People on this trip"]:not(:disabled)') ?? [])]
+    const boxes = [...(editorRef.current?.querySelectorAll<HTMLInputElement>(`input[name="${TRIP_PEOPLE}"]:not(:disabled)`) ?? [])]
     return boxes.length > 0 && boxes.every((box) => box.checked)
   }
   useLayoutEffect(() => { const now = everyoneTicked(); setAllTicked((was) => (was === now ? was : now)) })
@@ -296,15 +314,18 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     setMailData(got)
     if (mailSeen.current) return
     mailSeen.current = true
-    setNews(got.news)
+    // The same email twice in a day (the consent forms go again when someone is added) is said once.
+    setNews(got.news.filter((e, i) => got.news.findIndex((o) => o.subject === e.subject && dayOf(o.sentAt) === dayOf(e.sentAt)) === i))
     api(`/api/registration/delegations/${delegationId}/emails/seen`, { method: 'POST' }).catch(() => undefined)
   }, [delegationId])
   const load = useCallback(async () => {
     const next = sortMembers(await api<DelegationData>(`/api/registration/delegations/${delegationId}`))
-    setData(next)
+    setData({ ...next, organiser })
     void refreshMail()
     return next
-  }, [delegationId, refreshMail])
+  }, [delegationId, refreshMail, organiser])
+  const savedName = data?.delegation.nationalRepresentativeName
+  useEffect(() => { if (savedName) onName?.(savedName) }, [savedName, onName])
 
   // Removing a person or a trip takes them off the list at once, with Undo for a few seconds before they are deleted
   // (UX overhaul, 17 Dec 2026: it used to ask first). Leaving the step, any save, or closing the page deletes them
@@ -355,13 +376,13 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   // activity) are kept in this tab and put back once the person signs in again (recheck of 1 Dec 2026): they used to
   // be lost.
   const unsavedKey = `iol2027-unsaved-${delegationId}`
-  const restoreUnsaved = (): boolean => {
+  const restoreUnsaved = (personal: boolean): boolean => {
     let kept: { step: SectionId; drafts: Record<string, Draft>; edited: string[]; newPeople: string[]; newTrips: { id: string; direction: 'arrival' | 'departure' }[]; selected?: string } | null = null
     try { kept = JSON.parse(sessionStorage.getItem(unsavedKey) ?? 'null'); sessionStorage.removeItem(unsavedKey) } catch { kept = null }
     if (!kept?.step || !kept.edited?.length) return false
     setActiveId(kept.step); setDrafts(kept.drafts ?? {}); setEdited(kept.edited); setNewPeople(kept.newPeople ?? []); setNewTrips(kept.newTrips ?? [])
     newCount.current = Math.max(0, ...[...(kept.newPeople ?? []), ...(kept.newTrips ?? []).map((t) => t.id)].map((id) => Number(id.split('-').pop()) || 0))
-    if (kept.selected) { setSelected({ [kept.step]: kept.selected }); setRecordOpen(true) }
+    if (kept.selected) { setSelected({ [kept.step]: kept.selected }); setRecordOpen(!personal) }
     setDirty((now) => ({ ...now, record: true }))
     setInfoNote({ tone: 'warn', text: 'You were signed out before your changes were saved. They are kept here: check them, then press Save changes.' })
     return true
@@ -377,8 +398,9 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     let current = true
     load().then((d) => {
       if (!current) return
-      if (!navigated.current && restoreUnsaved()) { navigated.current = true; return }
-      const { all: sections, required } = stepsFor(d.delegation.kind ?? 'country', owesFor(d))
+      const kind = d.delegation.kind ?? 'country'
+      if (!navigated.current && restoreUnsaved(kind !== 'country')) { navigated.current = true; return }
+      const { all: sections, required } = stepsFor(kind, owesFor(d), d.delegation.numberOfObservers > 0)
       const steps = new Set(d.delegation.completedSteps)
       const paid = d.payments[0] && ['awaiting_review', 'approved'].includes(d.payments[0].status)
       if (navigated.current) return
@@ -388,7 +410,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
       // A first visit starts with "Before you begin". Anyone coming back opens the first step still to do, or Submit once
       // there is none; so does a submitted registration, and a link to the old Review step.
       if (d.delegation.registrationStatus !== 'draft' || requested === 'review') setActiveId('submit')
-      else if (steps.has('start')) setActiveId(required.find((s) => (s.id === 'payment' ? !paid : !steps.has(s.id)))?.id ?? 'submit')
+      else if (steps.has('start')) setActiveId(required.find((s) => (s.id === 'payment' ? !paid : !steps.has(s.id) || (s.id === 'people' && kind !== 'country' && !d.members.some((m) => m.role === kind))))?.id ?? 'submit')
     }).catch((e) => { if (!current) return; if (e instanceof ApiError && e.status === 401) onSessionEnd(); else { console.error(e); setLoadError(messageOf(e)) } })
     return () => { current = false }
   }, [load, onSessionEnd])
@@ -407,7 +429,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     const d = data.delegation
     const kind = d.kind ?? 'country'
     const country = kind === 'country'
-    const flow = stepsFor(kind, owesFor(data))
+    const flow = stepsFor(kind, owesFor(data), d.numberOfObservers > 0)
     const steps = new Set(d.completedSteps)
     const payment = data.payments[0]
     const paymentDone = Boolean(payment && ['awaiting_review', 'approved'].includes(payment.status))
@@ -439,14 +461,23 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
       newRoles[id] = role
       const team = role === 'contestant' ? data.teams.find((t) => (teamCounts.get(t.id) ?? 0) < 4) : role === 'team_leader' ? freeLeads.shift() : undefined
       if (team && role === 'contestant') teamCounts.set(team.id, (teamCounts.get(team.id) ?? 0) + 1)
-      return withDraft({ id, label: 'New person', meta: 'Not saved yet', status: 'attention', issue: 'Not saved yet', group: country ? 'Not saved yet' : undefined, fields: personFields({ role, teamId: team?.id ?? null }, data) }, drafts[`people:${id}`], true)
+      return withDraft({ id, label: 'New person', meta: 'Not saved yet', status: 'attention', issue: 'Not saved yet', group: 'Not saved yet', fields: personFields({ role, teamId: team?.id ?? null }, data) }, drafts[`people:${id}`], true)
     })
+    // Someone registering themselves always has their own form open, and their observer's once they say they bring one.
+    const own = country ? undefined : data.members.find((m) => m.role === kind)
+    const toFillIn = (id: string, role: Member['role'], label: string, given?: string | null): PortalRecord => {
+      newRoles[id] = role
+      return withDraft({
+        id, label, meta: 'To fill in', status: 'later', issue: 'To fill in', facts: role === 'observer' ? undefined : ownFacts(role, data),
+        fields: personFields({ role, ...(given ? { officialName: given, displayName: given } : {}) }, data),
+      }, drafts[`people:${id}`], true)
+    }
+    const ownRecords = !country && !own ? [toFillIn(OWN_NEW, kind, d.nationalRepresentativeName || 'About you', d.nationalRepresentativeName)] : []
+    const observerRecords = !country && placesLeft.observer > 0 ? [toFillIn(OBSERVER_NEW, 'observer', 'Your observer')] : []
     // The trips as they stand with unsaved changes, so someone ticked on one trip shows as taken on the others.
     const ticked = (key: string, saved: string[]) => {
       const entries = drafts[key]
-      if (!entries) return saved
-      const ids = formOf(entries).getAll('People on this trip').map(String)
-      return data.members.filter((m) => ids.includes(m.id)).map((m) => m.id)
+      return entries ? peopleOnTrip(formOf(entries), data) : saved
     }
     const tripData: DelegationData = { ...data, travelRecords: [
       ...data.travelRecords.map((t) => ({ ...t, memberIds: ticked(`travel:${t.id}`, t.memberIds) })),
@@ -456,10 +487,10 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
       teams: data.teams.map((t) => withDraft(teamRecord(t, data), drafts[`teams:${t.id}`], false)),
       // By team, A before B, each with its Team Leader first; then the observers (testers' feedback, 14 Dec 2026, and
       // the meeting of 15 Dec 2026: a Team B leader listed first read as Team B before Team A).
-      people: [...peopleInOrder(data).map(({ member, group }) => withDraft({ ...personRecord(personRoles[member.id] ? { ...member, role: personRoles[member.id] } : member, data), group: country ? group : undefined }, drafts[`people:${member.id}`], true)), ...newPersonRecords],
+      people: [...ownRecords, ...peopleInOrder(data).map(({ member, group }) => withDraft({ ...personRecord(personRoles[member.id] ? { ...member, role: personRoles[member.id] } : member, data), group: country ? group : undefined }, drafts[`people:${member.id}`], true)), ...newPersonRecords, ...observerRecords],
       // Every arrival and departure saved, by date, then those added and not saved yet; an empty one to fill when a
-      // direction has none.
-      travel: (['arrival', 'departure'] as const).flatMap((dir) => {
+      // direction has none. None at all when nobody travels: everyone here lives in Thailand, or is still to be added.
+      travel: !country && !(own && travellers(data).length) ? [] : (['arrival', 'departure'] as const).flatMap((dir) => {
         const trips = data.travelRecords.filter((t) => t.direction === dir).sort((a, b) => tripOrder(a).localeCompare(tripOrder(b)))
         const added = newTrips.filter((t) => t.direction === dir).map((t) => t.id)
         const fresh = added.length || trips.length ? added : [`new-${dir}`]
@@ -470,7 +501,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
         ]
       }),
     }
-    return { d, kind, country, flow, steps, payment, paymentDone, proofIn, peopleOpen, submitted, records, placesLeft, newRoles }
+    return { d, kind, country, own, flow, steps, payment, paymentDone, proofIn, peopleOpen, submitted, records, placesLeft, newRoles }
   }, [data, drafts, newPeople, newTrips, tripModes, personRoles])
 
   // A step can leave the flow while it is open: Payment, when a jury member or volunteer takes back the single room or
@@ -515,22 +546,29 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     </>
   }
 
-  const { d, kind, country, flow, steps, payment, paymentDone, proofIn, peopleOpen, submitted, records, placesLeft, newRoles } = derived
+  const { d, kind, country, own, flow, steps, payment, paymentDone, proofIn, peopleOpen, submitted, records, placesLeft, newRoles } = derived
   const { main, numbered, after, required } = flow
   const sectionList = flow.all
   const ev = data.event
   // A step counts as done once it is saved with Continue, or once everything in it is filled in (review of 27 Nov 2026:
   // a complete step left on "To do" because Continue was not pressed looked broken).
   const onTrip = (dir: 'arrival' | 'departure') => new Set(data.travelRecords.filter((t) => t.direction === dir).flatMap((t) => t.memberIds))
+  // Everyone who travels needs an arrival and a departure. A jury member, their observer or a volunteer who lives in
+  // Thailand comes on their own and needs neither (1 Jan 2027). Volunteers who submitted before that was asked, when
+  // flights were optional for them, are left as they are.
+  const riders = travellers(data)
+  const askedNothing = tripsNotAsked(data)
+  const everyoneOnTrips = askedNothing || riders.every((m) => onTrip('arrival').has(m.id) && onTrip('departure').has(m.id))
   const filledIn = (id: SectionId) => {
     if (id === 'teams') return data.teams.length > 0 && (records.teams ?? []).every((r) => r.status !== 'attention')
     if (id === 'people') return peopleOpen && data.members.length > 0 && placesLeft.contestant <= 0 && placesLeft.observer <= 0
       && (records.people ?? []).every((r) => isNew(r.id) || r.status !== 'attention')
-    if (id === 'travel') return data.members.length > 0 && data.travelRecords.length > 0 && data.travelRecords.every((t) => tripComplete(t))
-      && data.members.every((m) => onTrip('arrival').has(m.id) && onTrip('departure').has(m.id))
+    if (id === 'travel') return data.members.length > 0 && data.travelRecords.every((t) => tripComplete(t)) && everyoneOnTrips
     return false
   }
-  const baseDone = (id: SectionId) => (id === 'payment' ? paymentDone : id === 'submit' ? submitted : id === 'consent' ? consentDone(data) : steps.has(id) || filledIn(id))
+  // For one person, Your details needs their own record, and Travel an answer: trips, or living in Thailand.
+  const answered = (id: SectionId) => country || (id === 'people' ? Boolean(own) : id === 'travel' ? Boolean(own) && everyoneOnTrips : true)
+  const baseDone = (id: SectionId) => (id === 'payment' ? paymentDone : id === 'submit' ? submitted : id === 'consent' ? consentDone(data) : answered(id) && (steps.has(id) || filledIn(id)))
 
   /* still to do, by step ------------------------------------------- */
   // What a step needs beyond being saved: unfinished teams and people, stay dates, observers that match the fees.
@@ -547,16 +585,18 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
       const n = data.members.filter((m) => m.role === 'contestant' && m.teamId === t.id).length
       if (n !== 4) needs('people', `${t.name}: ${n} of 4 contestants`)
     }
-  } else if (!data.members.some((m) => m.role === kind)) needs('setup', 'Enter your name')
-  for (const id of ['teams', 'people'] as const) {
-    (records[id] ?? []).filter((r) => r.status === 'attention' && !isNew(r.id)).forEach((r) => needs(id, `${r.label}: ${r.issue?.toLowerCase()}`))
   }
-  // The steps by the names this registration shows: a jury member's are Name and room and Your details.
+  for (const id of ['teams', 'people'] as const) {
+    (records[id] ?? []).filter((r) => r.status === 'attention' && !isNew(r.id)).forEach((r) => needs(id, r.id === own?.id ? r.issue ?? 'Something is missing' : `${r.label}: ${r.issue?.toLowerCase()}`))
+  }
+  // The steps by the names this registration shows: a jury member's are Your details and Room.
   const setupTitle = sectionList.find((s) => s.id === 'setup')?.title ?? 'Team and observers'
   const peopleTitle = sectionList.find((s) => s.id === 'people')?.title ?? 'People'
   const observerRecords = data.members.filter((m) => m.role === 'observer')
   const namedObservers = observerRecords.length
-  if (namedObservers !== d.numberOfObservers) {
+  if (namedObservers !== d.numberOfObservers && !country) {
+    needs('people', namedObservers > d.numberOfObservers ? `${observerRecords.map((m) => m.displayName).join(', ')} is here, but “I am bringing an observer” is not ticked` : 'Fill in your observer’s details')
+  } else if (namedObservers !== d.numberOfObservers) {
     // More observers in People than chosen (one taken off in the first step after being added, recheck of 30 Nov 2026):
     // remove the extra in People, or, before the proof of payment, choose the observer again. Once the proof is in, an
     // extra observer is removed in People, or added by the organisers.
@@ -570,19 +610,23 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
         : `Observers: ${chosen} chosen in ${setupTitle}, ${namedObservers} in ${peopleTitle} so far`)
   }
   // Everyone on an arrival and a departure, those who make their own way too (meeting of 24 Nov 2026).
-  // With no trips at all too, as Submit on the server asks (release check, 29 Nov 2026); only a volunteer may have none.
-  if (peopleOpen && data.members.length && (data.travelRecords.length || d.kind !== 'volunteer')) {
-    const on = (dir: 'arrival' | 'departure') => new Set(data.travelRecords.filter((t) => t.direction === dir).flatMap((t) => t.memberIds))
-    for (const m of data.members) {
-      const gaps = [!on('arrival').has(m.id) && 'an arrival', !on('departure').has(m.id) && 'a departure'].filter(Boolean)
-      if (gaps.length) needs('travel', `${m.badgeName || m.displayName}: not on ${gaps.join(' or ')}`)
+  // With no trips at all too, as Submit on the server asks (release check, 29 Nov 2026).
+  if (peopleOpen && !askedNothing) {
+    for (const m of riders) {
+      const gaps = (['arrival', 'departure'] as const).filter((dir) => !onTrip(dir).has(m.id))
+      if (!gaps.length) continue
+      const name = m.badgeName || m.displayName
+      needs('travel', country ? `${name}: not on ${gaps.map((dir) => (dir === 'arrival' ? 'an arrival' : 'a departure')).join(' or ')}`
+        : m.role === 'observer' ? `${name}: an arrival and a departure, or that they live in Thailand`
+        : gaps.length === 2 ? 'Your arrival and departure, or that you live in Thailand' : `Your ${gaps[0]}`)
     }
   }
   // Consent forms: the signed forms uploaded and a tick for each person.
   if (peopleOpen && data.members.length) {
     const unanswered = consentUnanswered(data)
-    if (unanswered.length) needs('consent', `Tick the answer for ${unanswered.length === data.members.length ? 'each person' : unanswered.map((m) => m.badgeName || m.displayName).join(', ')}`)
-    if (!consentFiles(data).length) needs('consent', 'Upload the signed forms')
+    const alone = !country && data.members.length === 1
+    if (unanswered.length) needs('consent', alone ? 'Tick your answer' : `Tick the answer for ${unanswered.length === data.members.length ? 'each person' : unanswered.map((m) => m.badgeName || m.displayName).join(', ')}`)
+    if (!consentFiles(data).length) needs('consent', alone ? 'Upload your signed form' : 'Upload the signed forms')
   }
   // Travel, Review and requests and Consent forms are built on People, so they are done only once People is complete
   // (audit of 30 Nov 2026: with two of eleven people entered, all three showed Done and flipped back as people were added).
@@ -616,11 +660,12 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     : st === 'todo' && builtOnPeople(s.id) && baseDone(s.id) ? `Saved; ${peopleTitle} first`
     : s.id === 'submit' ? (submitted ? 'Submitted' : ready ? 'Ready to submit' : statusLabel.waiting)
     : st === 'attention' ? attentionLabel(s.id, todo[s.id]!)
-    : st === 'todo' && !s.required && s.id === 'travel' ? 'Optional' : statusLabel[st])
+    : statusLabel[st])
   // What is left, in a few words beside the step (testers' feedback, 14 Dec 2026: "2 things to finish" said nothing).
   // The full list is in the step itself.
   function attentionLabel(id: SectionId, items: string[]): string {
     const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+    if (!country) return items.length === 1 && items[0].length <= 40 ? items[0] : `${items.length === 1 ? 'Something' : `${items.length} things`} to finish: open the step to see`
     if (id === 'people') {
       const unfinished = (records.people ?? []).filter((r) => r.status === 'attention' && !isNew(r.id)).length
       const parts = [
@@ -657,10 +702,10 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     ? `Regular rate until ${longDate(ev.registrationEnds)}` : null)
   const stepsDone = numbered.filter((s) => statusOf(s) === 'done').length
   // Steps begun and not finished show as in progress, and count half on the progress bar (UX overhaul, 17 Dec 2026).
-  const begun = (id: SectionId) => (id === 'setup' ? Boolean(d.nationalRepresentativeName) || data.members.some((m) => m.role === 'team_leader' || m.role === kind)
+  const begun = (id: SectionId) => (id === 'setup' ? (country ? Boolean(d.nationalRepresentativeName) || data.members.some((m) => m.role === 'team_leader') : d.needsAccommodation != null)
     : id === 'payment' ? Boolean(payment)
     : id === 'teams' ? data.teams.some((t) => t.contestLanguage)
-    : id === 'people' ? data.members.some((m) => m.role === 'contestant' || m.role === 'observer') || (!country && steps.has('people'))
+    : id === 'people' ? Boolean(own) || data.members.some((m) => m.role === 'contestant' || m.role === 'observer')
     : id === 'travel' ? data.travelRecords.length > 0
     : id === 'welfare' ? steps.has('welfare') || Boolean(d.welfareNote)
     : id === 'consent' ? consentFiles(data).length > 0
@@ -752,7 +797,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     const fresh = await load()
     // The step is saved, so nothing on it is left unsaved (an open record was asked about before finishing).
     setDirty({})
-    // A jury member who has just chosen an observer or a single room now has a Payment step, which comes next.
+    // A jury member who brings an observer, or anyone who has just asked for a single room, has a Payment step next.
     go(id === 'setup' && !country && owesFor(fresh) && !paymentDone ? 'payment' : nextOf(id))
     const finished = sectionList.find((s) => s.id === id)
     if (finished?.required) setInfoNote({ tone: 'ok', text: `“${finished.title}” is saved.` })
@@ -768,10 +813,13 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   const currentRecord = sectionRecords.find((r) => r.id === selected[activeId]) ?? sectionRecords[0]
   const keyOf = (id: string) => `${activeId}:${id}`
   const sectionEdited = edited.filter((k) => k.startsWith(`${activeId}:`))
-  /** Keeps what is typed in the open record, so moving to another one loses nothing. Returns every unsaved change. */
-  const snapshot = (): Record<string, Draft> => {
+  /**
+   * Keeps what is typed in the open record, so moving to another one loses nothing. Returns every unsaved change, with
+   * the open record as it stands when `whole` asks for it (a photo added before the details are saved).
+   */
+  const snapshot = (whole = false): Record<string, Draft> => {
     const form = editorRef.current
-    if (!form || !currentRecord || !edited.includes(keyOf(currentRecord.id))) return drafts
+    if (!form || !currentRecord || (!whole && !edited.includes(keyOf(currentRecord.id)))) return drafts
     const entries = [...new FormData(form).entries()].filter((entry): entry is [string, string] => typeof entry[1] === 'string')
     const next = { ...drafts, [keyOf(currentRecord.id)]: entries }
     setDrafts(next)
@@ -780,10 +828,22 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   const touch = (id: string) => { setSectionError(null); const key = keyOf(id); setEdited((e) => (e.includes(key) ? e : [...e, key])); markDirty('record') }
   /** Brings a record into view in the list (a person just added or saved). */
   const reveal = (id: string) => setRevealed((now) => ({ id, n: (now?.n ?? 0) + 1 }))
+  // On a phone a country's list and the open record take turns on the screen; one person's form is always there, under
+  // the buttons that choose it.
+  const openRecord = () => setRecordOpen(country)
   const chooseRecord = (id: string) => {
     snapshot()
     setSelected((s) => ({ ...s, [activeId]: id }))
-    setRecordOpen(true); setFieldErrors({}); setSavedNote('')
+    openRecord(); setFieldErrors({}); setSavedNote('')
+  }
+  /** The next form of one person's step, from the end of this one: back up to the buttons, with the focus on its own. */
+  const followOn = (id: string) => {
+    chooseRecord(id)
+    window.setTimeout(() => {
+      const tab = panelRef.current?.querySelector<HTMLElement>('.reg-record-tab.is-current')
+      tab?.focus({ preventScroll: true })
+      tab?.closest('.reg-records')?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+    }, 0)
   }
 
   /**
@@ -801,13 +861,13 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   /** Who is ticked on a trip, with unsaved changes. */
   const idsOn = (tripId: string) => {
     const draft = drafts[keyOf(tripId)]
-    if (tripId === currentRecord?.id && editorRef.current) return new FormData(editorRef.current).getAll('People on this trip').map(String)
-    if (draft) return formOf(draft).getAll('People on this trip').map(String)
+    if (tripId === currentRecord?.id && editorRef.current) return new FormData(editorRef.current).getAll(TRIP_PEOPLE).map(String)
+    if (draft) return formOf(draft).getAll(TRIP_PEOPLE).map(String)
     return data.travelRecords.find((t) => t.id === tripId)?.memberIds ?? []
   }
   /** Ticks the people on the open trip who match (everyone free, or those on a given arrival); people on another trip stay as they are. */
   const tickPeople = (tripId: string, match: (memberId: string) => boolean) => {
-    const boxes = editorRef.current?.querySelectorAll<HTMLInputElement>('input[name="People on this trip"]') ?? []
+    const boxes = editorRef.current?.querySelectorAll<HTMLInputElement>(`input[name="${TRIP_PEOPLE}"]`) ?? []
     boxes.forEach((box) => { if (!box.disabled) box.checked = match(box.value) })
     touch(tripId)
     setAllTicked(everyoneTicked())
@@ -845,10 +905,10 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   /** The required answers still empty in a record's form, by the names of its fields; none for one not saved yet. */
   const missingIn = (id: string, form: FormData): string[] => {
     if (isNew(id)) return []
-    if (activeId === 'teams') return String(form.get('Team contest language') ?? '') || data.event.languagesLocked ? [] : ['Team contest language']
+    if (activeId === 'teams') return String(form.get('Team contest language') ?? '') || isClosed(data, 'languages') ? [] : ['Team contest language']
     if (activeId === 'travel') {
       const trip = data.travelRecords.find((t) => t.id === id)
-      const body = trip && tripPayload(form, trip.direction, data.members, data.event)
+      const body = trip && tripPayload(form, trip.direction, data)
       return body ? missingTripFields(trip.direction, { ...body, transport: body.transport as 'own' | 'organisers' }) : []
     }
     const member = data.members.find((m) => m.id === id)
@@ -876,9 +936,11 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
       await api(`/api/registration/teams/${id}`, { method: 'PATCH', body: { name, contestLanguage: String(form.get('Team contest language') ?? '') || null } })
     } else if (step === 'travel') {
       const direction = isNew(id) ? (id.split('-')[1] as 'arrival' | 'departure') : data.travelRecords.find((t) => t.id === id)!.direction
-      const body = tripPayload(form, direction, data.members, data.event)
+      const body = tripPayload(form, direction, data)
       // A trip added and left empty is dropped rather than saved; the date of the organisers' transfer fills itself in.
-      if (isNew(id) && (body.transport === 'organisers' || !body.localDate) && !body.localTime && !body.travelPoint && !body.flightServiceNumber && !body.peopleIds.length) return
+      // One person is on theirs from the start, so for them it is empty until something is chosen or typed.
+      const untouched = (body.transport === 'organisers' || !body.localDate) && !body.localTime && !body.travelPoint && !body.flightServiceNumber
+      if (isNew(id) && untouched && (country ? !body.peopleIds.length : body.transport === usualTransport(direction, data))) return
       if (isNew(id)) return (await api<{ travelRecord: { id: string } }>(`/api/registration/delegations/${d.id}/travel`, { method: 'POST', body })).travelRecord.id
       else await api(`/api/registration/travel/${id}`, { method: 'PATCH', body })
     } else if (step === 'people') {
@@ -886,7 +948,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
       // The role as chosen in the form decides what is sent: an observer's form has no contest language to send.
       const role = roleFromLabel(String(form.get('Role') ?? '')) ?? member?.role ?? newRoles[id] ?? 'observer'
       const payload = personPayload(form, role, data, member ? isOwnLeader(member, data) : false)
-      if (!payload.displayName) throw new SaveProblem('Enter a name so we can save this person.', form.has(ownNameKey('Display name')) ? 'Display name' : OFFICIAL_NAME)
+      if (!payload.displayName) throw new SaveProblem(country ? 'Enter a name so we can save this person.' : role === 'observer' ? 'Enter your observer’s name, so their details can be saved.' : 'Enter your name, so your details can be saved.', form.has(ownNameKey('Display name')) ? 'Display name' : OFFICIAL_NAME)
       if (String(payload.badgeName ?? '').length > 60) throw new SaveProblem('A badge holds at most 60 characters. Tick “Use a different badge name” and enter a shorter one.', 'Badge name')
       // The phone field says what is wrong beside the number; here it only stops the save.
       const phone = typeof payload.mobileWhatsapp === 'string' ? (await import('./phone')).savedPhoneProblem(payload.mobileWhatsapp) : null
@@ -932,8 +994,8 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
    * then new ones. Stops at the first problem, opens that record and says what to fix; whatever saved stays saved.
    * Returns the fresh data, or null if something could not be saved.
    */
-  const saveAll = async (): Promise<DelegationData | null> => {
-    const all = snapshot()
+  const saveAll = async (whole = false): Promise<DelegationData | null> => {
+    const all = snapshot(whole)
     const step = activeId
     const keys = [...new Set([...Object.keys(all), ...edited])].filter((k) => k.startsWith(`${step}:`))
       .sort((a, b) => Number(isNew(a.slice(step.length + 1))) - Number(isNew(b.slice(step.length + 1))))
@@ -995,10 +1057,10 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
       const failed = problem
       // Someone new is called by the name just typed.
       const typed = step === 'people' ? String(formOf(all[keyOf(failed.id)] ?? []).get(OFFICIAL_NAME) ?? '').trim() : ''
-      const name = typed || (sectionRecords.find((r) => r.id === failed.id)?.label ?? 'One record')
-      setSelected((s) => ({ ...s, [step]: failed.id })); setRecordOpen(true)
+      const name = typed || (failed.id === OWN_NEW ? 'Your details' : sectionRecords.find((r) => r.id === failed.id)?.label ?? 'One record')
+      setSelected((s) => ({ ...s, [step]: failed.id })); openRecord()
       setFieldErrors(failed.field ? { [failed.field]: failed.message } : {})
-      setSectionError(`${done ? `${done} saved. ` : ''}${name} is not saved yet: ${failed.message}`)
+      setSectionError(`${done ? `${done} saved. ` : ''}${name} ${name === 'Your details' ? 'are' : 'is'} not saved yet: ${failed.message}`)
       focusFirstError(panelRef.current)
       return null
     }
@@ -1022,7 +1084,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     const id = `new-person-${++newCount.current}`
     setNewPeople((p) => [...p, id])
     setSelected((s) => ({ ...s, people: id }))
-    setRecordOpen(true); setFieldErrors({}); setSavedNote('')
+    openRecord(); setFieldErrors({}); setSavedNote('')
     touch(id)
     reveal(id)
   }
@@ -1033,7 +1095,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     const id = first && !edited.includes(`travel:new-${direction}`) ? `new-${direction}` : `new-${direction}-${++newCount.current}`
     setNewTrips((t) => [...t, ...(first && id !== `new-${direction}` ? [{ id: `new-${direction}`, direction }] : []), ...(id === `new-${direction}` ? [] : [{ id, direction }])])
     setSelected((s) => ({ ...s, travel: id }))
-    setRecordOpen(true); setFieldErrors({}); setSavedNote('')
+    openRecord(); setFieldErrors({}); setSavedNote('')
     touch(id)
     reveal(id)
   }
@@ -1096,6 +1158,9 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   const finishRecords = () => run(async () => {
     const fresh = await saveAll()
     if (!fresh) return
+    // One person's step is done once it holds what it asks for; until then it stays on the list, which says what.
+    const left = country ? undefined : stillToDo(fresh)
+    if (left) { moveOn(`“${section.title}” stays on your list until ${left}.`); return }
     const pending = activeId === 'people' ? fresh.members.map((m) => personRecord(m, fresh)).filter((r) => r.status === 'attention')
       : activeId === 'teams' ? fresh.teams.map((t) => teamRecord(t, fresh)).filter((r) => r.status === 'attention') : []
     if (pending.length) {
@@ -1104,6 +1169,81 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     }
     await finishStep(activeId)
   })
+
+  /** What one person's step still needs before it is done, in words; nothing once it is. */
+  const stillToDo = (now: DelegationData): string | undefined => {
+    const me = now.members.find((m) => m.role === kind)
+    const bringing = now.members.find((m) => m.role === 'observer')
+    if (!me) return activeId === 'people' ? 'you fill it in' : 'your details are saved'
+    if (activeId === 'people') {
+      const missing = [me, bringing].filter((m): m is Member => Boolean(m)).map((m) => ({ m, r: personRecord(m, now) })).filter(({ r }) => r.status === 'attention')
+      if (missing.length) return `everything is filled in: ${missing.map(({ m, r }) => `${m === me ? '' : `${r.label}, `}${inSentence(r.issue ?? '')}`).join('; ')}`
+      return now.delegation.numberOfObservers > now.members.filter((m) => m.role === 'observer').length ? 'your observer’s details are in' : undefined
+    }
+    const on = (dir: 'arrival' | 'departure', m: Member) => now.travelRecords.some((t) => t.direction === dir && t.memberIds.includes(m.id))
+    const off = askedNothing ? [] : travellers(now).filter((m) => !on('arrival', m) || !on('departure', m))
+    if (!off.length) return undefined
+    return off.length === 1 && off[0] === me
+      ? (on('arrival', me) ? 'your departure is in' : on('departure', me) ? 'your arrival is in' : 'your arrival and departure are in, or you tick that you live in Thailand')
+      : `${off.length > 1 ? 'you and your observer each have' : `${off[0].displayName} has`} an arrival and a departure, or live${off.length > 1 ? '' : 's'} in Thailand`
+  }
+
+  /* what one person answers with a tick ---------------------------- */
+  // Both are saved as they are ticked, and shown ticked at once; if that fails, the page goes back to what is saved.
+  const atOnce = (now: (old: DelegationData) => DelegationData, work: () => Promise<void>) => run(async () => {
+    setData((old) => old && now(old))
+    try { await work() } catch (e) { await load().catch(() => undefined); throw e }
+  })
+  /** Takes what was typed in these records off the unsaved list: they are about to go. */
+  const forget = (gone: (id: string) => boolean) => {
+    const going = (key: string) => key.startsWith(`${activeId}:`) && gone(key.slice(activeId.length + 1))
+    setDrafts((all) => Object.fromEntries(Object.entries(all).filter(([key]) => !going(key))))
+    const still = edited.filter((key) => !going(key))
+    setEdited(still)
+    if (!still.some((key) => key.startsWith(`${activeId}:`))) clean('record')
+  }
+  /** "I am bringing an observer", at the top of a jury member's details. It sets a fee, so it locks with the payment. */
+  const chooseObserver = (bring: boolean) => {
+    const saved = data.members.filter((m) => m.role === 'observer')
+    const set = () => atOnce((old) => ({ ...old, delegation: { ...old.delegation, numberOfObservers: bring ? 1 : 0 }, members: bring ? old.members : old.members.filter((m) => m.role !== 'observer') }), async () => {
+      if (!bring) {
+        forget((id) => id === OBSERVER_NEW || saved.some((m) => m.id === id))
+        setSelected((s) => ({ ...s, people: undefined }))
+        for (const m of saved) await api(`/api/registration/members/${m.id}`, { method: 'DELETE' })
+      }
+      // Room asks about the observer's room too, so it is to be looked at again once they come.
+      const others = d.completedSteps.filter((s) => s !== 'setup')
+      await patchDelegation({ numberOfObservers: bring ? 1 : 0, observerTeams: bring ? [0] : [], completedSteps: bring || d.needsAccommodation == null ? others : [...others, 'setup'] })
+      const fresh = await load()
+      const [before, after] = [payment, fresh.payments[0]]
+      if (before?.status === 'awaiting_proof' && after && Number(before.amountDue) !== Number(after.amountDue)) setInfoNote({ tone: 'warn', text: `Your invoice ${after.invoiceNumber ?? ''} is now for ${usd(Number(after.amountDue))}. Download the new PDF in Payment for whoever pays.` })
+    })
+    if (bring || (!saved.length && !edited.includes(`people:${OBSERVER_NEW}`))) { void set(); return }
+    setAsk({
+      title: 'Remove your observer?', go: 'Remove them', stay: 'Keep them', onGo: () => { void set() },
+      text: saved.length ? <>{saved.map((m) => m.displayName).join(', ')} and everything entered about them will be deleted, their travel and consent form too.</> : 'What you typed about them is not saved, and will be lost.',
+    })
+  }
+  /** "I currently live in Thailand": nothing else is asked about travel, so trips entered before are removed. */
+  const chooseResidence = (member: Member, lives: boolean) => {
+    const alone = riders.every((m) => m.id === member.id)
+    const trips = data.travelRecords.filter((t) => t.memberIds.includes(member.id))
+    const set = () => run(async () => {
+      // With an observer still travelling, what is typed in the trips is theirs too: it is saved first.
+      if (lives && !alone && sectionEdited.length && !(await saveAll())) return
+      setData((old) => old && { ...old, members: old.members.map((m) => (m.id === member.id ? { ...m, livesInThailand: lives } : m)) })
+      if (lives && alone) { forget(() => true); setNewTrips([]); setTripModes({}) }
+      setSelected((s) => ({ ...s, travel: undefined })); setFieldErrors({})
+      try { await api(`/api/registration/members/${member.id}/lives-in-thailand`, { method: 'PUT', body: { livesInThailand: lives } }) } finally { await load() }
+      setSavedNote('Saved.')
+    })
+    if (!lives || !(trips.length || (alone && sectionEdited.length))) { void set(); return }
+    const whose = member.role === 'observer' ? `${member.displayName}’s` : 'your'
+    setAsk({
+      title: member.role === 'observer' ? 'Remove their arrival and departure?' : 'Remove your arrival and departure?', go: 'Remove them', stay: 'Keep them', onGo: () => { void set() },
+      text: <>Someone who lives in Thailand makes their own way to the hotel, so {whose} arrival and departure are no longer needed.</>,
+    })
+  }
 
   /* setup, payment, welfare --------------------------------------- */
   const saveSetup = (body: SetupBody) => run(() => finishStep('setup', body))
@@ -1188,9 +1328,17 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   })
   const saveConsents = (answers: { memberId: string; consents: boolean | null }[]) => run(async () => {
     await api(`/api/registration/delegations/${d.id}/consents`, { method: 'PUT', body: { answers } })
-    await load()
+    const fresh = await load()
     clean('consent')
+    // As after the other steps, the next page says it is saved, or what is still missing (1 Jan 2027).
+    const alone = !country && fresh.members.length === 1
+    const left = [
+      consentFiles(fresh).length ? '' : alone ? 'your signed form is uploaded' : 'the signed forms are uploaded',
+      consentUnanswered(fresh).length ? (alone ? 'your answer is ticked' : 'everyone’s answer is ticked') : '',
+    ].filter(Boolean)
+    if (left.length) return moveOn(`“${section.title}” stays on your list until ${left.join(' and ')}.`)
     go(nextOf('consent'))
+    setInfoNote({ tone: 'ok', text: `“${section.title}” is saved.` })
   })
 
   const saveWelfare = (event: FormEvent<HTMLFormElement>) => {
@@ -1204,13 +1352,21 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     })
   }
 
-  const uploadPhoto = (memberId: string, file: Blob) => run(async () => {
-    const form = new FormData()
-    form.append('photo', file, 'photo.jpg')
-    await api(`/api/registration/members/${memberId}/photo`, { method: 'POST', form })
-    await load()
-    setSavedNote('Photo saved.')
-  })
+  /** A photo added before the details are saved saves them first, as it is kept with them. Says whether it is saved. */
+  const uploadPhoto = async (file: Blob): Promise<boolean> => {
+    let saved = false
+    await run(async () => {
+      const id = own?.id ?? (await saveAll(true))?.members.find((m) => m.role === kind)?.id
+      if (!id) return
+      const form = new FormData()
+      form.append('photo', file, 'photo.jpg')
+      await api(`/api/registration/members/${id}/photo`, { method: 'POST', form })
+      saved = true
+      await load()
+      setSavedNote('Photo saved.')
+    })
+    return saved
+  }
 
   /** A Copy button for something typed into online banking: the payment reference, account number, SWIFT code. */
   const copyButton = (what: string, text: string) => (
@@ -1241,7 +1397,12 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
       const list = g.labels.map((l) => fields.find((f) => f.label === l)).filter((f): f is Field => Boolean(f))
       list.forEach((f) => used.add(f.label))
       const note = country && g.legend === 'Welfare and safety' ? `${g.note} Everyone’s emergency contact at IOL 2027 is their Team Leader.` : g.note
-      return { legend: g.legend === 'Contest and stay' && !list.some((f) => f.label === 'Individual contest language') ? 'Stay' : g.legend, note, fields: list }
+      const has = (label: string) => list.some((f) => f.label === label)
+      // Someone registering themselves, and a jury member's observer, have no role to choose.
+      // In their wide form the nationality and the date of birth share a row, above the name and number.
+      if (!country && has('Date of birth')) list.splice(2, 0, ...list.splice(list.findIndex((f) => f.label === 'Date of birth'), 1))
+      const legend = g.legend === 'Contest and stay' && !has('Individual contest language') ? 'Stay' : g.legend === 'Role and names' && !country ? 'Name and contact' : g.legend
+      return { legend, note, fields: list }
     }).filter((g) => g.fields.length)
     const rest = fields.filter((f) => !used.has(f.label))
     return rest.length ? [...groups, { legend: 'Other', note: undefined, fields: rest }] : groups
@@ -1290,7 +1451,8 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
       payment.status === 'approved'
         ? { key: 'confirmed', state: 'done', title: 'Payment confirmed', detail: `Confirmed${reviewDay ? ` on ${reviewDay}` : ''}. We have emailed you, and your e-receipt is here.`,
           action: receipt && <button type="button" className="reg-btn reg-btn-secondary reg-btn-small" onClick={() => openReceipt({
-            organisation: receipt.invoiceRecipientName ?? d.countryTerritory, country: d.countryTerritory, recipientAddress: receipt.invoiceRecipientAddress,
+            person: country ? null : { name: d.nationalRepresentativeName, role: kind === 'jury' ? 'Jury member' : 'Volunteer' },
+            organisation: receipt.invoiceRecipientName ?? (country ? d.countryTerritory : d.nationalRepresentativeName), country: d.countryTerritory, recipientAddress: receipt.invoiceRecipientAddress,
             reference: receipt.paymentReference, receiptNumber: receipt.receiptNumber!, amountPaid: Number(receipt.amountDue), currency: receipt.currency,
             tierLabel: !country ? null : receipt.feeTier === 'early_bird' ? 'Early bird' : 'Regular', approvedAt: receipt.reviewedAt,
           })}><Download size={16} aria-hidden="true" />Download the e-receipt</button> }
@@ -1300,14 +1462,16 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   const singleRoomsChosen = [...d.singleRooms.teamLeaders, ...d.singleRooms.observers].filter(Boolean).length
   // One person already saved is named; anything else is counted.
   const onlyEdited = sectionEdited.length === 1 && activeId === 'people' ? sectionRecords.find((r) => keyOf(r.id) === sectionEdited[0] && !isNew(r.id)) : undefined
-  const editedName = onlyEdited?.label ?? `${sectionEdited.length === 1 ? 'one' : sectionEdited.length} ${sectionEdited.length === 1 ? section.records?.noun ?? 'record' : section.records?.plural ?? 'records'}`
+  const editedName = !country ? (activeId === 'people' ? (sectionEdited.every((k) => k === keyOf(own?.id ?? OWN_NEW)) ? 'your details' : sectionEdited.length === 1 ? 'your observer’s details' : 'your details and your observer’s') : 'your travel')
+    : onlyEdited?.label ?? `${sectionEdited.length === 1 ? 'one' : sectionEdited.length} ${sectionEdited.length === 1 ? section.records?.noun ?? 'record' : section.records?.plural ?? 'records'}`
   const unsavedNames: Record<string, string> = {
-    setup: country ? 'Team and observers' : 'Name and room', invoice: 'the invoice details', welfare: 'the note for the welfare team', consent: 'the consent answers',
+    setup: country ? 'Team and observers' : 'Room', invoice: 'the invoice details', welfare: 'the note for the welfare team', consent: 'the consent answers',
     proof: 'the proof of payment files not sent yet',
     record: editedName,
   }
-  // A jury member's or volunteer's own record asks for their photo.
-  const photoMember = activeId === 'people' ? data.members.find((m) => m.id === currentRecord?.id && (m.role === 'jury' || m.role === 'volunteer')) : undefined
+  // A jury member's or volunteer's own record asks for their photo, from the first visit.
+  const photoHere = activeId === 'people' && !country && currentRecord !== undefined && currentRecord.id === (own?.id ?? OWN_NEW)
+  const photo = own && photoFor(own, data.attachments)
 
   /* submit: where every step stands ----------------------------------- */
   const paymentStatus = payment?.status
@@ -1316,13 +1480,18 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   const peopleToFinish = (records.people ?? []).filter((r) => r.status === 'attention' && !isNew(r.id)).length
   const flightsIn = data.travelRecords.filter((t) => tripComplete(t)).length
   // Who is not on any arrival or departure yet: their badges wait for it.
-  const offTrips = (direction: 'arrival' | 'departure') => data.members
+  const offTrips = (direction: 'arrival' | 'departure') => riders
     .filter((m) => !data.travelRecords.some((t) => t.direction === direction && t.memberIds.includes(m.id)))
     .map((m) => (data.members.some((x) => x.id !== m.id && x.displayName === m.displayName) ? tellApart(m, data) : m.badgeName || m.displayName))
-  const flightsMissing = data.travelRecords.some((t) => !tripComplete(t)) || (data.members.length > 0 && (offTrips('arrival').length > 0 || offTrips('departure').length > 0))
+  // Of a jury member and their observer, one on no flight while the other's is entered: said above the form.
+  const offTheirTrips = country || riders.length < 2 ? [] : (['arrival', 'departure'] as const)
+    .filter((dir) => data.travelRecords.some((t) => t.direction === dir))
+    .flatMap((dir) => offTrips(dir).map((name) => `${name} is not on ${dir === 'arrival' ? 'an arrival' : 'a departure'} yet.`))
+  const flightsMissing = !askedNothing && (data.travelRecords.some((t) => !tripComplete(t)) || offTrips('arrival').length > 0 || offTrips('departure').length > 0)
+  const stays = (single: boolean | undefined) => (single ? 'a single room' : 'a shared room')
   const trackDetail: Record<SectionId, string> = {
     start: '',
-    setup: !country ? (steps.has('setup') ? `${d.needsAccommodation === false ? 'No hotel room' : singleRoomsChosen ? 'Hotel room, with a single room' : 'Hotel room, shared'}${d.numberOfObservers ? ', bringing an observer' : ''}.` : 'Your name, and your hotel room.')
+    setup: !country ? (steps.has('setup') ? `${d.needsAccommodation === false ? 'No hotel room' : stays(d.singleRooms.teamLeaders[0]).replace('a', 'A')}${d.numberOfObservers ? `; ${stays(d.singleRooms.observers[0])} for your observer` : ''}.` : 'Whether you need a hotel room, and a single one.')
       : steps.has('setup')
       ? `${d.numberOfTeams} ${d.numberOfTeams === 1 ? 'team' : 'teams'}, ${d.numberOfObservers} ${d.numberOfObservers === 1 ? 'observer' : 'observers'}, ${singleRoomsChosen || 'no'} single ${singleRoomsChosen === 1 ? 'room' : 'rooms'}.`
       : 'How many teams and observers, who leads each team, and who would like a single room. This sets your fees.',
@@ -1332,11 +1501,19 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
       : payment ? 'Invoice details saved. Transfer, then upload the bank’s proof.' : 'Invoice details, the bank transfer, then the proof of transfer.',
     teams: steps.has('teams') ? data.teams.map((t) => `${t.name}: ${t.contestLanguage ?? 'no language yet'}`).join(' · ') : 'Choose each team’s contest language.',
     people: !peopleOpen ? 'Opens once the proof of payment is uploaded.'
-      : !country ? (peopleToFinish ? `${peopleCount > 1 ? `${peopleToFinish} of ${peopleCount} records` : 'Your record'} still to finish.` : peopleCount ? (peopleCount > 1 ? 'Your details and your observer’s are in.' : 'Your details are in.') : 'Your passport details, sizes, food and photo.')
+      : !country ? (!own ? `Your name, passport details, sizes, food and photo${kind === 'jury' ? ', and whether you bring an observer' : ''}.`
+        : todo.people?.length ? 'Started, with something still to fill in.' : peopleCount > 1 ? 'Your details and your observer’s are in.' : 'Your details are in.')
       : `${peopleCount} ${peopleCount === 1 ? 'person' : 'people'} entered${peopleToFinish ? `, ${peopleToFinish} still to finish` : ''}.`,
-    welfare: !peopleOpen ? 'Opens with People, once the proof of payment is uploaded.' : isDone('welfare') ? 'Summary checked.' : steps.has('welfare') ? `Checked before ${peopleTitle} was complete: check it again once it is.` : `Check the summary built from ${country ? 'People' : 'Your details'} and Travel, and add any requests.`,
-    consent: !peopleOpen ? 'Opens with People, once the proof of payment is uploaded.' : consentDone(data) ? `Signed forms uploaded, and everyone’s answer ticked.` : 'A signed form for each person, uploaded, and a tick for each person’s answer.',
-    travel: kind === 'volunteer' && !data.travelRecords.length ? 'Only if you fly in. Nothing to add if you live in or near Bangkok.' : flightsIn ? `${flightsIn} ${flightsIn === 1 ? 'trip' : 'trips'} added${flightsMissing ? ', but not everyone is on an arrival and a departure yet' : ''}. Changes until ${longDate(ev.travelDeadline)}.` : `Flights once they are booked, by ${longDate(ev.travelDeadline)}.`,
+    welfare: !peopleOpen ? 'Opens with People, once the proof of payment is uploaded.' : isDone('welfare') ? 'Summary checked.' : steps.has('welfare') ? `Checked before ${peopleTitle} was complete: check it again once it is.` : `Check the summary built from ${country ? 'People' : 'Your details, Room'} and Travel, and add any requests.`,
+    consent: !peopleOpen ? 'Opens with People, once the proof of payment is uploaded.' : !country && peopleCount < 2 ? (consentDone(data) ? 'Your signed form is uploaded, and your answer ticked.' : 'Your signed form, uploaded, and a tick for your answer.')
+      : consentDone(data) ? 'Signed forms uploaded, and everyone’s answer ticked.' : 'A signed form for each person, uploaded, and a tick for each person’s answer.',
+    travel: !country ? (!own ? `Whether you live in Thailand; if not, your flights once they are booked, by ${longDate(ev.travelDeadline)}.`
+      : !riders.length ? `${peopleCount > 1 ? 'You both live' : 'You live'} in Thailand, so there is nothing to add.`
+      : askedNothing ? 'No flights added: you are coming on your own.'
+      : everyoneOnTrips ? `Arrival and departure added${flightsMissing ? ', with something still to fill in' : ''}. Changes until ${longDate(ev.travelDeadline)}.`
+      : flightsIn ? `Not complete yet: an arrival and a departure are both needed, by ${longDate(ev.travelDeadline)}.`
+      : `Whether you live in Thailand; if not, your flights once they are booked, by ${longDate(ev.travelDeadline)}.`)
+      : flightsIn ? `${flightsIn} ${flightsIn === 1 ? 'trip' : 'trips'} added${flightsMissing ? ', but not everyone is on an arrival and a departure yet' : ''}. Changes until ${longDate(ev.travelDeadline)}.` : `Flights once they are booked, by ${longDate(ev.travelDeadline)}.`,
     submit: '',
     badges: '',
   }
@@ -1347,17 +1524,19 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     const state: TrackState = st !== 'locked' && s.id === firstOpenStep?.id ? 'next' : st === 'info' ? 'todo' : st
     // What is still missing shows under People as it is filled in, and under any step saved earlier that has lost
     // something since (a step not started yet already says what it needs).
-    const items = st !== 'locked' && (isDone(s.id) || s.id === 'people') ? todo[s.id] : undefined
+    const items = st !== 'locked' && (isDone(s.id) || s.id === 'people' || (s.id === 'travel' && !country)) ? todo[s.id] : undefined
     return { key: s.id, title: s.title, detail: trackDetail[s.id], state, label: state === 'next' ? 'Next' : stepLabel(s, st), to: s.id, items }
   }
   // The badges go once the registration is submitted, paid (or nothing owed) and everyone's flights are in (29 Nov 2026).
-  const travelOutstanding = kind === 'volunteer' && !data.travelRecords.length ? false : flightsMissing
-  const badgesDue = submitted && (!owesFor(data) || paymentStatus === 'approved') && !travelOutstanding
+  const badgesDue = submitted && (!owesFor(data) || paymentStatus === 'approved') && !flightsMissing
   const badgeEmail = mailData?.emails.find((e) => e.purpose === 'badges_issued' || e.purpose === 'badges_updated')
   const badgesSentOn = badgeEmail?.sentAt ?? d.badgesMailed ?? null
   const badgesSent = Boolean(badgesSentOn)
   // What can still change after submitting, and until when (review of 27 Nov 2026: "the change deadline" named no date).
-  const changeUntil = `You can still change ${country ? 'people’s details' : 'your details'} until ${longDate(ev.peopleDeadline)}, and flights until ${longDate(ev.travelDeadline)}.`
+  const [theDetails, theTravel] = country ? ['people’s details', 'flights'] : ['your details', 'your travel']
+  const changeUntil = !ev.peopleLocked ? `You can still change ${theDetails} until ${longDate(ev.peopleDeadline)}, and ${theTravel} until ${longDate(ev.travelDeadline)}.`
+    : !ev.travelLocked ? `You can still change ${theTravel} until ${longDate(ev.travelDeadline)}. To change ${theDetails} now, email the organisers.`
+    : `To change ${theDetails} or ${theTravel} now, email the organisers.`
   // Submitting is the last step of the registration, done on this page.
   const submitStep: TrackStep = {
     key: 'submit', title: 'Submit registration', state: submitted ? 'done' : ready ? 'next' : 'waiting', label: submitted ? 'Done' : ready ? 'Next' : statusLabel.waiting,
@@ -1372,7 +1551,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     { title: 'Registration', steps: [...numbered.filter((s) => s.id !== 'submit').map(trackOf), submitStep] },
     { title: 'Before the Olympiad', steps: [
       { key: 'letters', title: 'Invitation letters', detail: !owesFor(data) ? 'For visa applications, if you need one: sent by email after you submit.' : paymentStatus === 'approved' ? 'Your payment is confirmed, so letters for visa applications follow by email.' : 'One for each person, sent once the payment is confirmed.', state: 'after', label: 'Later' },
-      { key: 'badges', title: 'QR badges', detail: badgesSent ? `Emailed to ${d.teamLeaderEmail}${badgesSentOn ? ` on ${dayOf(badgesSentOn)}` : ''}. Check ${country ? 'each name' : 'your name'} on ${country ? 'them' : 'it'}.` : badgesDue ? <>Everything is in, so {country ? 'they are' : 'it is'} on {country ? 'their' : 'its'} way: <EmailName subject={mail.badges(country, d.countryTerritory)} />.</> : kind === 'volunteer' ? 'Emailed to you as a PDF once your registration is submitted.' : !owesFor(data) ? 'Emailed to you as PDFs once you submit and your arrival and departure are in.' : 'Emailed to you as PDFs once the payment is confirmed and everyone’s arrival and departure are in.', state: badgesSent ? 'done' : 'after', label: badgesSent ? 'Sent' : badgesDue ? 'On its way' : 'Later', to: 'badges' },
+      { key: 'badges', title: !country && peopleCount < 2 ? 'QR badge' : 'QR badges', detail: badgesSent ? `Emailed to ${d.teamLeaderEmail}${badgesSentOn ? ` on ${dayOf(badgesSentOn)}` : ''}. Check ${country ? 'each name' : 'your name'} on ${country ? 'them' : 'it'}.` : badgesDue ? <>Everything is in, so {country ? 'they are' : 'it is'} on {country ? 'their' : 'its'} way: <EmailName subject={mail.badges(country, d.countryTerritory)} />.</> : !country ? `Emailed to you as ${peopleCount < 2 ? 'a PDF' : 'PDFs'} once you submit${owesFor(data) ? ', the payment is confirmed' : ''} and your travel is in.` : 'Emailed to you as PDFs once the payment is confirmed and everyone’s arrival and departure are in.', state: badgesSent ? 'done' : 'after', label: badgesSent ? 'Sent' : badgesDue ? 'On its way' : 'Later', to: 'badges' },
       { key: 'arrival', title: 'Arrival in Bangkok', detail: `${kind === 'volunteer' ? 'Before the teams, who arrive on 21 July 2027.' : 'From 21 July 2027.'} Badges are scanned at the arrival desk.`, state: 'after', label: 'Later' },
     ] },
   ]
@@ -1381,7 +1560,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   const nextUp = firstOpenStep ?? numbered[0]
   const nextStep: { tone: 'go' | 'warn' | 'done'; title: string; body: ReactNode; to?: SectionId; cta?: string; submit?: boolean } =
     submitted ? { tone: 'done', title: 'Submitted. Thank you.', ...(flightsMissing ? { to: 'travel' as const, cta: 'Add flight details' } : {}),
-      body: <>A confirmation{owesFor(data) ? ' with your invoice' : ''} went to {d.teamLeaderEmail}. {owesFor(data) && paymentStatus !== 'approved' ? 'Your payment is verified next. ' : ''}{changeUntil}</> }
+      body: <>A confirmation{owesFor(data) ? ' with your invoice' : ''} went to {d.teamLeaderEmail}. {!owesFor(data) || paymentStatus === 'approved' ? '' : paymentStatus === 'rejected' ? 'Your proof of payment was returned: please send a new one in Payment. ' : 'Your payment is verified next. '}{changeUntil}</> }
     : paymentStatus === 'rejected' ? { tone: 'warn', title: 'Action needed: upload a new proof of payment', to: 'payment', cta: 'Go to Payment',
       body: <>Your proof of transfer could not be matched to the payment.{payment?.reviewNote ? <> The note: “{payment.reviewNote}”</> : null}</> }
     : ready ? { tone: 'go', title: 'Everything is in. Submit your registration.', submit: true,
@@ -1471,7 +1650,8 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   if (owesFor(data) && (!payment || payment.status === 'awaiting_proof')) withYou.push({ key: 'transfer', to: 'payment', text: <>The bank transfer{country && data.fees.tier === 'early_bird' ? <> (by {longDate(ev.earlyBirdEnds)} for the early bird rate)</> : <> (by {longDate(country ? ev.registrationEnds : data.fees.dueDate)})</>}, then its proof uploaded in Payment.</> })
   if (payment?.status === 'rejected') withYou.push({ key: 'reproof', to: 'payment', text: 'A new proof of payment: the last one was returned.' })
   if (peopleOpen && consentFiles(data).length === 0 && data.members.length > 0) withYou.push({ key: 'consent', to: 'consent', text: guardianSigns(data) ? 'The signed consent forms (a parent or guardian signs for anyone under 20 on 21 July 2027).' : data.members.length > 1 ? 'The signed consent forms, yours and your observer’s.' : 'Your signed consent form.' })
-  if (travelOutstanding && data.members.length > 0) withYou.push({ key: 'flights', to: 'travel', text: <>Flights, once booked: everyone on an arrival and a departure by {longDate(ev.travelDeadline)}.</> })
+  if (flightsMissing && data.members.length > 0) withYou.push({ key: 'flights', to: 'travel', text: country ? <>Flights, once booked: everyone on an arrival and a departure by {longDate(ev.travelDeadline)}.</>
+    : <>Your flights, once booked: an arrival and a departure by {longDate(ev.travelDeadline)}{submitted ? '' : ', or a tick if you live in Thailand'}.</> })
   if (paymentStatus === 'awaiting_review') withUs.push({ key: 'finance', to: 'payment', text: <>Your proof of payment is being verified{proofDay ? ` (uploaded ${proofDay})` : ''}, typically within 5 business days. Then <EmailName subject={mail.paymentConfirmed} />.</> })
   if (badgesDue && !badgesSent) withUs.push({ key: 'badges', to: 'badges', text: <>Your QR badges are on their way: <EmailName subject={mail.badges(country, d.countryTerritory)} />.</> })
   if (submitted && data.travelRecords.some((t) => t.transport !== 'own') && !mailData?.emails.some((e) => e.purpose === 'pickup_schedule')) withUs.push({ key: 'pickup', to: 'travel', text: <>Airport pickup times, once the organisers plan the buses: <EmailName subject={mail.pickup} />.</> })
@@ -1555,8 +1735,8 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
           {country && !paymentDone && <div><dt>Early bird rate</dt><dd>Fees transferred by {longDate(ev.earlyBirdEnds)}</dd></div>}
           {owesFor(data) && !paymentDone && <div><dt>{country ? 'Regular rate ends' : 'Payment due'}</dt><dd>{longDate(country ? ev.registrationEnds : data.fees.dueDate)}</dd></div>}
           {country && <div><dt>Contest languages</dt><dd>Can change until {longDate(ev.languageLock)}</dd></div>}
-          <div><dt>People details</dt><dd>By {longDate(ev.peopleDeadline)}</dd></div>
-          <div><dt>Flights</dt><dd>Add and change until {longDate(ev.travelDeadline)}</dd></div>
+          <div><dt>{country ? 'People details' : 'Your details'}</dt><dd>By {longDate(ev.peopleDeadline)}</dd></div>
+          <div><dt>{country || riders.length ? 'Flights' : 'Travel'}</dt><dd>Add and change until {longDate(ev.travelDeadline)}</dd></div>
           <div className="is-event"><dt>The Olympiad</dt><dd>21–28 July 2027, Bangkok</dd></div>
         </dl>
         <p>Questions about your registration? See the <a href={guideOf[kind]} target="_blank" rel="noreferrer">guide</a>, or write to <a href="mailto:iol2027.th@gmail.com">iol2027.th@gmail.com</a>.</p>
@@ -1573,13 +1753,17 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
   // record from the first step: those cannot be removed here.
   const fixedRecord = (id: string) => { const m = data.members.find((x) => x.id === id); return Boolean(m && (isOwnLeader(m, data) || ['jury', 'volunteer'].includes(m.role))) }
   // After the People deadline only the organisers change people (1 Dec 2026), from the back office.
-  const peopleClosed = Boolean(ev.peopleLocked && !staff)
-  const canAdd = !peopleClosed && newPeople.length < placesLeft.contestant + placesLeft.team_leader + placesLeft.observer
+  const peopleClosed = isClosed(data, 'people')
+  const travelClosed = isClosed(data, 'travel')
+  const closedHere = activeId === 'people' ? peopleClosed : activeId === 'travel' && travelClosed
+  // What is left to change after submitting, for the line under the name.
+  const canStillChange = [!peopleClosed && (country ? 'people' : 'details'), !travelClosed && 'travel'].filter(Boolean).join(' and ')
+  const canAdd = country && !peopleClosed && newPeople.length < placesLeft.contestant + placesLeft.team_leader + placesLeft.observer
 
   // Quick ways to fill a trip's people, shown under "People on this trip" (feedback of 17 Dec 2026): everyone not
   // already on another trip in the same direction, or, on a departure, the people of one arrival.
   const tripTools = (() => {
-    if (activeId !== 'travel' || !currentRecord || data.members.length < 2) return undefined
+    if (!country || activeId !== 'travel' || travelClosed || !currentRecord || data.members.length < 2) return undefined
     const directionOf = (id: string) => (isNew(id) ? newTrips.find((t) => t.id === id)?.direction ?? id.split('-')[1] : data.travelRecords.find((t) => t.id === id)?.direction)
     const departure = directionOf(currentRecord.id) === 'departure'
     const arrivals = (records.travel ?? []).filter((r) => directionOf(r.id) === 'arrival')
@@ -1602,7 +1786,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     const what = activeId === 'people' ? 'person' : activeId === 'travel' ? 'trip' : undefined
     if (!what) return undefined
     if (isNew(id) ? !newPeople.includes(id) && !newTrips.some((t) => t.id === id)
-      : what === 'person' ? peopleClosed || fixedRecord(id) : Boolean(data.event.travelLocked && !staff)) return undefined
+      : what === 'person' ? peopleClosed || fixedRecord(id) : travelClosed) return undefined
     return () => { void remove(what, id, label) }
   }
   // The list's scrollbar shows while it scrolls and fades away after (the user, 22 Dec 2026).
@@ -1624,8 +1808,103 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
     <FieldControl key={f.label} field={opensNow?.[f.label] ? { ...f, ...opensNow[f.label] } : f} idPrefix={`${activeId}-${currentRecord!.id}`} error={fieldErrors[f.label] ?? (noPlace?.field === f.label ? noPlace.text : undefined)} below={f.label === 'Role' || f.label === 'Team assignment'}
       missing={isMissing(f)} tools={tools} onEdit={() => { touch(currentRecord!.id); checkGaps() }} />
   )
-  const unsavedText = sectionEdited.length === 1 || !section.records ? 'Unsaved changes' : `Unsaved changes in ${sectionEdited.length} ${section.records.plural}`
-  const recordsCard = section.records && !locked && (
+  const unsavedText = sectionEdited.length === 1 || !country || !section.records ? 'Unsaved changes' : `Unsaved changes in ${sectionEdited.length} ${section.records.plural}`
+  // One person has no list to choose from: their form has the whole width, with two buttons above it where there are two
+  // things to fill in, an arrival and a departure or a jury member and their observer (the user, 1 Jan 2027).
+  const tabbed = !country && sectionRecords.length > 1
+  const tabOf = (record: PortalRecord) => {
+    if (activeId === 'travel') {
+      const departure = record.label.startsWith('Departure')
+      return { icon: departure ? 'departure' as const : 'arrival' as const, title: record.label, words: record.meta, called: `your ${record.label.toLowerCase()}` }
+    }
+    const mine = record.id === (own?.id ?? OWN_NEW)
+    const named = isNew(record.id) ? '' : record.label
+    return { icon: mine ? 'self' as const : 'observer' as const, title: mine ? 'You' : 'Your observer', detail: named, words: record.status === 'complete' ? 'Complete' : record.meta, called: mine ? 'your own details' : 'your observer’s details' }
+  }
+  const following = !tabbed ? undefined : sectionRecords.slice(sectionRecords.findIndex((r) => r.id === currentRecord?.id) + 1).find((r) => r.status !== 'complete')
+  // A country removes a person or a trip with the cross on its card in the list; one person has no list.
+  const removeOpen = !country && activeId === 'travel' && currentRecord ? removeFor(currentRecord) : undefined
+  const recordForm = currentRecord && (
+    <form id="record-form" ref={editorRef} className={`reg-record-editor${currentRecord.fields.some((f) => f.label === 'Thai national' && f.value) ? ' reg-thai-id' : ''}`} onSubmit={saveRecords} noValidate key={currentRecord.id} data-dirty-key="record"
+      onChange={(e) => {
+        const target = e.target as unknown as HTMLInputElement
+        if (target.type === 'file') return
+        touch(currentRecord.id)
+        checkGaps()
+        if (activeId === 'people' && target.name === 'Team assignment') setPicks((p) => ({ ...p, [currentRecord.id]: target.value }))
+        if (target.name === TRIP_PEOPLE) setAllTicked(everyoneTicked())
+        if (activeId === 'people') followOfficialName(e.currentTarget, target, isNew(currentRecord.id))
+        // A new role asks its own questions: the form is drawn again for it, keeping what is typed.
+        if (activeId === 'people' && target.name === 'Role' && roleFromLabel(target.value)) {
+          snapshot()
+          setPersonRoles((r) => ({ ...r, [currentRecord.id]: roleFromLabel(target.value)! }))
+        }
+        if (activeId === 'travel' && (target.name === transportLabel('arrival') || target.name === transportLabel('departure'))) {
+          const own = target.value === transportChoices.arrival[1] || target.value === transportChoices.departure[1]
+          setTripModes((m) => ({ ...m, [currentRecord.id]: own ? 'own' : 'organisers' }))
+          // The organisers' transfer fixes the date (it runs on one day): the greyed-out field shows that day.
+          const dateInput = e.currentTarget.querySelector<HTMLInputElement>('input[name="Date"]')
+          // Your own date is yours to give: never the transfer's day by default, and back if you change your mind.
+          if (dateInput && !own) dateInput.dataset.own = dateInput.value
+          if (dateInput && own) dateInput.value = dateInput.dataset.own ?? data.travelRecords.find((t) => t.id === currentRecord.id)?.localDate ?? ''
+          if (dateInput && !own) dateInput.value = transferDays(data.event)[target.name === transportLabel('departure') ? 'departure' : 'arrival']
+        }
+      }}>
+      {country && <button type="button" className="reg-btn-link reg-back-to-list" onClick={() => { snapshot(); setRecordOpen(false) }}><ArrowLeft size={16} aria-hidden="true" />All {section.records?.plural}</button>}
+      {/* Under the two buttons, the one pressed is the heading already. */}
+      <div className={`reg-editor-head${tabbed ? ' reg-visually-hidden' : ''}`}>
+        <h3>{currentRecord.label}</h3>
+        {recordChip(currentRecord)}
+      </div>
+      {currentRecord.missing && currentRecord.missing.length > 0 && (
+        <p className="reg-aside reg-aside-warn reg-still"><CircleAlert size={18} aria-hidden="true" /><span><strong>Still needed:</strong> {currentRecord.missing.map((label, i) => (
+          <span key={label}>{i > 0 && ', '}{closedHere ? inSentence(label) : <button type="button" className="reg-inline-btn" onClick={() => focusField(label)}>{inSentence(label)}</button>}</span>
+        ))}.</span></p>
+      )}
+      {currentRecord.notice && <p className="reg-aside reg-aside-warn"><CircleAlert size={18} aria-hidden="true" /><span>{currentRecord.notice}</span></p>}
+      {currentRecord.facts && <Facts compact items={currentRecord.facts} />}
+      {/* Closed: everything can be read, nothing typed only to be refused on saving. */}
+      <fieldset className="reg-closable" disabled={closedHere}>
+      {groupFields(currentRecord.fields).map((group) => group.legend ? (
+        <fieldset className="reg-fieldset" key={group.legend}>
+          <legend>{group.legend}</legend>
+          {group.note && <p className="reg-hint">{group.note}</p>}
+          <div className="reg-grid">{group.fields.map((f) => control(f))}</div>
+        </fieldset>
+      ) : (
+        <div className="reg-grid" key="fields">{group.fields.map((f) => control(f, f.label === TRIP_PEOPLE ? tripTools : undefined))}</div>
+      ))}
+      {photoHere && (
+        <PhotoField key={photo?.id ?? 'none'} busy={busy} current={Boolean(photo)}
+          hint={`For the ${kind === 'jury' ? 'Jury' : 'Volunteers'} page of the IOL 2027 website: a clear, recent photo of your face, like a passport photo. JPG, PNG or HEIC (iPhone). Then move and zoom it to fit the frame.`}
+          onSave={uploadPhoto} />
+      )}
+      </fieldset>
+      {!country && (following || removeOpen) && (
+        <div className="reg-editor-foot">
+          {following && <button type="button" className="reg-btn-link" onClick={() => followOn(following.id)}>Next: {tabOf(following).called}<ArrowRight size={16} aria-hidden="true" /></button>}
+          {removeOpen && <button type="button" className="reg-btn-link reg-btn-remove" disabled={busy} onClick={removeOpen}>Remove this {currentRecord.label.replace(/ \d+$/, '').toLowerCase()}</button>}
+        </div>
+      )}
+    </form>
+  )
+  // Said above the form where there is no list to say it in.
+  const closedNote = !country && activeId === 'people' && peopleClosed && (
+    <p className="reg-aside"><Info size={18} aria-hidden="true" /><span>Details closed on {longDate(ev.peopleDeadline)}. To change them now, email the organisers at <a href="mailto:iol2027.th@gmail.com">iol2027.th@gmail.com</a>.</span></p>
+  )
+  const recordsCard = section.records && !locked && (!country ? (recordForm && (
+    <div className="reg-card reg-records is-single">
+      {closedNote}
+      {tabbed && <RecordTabs label={activeId === 'travel' ? 'Your arrival and departure' : 'Your details and your observer’s'} records={sectionRecords} currentId={currentRecord?.id} unsaved={(id) => edited.includes(keyOf(id))} tabOf={tabOf} onChoose={chooseRecord} />}
+      {activeId === 'travel' && riders.length > 1 && !travelClosed && (
+        <p className="reg-hint reg-tab-note">You and your observer are on the same flights unless you say otherwise. On different ones? <button type="button" className="reg-inline-btn" onClick={() => addTrip('arrival')}>Add another arrival</button> or <button type="button" className="reg-inline-btn" onClick={() => addTrip('departure')}>another departure</button>, and tick who is on each.</p>
+      )}
+      {activeId === 'travel' && offTheirTrips.length > 0 && (
+        <p className="reg-aside reg-aside-warn"><CircleAlert size={18} aria-hidden="true" /><span>{offTheirTrips.join(' ')}{!travelClosed && ` Tick them under “${TRIP_PEOPLE}” if they are on that flight, or add another for them.`}</span></p>
+      )}
+      {recordForm}
+    </div>
+  )) : (
     <div className={`reg-card reg-records${recordOpen ? ' is-open' : ''}`}>
       <div className="reg-record-list" onScroll={showScrollbar}>
         <div className="reg-record-list-head">
@@ -1642,7 +1921,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
         <RecordList key={activeId} records={sectionRecords} currentId={currentRecord?.id} toneOf={groupTone} onChoose={chooseRecord} onRemove={removeFor} busy={busy} reveal={revealed} savedFrom={savedFrom}
           chip={(record) => (edited.includes(keyOf(record.id)) ? <span className="reg-chip is-unsaved">Unsaved</span> : recordChip(record))} />
         {/* After the travel deadline only the organisers change flights: no form to fill in only to be refused. */}
-        {activeId === 'travel' && (data.event.travelLocked && !staff
+        {activeId === 'travel' && (travelClosed
           ? <p className="reg-hint">Travel closed on {longDate(data.event.travelDeadline)}. To change a flight now, email the organisers at <a href="mailto:iol2027.th@gmail.com">iol2027.th@gmail.com</a>.</p>
           : (
             <div className="reg-record-adds">
@@ -1657,65 +1936,21 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
         })}
       </div>
 
-      {currentRecord && (
-        <form id="record-form" ref={editorRef} className={`reg-record-editor${currentRecord.fields.some((f) => f.label === 'Thai national' && f.value) ? ' reg-thai-id' : ''}`} onSubmit={saveRecords} noValidate key={currentRecord.id} data-dirty-key="record"
-          onChange={(e) => {
-            const target = e.target as unknown as HTMLInputElement
-            if (target.type === 'file') return
-            touch(currentRecord.id)
-            checkGaps()
-            if (activeId === 'people' && target.name === 'Team assignment') setPicks((p) => ({ ...p, [currentRecord.id]: target.value }))
-            if (target.name === 'People on this trip') setAllTicked(everyoneTicked())
-            if (activeId === 'people') followOfficialName(e.currentTarget, target, isNew(currentRecord.id))
-            // A new role asks its own questions: the form is drawn again for it, keeping what is typed.
-            if (activeId === 'people' && target.name === 'Role' && roleFromLabel(target.value)) {
-              snapshot()
-              setPersonRoles((r) => ({ ...r, [currentRecord.id]: roleFromLabel(target.value)! }))
-            }
-            if (activeId === 'travel' && (target.name === transportLabel('arrival') || target.name === transportLabel('departure'))) {
-              const own = target.value === transportChoices.arrival[1] || target.value === transportChoices.departure[1]
-              setTripModes((m) => ({ ...m, [currentRecord.id]: own ? 'own' : 'organisers' }))
-              // The organisers' transfer fixes the date (it runs on one day): the greyed-out field shows that day.
-              const dateInput = e.currentTarget.querySelector<HTMLInputElement>('input[name="Date"]')
-              // Your own date is yours to give: never the transfer's day by default, and back if you change your mind.
-              if (dateInput && !own) dateInput.dataset.own = dateInput.value
-              if (dateInput && own) dateInput.value = dateInput.dataset.own ?? data.travelRecords.find((t) => t.id === currentRecord.id)?.localDate ?? ''
-              if (dateInput && !own) dateInput.value = transferDays(data.event)[target.name === transportLabel('departure') ? 'departure' : 'arrival']
-            }
-          }}>
-          <button type="button" className="reg-btn-link reg-back-to-list" onClick={() => { snapshot(); setRecordOpen(false) }}><ArrowLeft size={16} aria-hidden="true" />All {section.records.plural}</button>
-          <div className="reg-editor-head">
-            <h3>{currentRecord.label}</h3>
-            {recordChip(currentRecord)}
-          </div>
-          {currentRecord.missing && currentRecord.missing.length > 0 && (
-            <p className="reg-aside reg-aside-warn reg-still"><CircleAlert size={18} aria-hidden="true" /><span><strong>Still needed:</strong> {currentRecord.missing.map((label, i) => (
-              <span key={label}>{i > 0 && ', '}<button type="button" className="reg-inline-btn" onClick={() => focusField(label)}>{/^(Thai|T-shirt)/.test(label) ? label : label.charAt(0).toLowerCase() + label.slice(1)}</button></span>
-            ))}.</span></p>
-          )}
-          {currentRecord.notice && <p className="reg-aside reg-aside-warn"><CircleAlert size={18} aria-hidden="true" /><span>{currentRecord.notice}</span></p>}
-          {currentRecord.facts && <Facts compact items={currentRecord.facts} />}
-          {groupFields(currentRecord.fields).map((group) => group.legend ? (
-            <fieldset className="reg-fieldset" key={group.legend}>
-              <legend>{group.legend}</legend>
-              {group.note && <p className="reg-hint">{group.note}</p>}
-              <div className="reg-grid">{group.fields.map((f) => control(f))}</div>
-            </fieldset>
-          ) : (
-            <div className="reg-grid" key="fields">{group.fields.map((f) => control(f, f.label === 'People on this trip' ? tripTools : undefined))}</div>
-          ))}
-          {photoMember && (
-            <PhotoField key={photoFor(photoMember, data.attachments)?.id ?? 'none'} busy={busy} current={Boolean(photoFor(photoMember, data.attachments))}
-              hint={`For the ${photoMember.role === 'jury' ? 'Jury' : 'Volunteers'} page of the IOL 2027 website: a clear, recent photo of your face, like a passport photo. JPG, PNG or HEIC (iPhone). Then move and zoom it to fit the frame.`}
-              onSave={(blob) => uploadPhoto(photoMember.id, blob)} />
-          )}
-        </form>
-      )}
+      {recordForm}
     </div>
-  )
+  ))
 
   // Under the title, each thing once: a jury member's or volunteer's own name is the title already.
   const name = d.nationalRepresentativeName
+  const bringsObserver = d.numberOfObservers > 0
+  // The observer sets a fee, so the choice locks with the room's: once the proof of payment is in, or after submitting.
+  const observerLock = staff ? undefined : proofIn ? 'your proof of payment has been uploaded' : submitted ? 'your registration has been submitted' : peopleClosed ? `people’s details closed on ${longDate(ev.peopleDeadline)}` : undefined
+  const strayObserver = bringsObserver ? undefined : observerRecords[0]
+  // Travel, Review and the consent form are made from someone's own details, so those come first.
+  const detailsFirst = country || own ? undefined
+    : activeId === 'travel' ? 'Your travel is kept with your details, so save those first. Your name is enough to start with.'
+    : activeId === 'welfare' ? 'This summary is made from Your details, Room and Travel, so save your details first.'
+    : activeId === 'consent' ? 'Your consent form has your name and date of birth on it, so fill in your details first.' : undefined
   const headIntro = [
     !name ? d.teamLeaderEmail : country ? name : '',
     `${kindNoun[kind]}${country && d.representativeIsTeamLeader ? ' and Team Leader' : ''}`,
@@ -1727,7 +1962,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
       intro={headIntro}
       aside={
         <div className="reg-head-progress">
-          <p><strong>{submitted ? 'Submitted' : `${stepsDone} of ${numbered.length}`}</strong>{submitted ? ' · people and travel can still change' : ` steps done${inProgress ? ` · ${inProgress} in progress` : ''}`}</p>
+          <p><strong>{submitted ? 'Submitted' : `${stepsDone} of ${numbered.length}`}</strong>{submitted ? canStillChange && ` · ${country ? '' : 'your '}${canStillChange} can still change` : ` steps done${inProgress ? ` · ${inProgress} in progress` : ''}`}</p>
           <div className="reg-meter" role="progressbar" aria-label="Registration progress" aria-valuemin={0} aria-valuemax={numbered.length} aria-valuenow={stepsDone}
             aria-valuetext={`${stepsDone} of ${numbered.length} steps done${inProgress ? `, ${inProgress} in progress` : ''}`}>
             <span style={{ width: `${(100 * stepsDone) / numbered.length}%` }} />
@@ -1842,7 +2077,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
               <Card id="start-steps" title="How registration works" intro="Eight steps, the last of them submitting. Everything you save is kept, so you can stop at any point and come back later, on any device.">
                 <p className="reg-hint reg-card-lead">As national representative, you are the organisers’ single contact for your whole delegation, even with two teams, so please pass on to your teams and observers what you read here.</p>
                 <ol className="reg-journey">
-                  <li><strong>Team and observers.</strong> How many teams, whether you lead one of them, whether each team brings an observer, and who would like a single room. This sets your fees.</li>
+                  <li><strong>Team and observers.</strong> How many teams, whether each brings an observer, whether you lead one of them, and who would like a single room. This sets your fees.</li>
                   <li><strong>Payment.</strong> Your invoice details, the bank transfer, then the bank’s proof of transfer. Early bird rate until <strong className="reg-date">{longDate(ev.earlyBirdEnds)}</strong>, regular rate until <strong className="reg-date">{longDate(ev.registrationEnds)}</strong>.</li>
                   <li><strong>Teams.</strong> Each team’s contest language, which can change until <strong className="reg-date">{longDate(ev.languageLock)}</strong>.</li>
                   <li><strong>People.</strong> Opens after payment: the Team Leaders, contestants and observers. Fill it in stages, by <strong className="reg-date">{longDate(ev.peopleDeadline)}</strong>.</li>
@@ -1857,12 +2092,12 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
             ) : (
               <Card id="start-steps" title="How registration works" intro="A few steps, the last of them submitting. Everything you save is kept, so you can stop at any point and come back later.">
                 <ol className="reg-journey">
-                  <li><strong>Name and room.</strong> Your name, whether you need a hotel room{kind === 'jury' ? ', and whether you bring an observer' : ''}.</li>
+                  <li><strong>Your details.</strong> Your name, passport (or Thai ID card) and personal details, and your photo, by <strong className="reg-date">{longDate(ev.peopleDeadline)}</strong>.{kind === 'jury' ? ' You also say here whether you bring an observer.' : ''}</li>
+                  <li><strong>Room.</strong> Whether you need a hotel room, and whether you would like one to yourself.</li>
                   {owesFor(data) && <li><strong>Payment.</strong> Only for {kind === 'jury' ? 'an observer or ' : ''}a single room: the invoice, the bank transfer, then the proof.</li>}
-                  <li><strong>Your details.</strong> Passport (or Thai ID card) and personal details, and your photo, by <strong className="reg-date">{longDate(ev.peopleDeadline)}</strong>.</li>
-                  <li><strong>Travel.</strong> Your flights once they are booked, by <strong className="reg-date">{longDate(ev.travelDeadline)}</strong>.</li>
+                  <li><strong>Travel.</strong> Whether you live in Thailand. If you do not, your arrival and departure once your flights are booked, by <strong className="reg-date">{longDate(ev.travelDeadline)}</strong>.</li>
                   <li><strong>Review and requests.</strong> Check the summary, and add any requests.</li>
-                  <li><strong>Consent forms.</strong> Sign the form about photos, videos and personal data{kind === 'jury' ? ' (and have your observer sign theirs)' : ''}, upload it and tick your answer.</li>
+                  <li><strong>{sectionList.find((s) => s.id === 'consent')?.title}.</strong> Sign the form about photos, videos and personal data{bringsObserver ? ' (and have your observer sign theirs)' : ''}, upload it and tick your answer.</li>
                   <li><strong>Submit.</strong> Read the dress code and travel insurance notices, then submit.</li>
                 </ol>
                 <p className="reg-hint reg-card-foot">The <a href={guideOf[kind]} target="_blank" rel="noreferrer">step-by-step guide</a> explains each page with pictures.</p>
@@ -1872,7 +2107,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
               <Alert>{sectionError}</Alert>
               {steps.has('start')
                 ? <button type="button" className="reg-btn reg-btn-primary" onClick={() => go(firstOpenStep?.id ?? 'submit')}>Continue to {firstOpenStep?.title ?? 'Submit'} <ArrowRight size={18} aria-hidden="true" /></button>
-                : <button type="button" className="reg-btn reg-btn-primary" disabled={busy} onClick={() => run(() => finishStep('start'))}>{country ? 'Start with Team and observers' : 'Start with Name and room'} <ArrowRight size={18} aria-hidden="true" /></button>}
+                : <button type="button" className="reg-btn reg-btn-primary" disabled={busy} onClick={() => run(() => finishStep('start'))}>{country ? 'Start with Team and observers' : 'Start with Your details'} <ArrowRight size={18} aria-hidden="true" /></button>}
             </div>
           </>}
 
@@ -1882,15 +2117,17 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
             // The organisers can still change it after the proof, from the back office (the API allows them too).
             ? <TeamSetup key={`${d.numberOfTeams}-${d.numberOfObservers}`} data={data} locked={proofIn && !staff} staff={Boolean(staff)} busy={busy} error={sectionError} dirty={Boolean(dirty.setup)} onTouched={() => markDirty('setup')} onSave={saveSetup} onContinue={() => go(nextOf('setup'))} />
             // After submitting, the room and the observer are locked too: a single room or an observer added then would owe a
-            // payment the submitted registration never asked for (recheck of 30 Nov 2026).
-            : <SelfSetup key={`${d.numberOfObservers}-${d.needsAccommodation}`} data={data} locked={proofIn || submitted} submitted={submitted} busy={busy} error={sectionError} dirty={Boolean(dirty.setup)} onTouched={() => markDirty('setup')} onSave={saveSetup} onContinue={() => go(nextOf('setup'))} />)}
+            // payment the submitted registration never asked for (recheck of 30 Nov 2026). The organisers can change them.
+            : <SelfSetup key={`${d.numberOfObservers}-${d.needsAccommodation}`} data={data} locked={(proofIn || submitted) && !staff} submitted={submitted} busy={busy} error={sectionError} dirty={Boolean(dirty.setup)} onTouched={() => markDirty('setup')} onSave={saveSetup} onContinue={() => go(nextOf('setup'))} />)}
 
-          {activeId === 'consent' && !locked && (
+          {detailsFirst && <DetailsFirst text={detailsFirst} onOpen={() => open('people')} />}
+
+          {activeId === 'consent' && !locked && !detailsFirst && (
             <ConsentStep data={data} busy={busy} country={country} error={sectionError}
               onUpload={uploadConsentFiles} onRemove={removeConsentFile} onEmail={emailConsentForms} onSave={saveConsents} />
           )}
 
-          {activeId === 'welfare' && !locked && (
+          {activeId === 'welfare' && !locked && !detailsFirst && (
             <form onSubmit={saveWelfare} noValidate data-dirty-key="welfare">
               <div className="reg-cards">
                 <ReviewSummary data={data} />
@@ -1953,6 +2190,12 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
 
                 <Card id="pay-amount" title="Amount to transfer" status={country ? <Chip tone="later">{data.fees.tierLabel} rate</Chip> : undefined}>
                   <FeeTable lines={data.fees.lines} total={data.fees.total} pending={data.fees.observersPending} />
+                  {/* Changed by the organisers after the proof: the two amounts are both said, not left to be noticed. */}
+                  {payment && (isPaidFor(payment) || payment.status === 'rejected') && Number(payment.amountDue) !== data.fees.total && (
+                    <p className="reg-aside reg-aside-warn"><Info size={18} aria-hidden="true" />
+                      <span>Your proof of payment was for {usd(Number(payment.amountDue))}. What is registered now comes to {usd(data.fees.total)}, so the organisers will email you about the difference.</span>
+                    </p>
+                  )}
                   {(payment || !(country && data.fees.tier === 'early_bird')) && <dl className="reg-ref">
                     {!(country && data.fees.tier === 'early_bird') && <div><dt>{country ? 'Last day to transfer' : 'Due date'}</dt><dd>{longDate(country ? ev.registrationEnds : data.fees.dueDate)}</dd></div>}
                     {payment?.invoiceNumber && <div><dt>Invoice number</dt><dd>{payment.invoiceNumber}</dd></div>}
@@ -2092,7 +2335,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
                           {busy ? 'Sending…' : !proofFiles.length ? 'Send proof for verification' : payment?.status === 'rejected' ? 'Send for verification again' : 'Send the added files'} <Send size={17} aria-hidden="true" />
                         </button>
                         <p className="reg-hint">{proofIn ? 'This sends the proof to Finance again, with the added files.'
-                          : `Sending it locks ${country ? 'Team and observers' : 'Name and room'} and the invoice details, because they set the amount you pay.`}</p>
+                          : `Sending it locks ${country ? 'Team and observers' : kind === 'jury' ? 'Room, your observer' : 'Room'} and the invoice details, because they set the amount you pay.`}</p>
                       </div>
                     </div>
                   )}
@@ -2109,9 +2352,15 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
             </form>
           )}
 
-          {activeId === 'travel' && (
-            <Fold folded={data.travelRecords.length > 0} summary={kind === 'volunteer' ? 'When to arrive, hotel nights, airport transfers and the flights deadline' : 'Hotel nights, airport transfers and the flights deadline'}>
-            <Card id="travel-info" title={kind === 'volunteer' ? 'When to arrive, hotel nights and airport transfers' : 'Hotel nights and airport transfers'}>
+          {activeId === 'people' && kind === 'jury' && (
+            <ObserverCard bringing={bringsObserver} fee={data.feeRules.observerFee === null ? 'a fee still to be confirmed' : usd(data.feeRules.observerFee)} locked={observerLock} onChange={chooseObserver}
+              stray={strayObserver && { name: strayObserver.displayName, onRemove: () => chooseObserver(false) }} />
+          )}
+          {activeId === 'travel' && own && <ResidenceCard data={data} closed={travelClosed} onChange={chooseResidence} />}
+
+          {activeId === 'travel' && !detailsFirst && (
+            <Fold folded={data.travelRecords.length > 0} summary={`${kind === 'volunteer' ? 'When to arrive, hotel nights' : 'Hotel nights'}, airport transfers and the flights deadline`}>
+            <Card id="travel-info" title={`${kind === 'volunteer' ? 'When to arrive' : 'Hotel nights'}${kind === 'volunteer' ? (riders.length ? ', hotel nights' : ' and hotel nights') : ''}${riders.length || country ? ' and airport transfers' : kind === 'volunteer' ? '' : ' and the opening ceremony'}`}>
               <ul className="reg-info-tiles">
                 {/* Volunteers come before the teams (IOL Board, 26 Dec 2026). */}
                 {kind === 'volunteer' && <li>
@@ -2131,26 +2380,26 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
                         ? <p>The organisers will email you about the nights before {longDate(ev.hotelFirstNight)}. Leaving later? Please book and pay for those nights yourself: they are outside the official programme and not the organisers’ responsibility.</p>
                         : <p>Arriving earlier or leaving later? Please book and pay for those nights yourself: they are outside the official programme and not the organisers’ responsibility.</p>}</>}
                 </li>
-                <li>
+                {(country || riders.length > 0) && <li>
                   <Bus size={20} aria-hidden="true" />
                   <p className="reg-info-label">Airport pickup and drop-off</p>
                   {/* The days, from the hotel nights (IOL Board, 21 Dec 2026: "Times to be confirmed" alone did not say when). */}
                   <p className="reg-info-fact">Pickup on {longDate(transferDays(ev).arrival)}, drop-off on {longDate(transferDays(ev).departure)}</p>
                   <p>At Suvarnabhumi (BKK) and Don Mueang (DMK) only. {ev.pickup}</p>
                   <p>Arriving or leaving on another day, or at another airport? Please make your own way to and from the hotel.</p>
-                </li>
+                </li>}
                 {kind !== 'volunteer' && <li>
                   <CalendarClock size={20} aria-hidden="true" />
                   <p className="reg-info-label">Opening ceremony</p>
                   <p className="reg-info-fact">The morning of 22 July</p>
                   <p>If you arrive after 21 July, you may miss it.</p>
                 </li>}
-                <li>
+                {(country || riders.length > 0) && <li>
                   <Clock size={20} aria-hidden="true" />
                   <p className="reg-info-label">Flights deadline</p>
                   <p className="reg-info-fact">{ev.travelLocked ? `Closed on ${longDate(ev.travelDeadline)}` : `Until ${longDate(ev.travelDeadline)}`}</p>
                   <p>{ev.travelLocked ? 'To change a flight now, email the organisers.' : 'Add and change flights until then, so the transport team can plan pickups and buses.'}</p>
-                </li>
+                </li>}
               </ul>
             </Card>
             </Fold>
@@ -2158,19 +2407,20 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
 
           {recordsCard}
 
-          {section.records && !locked && (
+          {section.records && !locked && !detailsFirst && (
             // Save changes and Continue together, under the form (the user, 22 Dec 2026).
             <div className="reg-panel-actions reg-record-actions" ref={watchSaveBar}>
               <Alert>{sectionError}</Alert>
-              {currentRecord && <button type="submit" form="record-form" className="reg-btn reg-btn-primary" disabled={busy}>{busy ? 'Saving…' : sectionEdited.length > 1 ? `Save changes (${sectionEdited.length})` : 'Save changes'}</button>}
-              <button type="button" className="reg-btn reg-btn-secondary" disabled={busy} onClick={finishRecords}>Continue <ArrowRight size={18} aria-hidden="true" /></button>
-              {sectionEdited.length ? <span className="reg-unsaved-note">{unsavedText}. Press Save changes to save them all.</span> : <span className="reg-saved" role="status">{savedNote && <><Check size={15} strokeWidth={3} aria-hidden="true" />{savedNote}</>}</span>}
+              {currentRecord && !closedHere && <button type="submit" form="record-form" className="reg-btn reg-btn-primary" disabled={busy}>{busy ? 'Saving…' : sectionEdited.length > 1 ? `Save changes (${sectionEdited.length})` : 'Save changes'}</button>}
+              <button type="button" className={`reg-btn ${currentRecord && !closedHere ? 'reg-btn-secondary' : 'reg-btn-primary'}`} disabled={busy} onClick={finishRecords}>Continue <ArrowRight size={18} aria-hidden="true" /></button>
+              {sectionEdited.length ? <span className="reg-unsaved-note">{unsavedText}. Press Save changes to save {country || sectionEdited.length > 1 ? 'them all' : 'them'}.</span> : <span className="reg-saved" role="status">{savedNote && <><Check size={15} strokeWidth={3} aria-hidden="true" />{savedNote}</>}</span>}
             </div>
           )}
 
           {activeId === 'badges' && (
-            <Card id="badges-about" title="Your QR badges" intro="Emailed to you as PDFs, one for each person, so you can check every name. The organisers print the badges for you.">
-              <Facts items={section.facts ?? []} />
+            <Card id="badges-about" title={country || bringsObserver ? 'Your QR badges' : 'Your QR badge'} intro={country || bringsObserver ? 'Emailed to you as PDFs, one for each person, so you can check every name. The organisers print the badges for you.' : 'Emailed to you as a PDF, so you can check your name. The organisers print it for you.'}>
+              <Facts items={(section.facts ?? []).map((f) => (badgesSentOn && /issued$/.test(f.label)
+                ? { label: 'Emailed', value: `On ${dayOf(badgesSentOn)}`, help: `To ${d.teamLeaderEmail}. Please check ${country ? 'every name' : 'your name'}. If a name, team or QR code changes, a new ${country || bringsObserver ? 'set' : 'one'} follows the next morning.` } : f))} />
             </Card>
           )}
         </section>
@@ -2199,7 +2449,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
       <p id="ask-text">{ask?.text}</p>
       <div className="reg-dialog-actions">
         <button type="button" className="reg-btn reg-btn-danger" onClick={answer}>{ask?.go}</button>
-        <button type="button" className="reg-btn reg-btn-primary" ref={stayRef} onClick={() => { const save = ask?.save; askRef.current?.close(); save?.() }}>{ask?.save ? 'Save and exit' : 'Keep editing'}</button>
+        <button type="button" className="reg-btn reg-btn-primary" ref={stayRef} onClick={() => { const save = ask?.save; askRef.current?.close(); save?.() }}>{ask?.stay ?? (ask?.save ? 'Save and exit' : 'Keep editing')}</button>
       </div>
     </dialog>
   </>

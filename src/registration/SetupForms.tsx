@@ -1,7 +1,7 @@
-// Two forms of the portal whose fields depend on each other as they are filled in: Team and observers (who registers
-// and leads each team, the teams, the observer each team may bring, and who needs a single room, which set the fees)
-// and the invoice details
-// on Payment (one invoice, or several with a payer and an amount each that must add up to the total).
+// Forms of the portal whose fields depend on each other as they are filled in: Team and observers (who registers, the
+// teams, the observer each team may bring, who leads a team and who needs a single room, which set the fees), Room for
+// someone registering themselves, and the invoice details on Payment (one invoice, or several with a payer and an
+// amount each that must add up to the total).
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
 import { ArrowRight, CircleAlert, Info, Lock, Plus } from 'lucide-react'
 import type { DelegationData, Payment } from './api'
@@ -29,8 +29,10 @@ function useFocusAfter() {
  * A question with a few answers, all in view as radio buttons, that the form reacts to: the number of teams and each
  * single room (UX overhaul, 17 Dec 2026: these were dropdowns of two answers).
  */
-function Choice({ id, label, value, options, help, error, onChange, disabled }: {
+function Choice({ id, label, value, options, help, error, onChange, disabled, wide }: {
   id: string; label: string; value: string; options: { value: string; label: string }[]; help?: string; error?: string; onChange: (value: string) => void; disabled?: boolean
+  /** The answers share the card's width, like the other questions beside it. */
+  wide?: boolean
 }) {
   const inline = options.length <= 3 && options.every((o) => o.label.length <= 24)
   return (
@@ -39,7 +41,7 @@ function Choice({ id, label, value, options, help, error, onChange, disabled }: 
       <legend>{label}</legend>
       {help && <p className="reg-hint" id={`${id}-hint`}>{help}</p>}
       {error && <p className="reg-error" id={`${id}-error`}><CircleAlert size={16} aria-hidden="true" />{error}</p>}
-      <div className={`reg-radios${inline ? ' is-inline' : ''}`}>
+      <div className={`reg-radios${wide ? ' is-two' : inline ? ' is-inline' : ''}`}>
         {options.map((o, i) => (
           <label key={o.value} className="reg-check">
             <input type="radio" id={i === 0 ? id : undefined} name={id} value={o.value} checked={value === o.value} aria-invalid={error ? true : undefined} onChange={() => onChange(o.value)} />
@@ -51,6 +53,22 @@ function Choice({ id, label, value, options, help, error, onChange, disabled }: 
   )
 }
 const yesNo = singleAnswers.map((answer) => ({ value: answer, label: answer }))
+
+/** The proof of payment is in: the invoice stays as it was paid, whatever changes after (the organisers settle the rest by email). */
+export const isPaidFor = (payment?: Pick<Payment, 'status'>) => Boolean(payment && ['awaiting_review', 'approved'].includes(payment.status))
+
+/** What saving other choices does to the invoice: one not paid yet follows, so say so before its amount changes under whoever pays it. */
+function InvoiceNote({ invoice, total }: { invoice?: Payment; total: number }) {
+  const paid = isPaidFor(invoice)
+  if (!invoice || cents(total) === cents(Number(invoice.amountDue)) || (!total && !paid)) return null
+  const was = usd(Number(invoice.amountDue))
+  return (
+    <p className="reg-aside reg-aside-warn"><Info size={18} aria-hidden="true" />
+      <span>{paid ? `Invoice ${invoice.invoiceNumber} was for ${was}, and its proof of payment is in, so it stays as it is. These choices come to ${usd(total)}: please settle the difference by email, with the finance team.`
+        : `Your invoice ${invoice.invoiceNumber} is for ${was}. Saving changes it to ${usd(total)}${invoice.invoiceSplits?.length ? ', and you will need to share the new total between your payers again in Payment' : ''}. Then download the new PDF in Payment for whoever pays.`}</span>
+    </p>
+  )
+}
 
 export type FeeLine = { key: string; label: string; detail: string; amount: number | null }
 
@@ -84,9 +102,10 @@ export function teamNames(data: DelegationData, count: number) {
 }
 
 // numberOfObservers is sent too, for an API from before observers were added team by team. Team Leaders other than the
-// national representative are added in People since 21 Dec 2026, so their names are no longer sent from here.
+// national representative are added in People since 21 Dec 2026, so their names are no longer sent from here. Someone
+// registering themselves gives their name in Your details (1 Jan 2027), so Room sends none.
 export type NamesBody = { nationalRepresentativeName: string; representativeTeam?: number | null; teamLeaderNames?: string[] }
-export type SetupBody = NamesBody & Partial<{ numberOfTeams: number; numberOfObservers: number; observerTeams: number[]; singleRooms: { teamLeaders: boolean[]; observers: boolean[] }; needsAccommodation: boolean }>
+export type SetupBody = Partial<NamesBody> & Partial<{ numberOfTeams: number; numberOfObservers: number; observerTeams: number[]; singleRooms: { teamLeaders: boolean[]; observers: boolean[] }; needsAccommodation: boolean }>
 type Observer = { key: number; team: number; room: string }
 
 /** A text field for a name, with its hint and error, used by the first step's forms. */
@@ -106,9 +125,10 @@ function NameField({ id, label, value, onChange, help, error, disabled }: {
 
 /**
  * Team and observers (IOL Board, 16 Nov 2026): the national representative, who is the country's one main contact even
- * with two teams and may lead either team or neither, then how many teams, each with the observer it may bring, then
- * who wants a single room, and what it all costs. The other Team Leaders are named in People, after the payment, as some
- * countries do not know them yet (IOL Board, 21 Dec 2026). Once the proof of payment is uploaded everything but the
+ * with two teams, then how many teams, each with the observer it may bring, then whether the representative leads one of
+ * them (asked once the teams are known: the user, 1 Jan 2027), then who wants a single room, and what it all costs. The
+ * other Team Leaders are named in People, after the payment, as some countries do not know them yet (IOL Board, 21 Dec
+ * 2026). Once the proof of payment is uploaded everything but the
  * national representative's answers is locked (shown, not changed), because it sets the amount paid. The organisers,
  * working from the back office (`staff`), may give a team more observers than the usual limit, as agreed by email.
  */
@@ -191,9 +211,6 @@ export function TeamSetup({ data, locked, busy, error, dirty, staff = false, onT
     { key: 'singles', label: 'Single rooms', detail: singles ? `${singles} × ${usd(rules.singleRoomFee)}` : 'None: everyone shares a twin room', amount: singles * rules.singleRoomFee },
   ]
   const total = lines.reduce((sum, line) => sum + (line.amount ?? 0), 0)
-  // An unpaid invoice follows this step when it is saved: say so before its amount changes under whoever pays it.
-  const invoice = data.payments[0]
-  const invoiceChanges = Boolean(invoice && !locked && cents(total) !== cents(Number(invoice.amountDue)))
   // Observers already named in People must still be covered by the fees.
   const named = data.members.filter((m) => m.role === 'observer').length
 
@@ -202,12 +219,11 @@ export function TeamSetup({ data, locked, busy, error, dirty, staff = false, onT
     event.preventDefault()
     const missing: Record<string, string> = {}
     if (!repName.trim()) missing['setup-rep-name'] = 'Enter your full name.'
-    if (repTeam === undefined) missing['setup-rep-team'] = 'Say whether you are also a Team Leader.'
+    if (repTeam === undefined) missing['setup-rep-team-0'] = 'Say whether you are also a Team Leader.'
     if (!locked) for (const r of rooms) if (!r.value) missing[r.id] = 'Choose yes or no.'
     setErrors(missing)
     if (Object.keys(missing).length) {
-      const first = Object.keys(missing)[0]
-      document.getElementById(first === 'setup-rep-team' ? 'setup-rep-team-0' : first)?.focus()
+      document.getElementById(Object.keys(missing)[0])?.focus()
       return
     }
     // Once locked only the names can change: save them if they did, then move on.
@@ -242,23 +258,10 @@ export function TeamSetup({ data, locked, busy, error, dirty, staff = false, onT
             { label: 'Fee rate', value: data.fees.categoryLabel, help: d.feeCategory === 'previous_host' ? 'Countries that have hosted the IOL pay a lower team fee.' : d.feeCategory === 'non_accredited' ? 'Not yet accredited: one team.' : undefined },
             { label: 'Account email', value: d.teamLeaderEmail },
           ]} />
-          <div className="reg-grid reg-names reg-main-contact">
+          <div className="reg-grid reg-names">
             <NameField id="setup-rep-name" label="Your full name" value={repName} error={errors['setup-rep-name']}
               help="As the national representative, who uses this account."
               onChange={(v) => { setRepName(v); onTouched(); clearError('setup-rep-name') }} />
-            <fieldset className={`reg-field reg-field-wide${errors['setup-rep-team'] ? ' has-error' : ''}`} aria-describedby={errors['setup-rep-team'] ? 'setup-rep-team-error' : undefined}>
-              <legend>Are you also a Team Leader?</legend>
-              {errors['setup-rep-team'] && <p className="reg-error" id="setup-rep-team-error"><CircleAlert size={16} aria-hidden="true" />{errors['setup-rep-team']}</p>}
-              <div className="reg-radios">
-                {repChoices.map((c, i) => (
-                  <label key={String(c.value)} className="reg-check">
-                    <input type="radio" id={`setup-rep-team-${i}`} name="setup-rep-team" checked={repTeam === c.value}
-                      onChange={() => { setRepTeam(c.value); onTouched(); clearError('setup-rep-team') }} />
-                    <span>{c.label}</span>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
           </div>
         </Card>
 
@@ -324,6 +327,24 @@ export function TeamSetup({ data, locked, busy, error, dirty, staff = false, onT
           <span className="reg-visually-hidden" role="status">{announce}</span>
         </Card>
 
+        {/* Asked once the teams are known, as the answers name them (the user, 1 Jan 2027). */}
+        <Card id="setup-rep-team" title="Are you also a Team Leader?"
+          intro={teams > 1 ? 'You may lead one of your teams, or be the main contact only. Any other Team Leader is named in People.' : 'You may lead your team, or be the main contact only. If someone else leads it, you name them in People.'}>
+          <fieldset className={`reg-field reg-field-wide${errors['setup-rep-team-0'] ? ' has-error' : ''}`} aria-describedby={errors['setup-rep-team-0'] ? 'setup-rep-team-error' : undefined}>
+            <legend className="reg-visually-hidden">Are you also a Team Leader?</legend>
+            {errors['setup-rep-team-0'] && <p className="reg-error" id="setup-rep-team-error"><CircleAlert size={16} aria-hidden="true" />{errors['setup-rep-team-0']}</p>}
+            <div className="reg-radios">
+              {repChoices.map((c, i) => (
+                <label key={String(c.value)} className="reg-check">
+                  <input type="radio" id={`setup-rep-team-${i}`} name="setup-rep-team" checked={repTeam === c.value} aria-invalid={errors['setup-rep-team-0'] ? true : undefined}
+                    onChange={() => { setRepTeam(c.value); onTouched(); clearError('setup-rep-team-0') }} />
+                  <span>{c.label}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        </Card>
+
         <Card id="setup-rooms" title="Single rooms" intro={`Team Leaders and observers share twin rooms. Anyone who would rather have a room to themselves can ask for a single room, at ${usd(rules.singleRoomFee)} more. We will do our best to ensure that contestants share with a teammate of the same gender, but this cannot be guaranteed.`}>
           <div className="reg-grid">
             {rooms.map((r) => <Choice key={r.id} id={r.id} label={r.label} value={r.value} options={yesNo} error={errors[r.id]} onChange={(v) => { r.set(v); onTouched(); clearError(r.id) }} disabled={locked} />)}
@@ -332,11 +353,7 @@ export function TeamSetup({ data, locked, busy, error, dirty, staff = false, onT
 
         <Card id="setup-fees" title="Your fees" intro={locked ? 'The amount on your invoice, for what you chose above.' : 'Updates as you choose. Saving this step sets the amount on your invoice.'} status={<Chip tone="later">{data.fees.tierLabel} rate</Chip>}>
           <FeeTable lines={lines} total={total} pending={shown.length > 0 && rules.observerFee === null} />
-          {invoiceChanges && invoice && (
-            <p className="reg-aside reg-aside-warn"><Info size={18} aria-hidden="true" />
-              <span>Your invoice {invoice.invoiceNumber} is for {usd(Number(invoice.amountDue))}. Saving changes it to {usd(total)}{invoice.invoiceSplits?.length ? ', and you will need to share the new total between your payers again in Payment' : ''}. Then download the new PDF in Payment for whoever pays.</span>
-            </p>
-          )}
+          {!locked && <InvoiceNote invoice={data.payments[0]} total={total} />}
         </Card>
       </div>
       <div className="reg-panel-actions">
@@ -349,10 +366,10 @@ export function TeamSetup({ data, locked, busy, error, dirty, staff = false, onT
 }
 
 /**
- * About you, the first step for a jury member or a volunteer, who register only themselves (IOL Board, 16 Nov 2026):
- * their name, whether they need a hotel room and a single one, and for a jury member one observer they may bring, at
- * the observer fee. No payment unless they bring an observer or ask for a single room. Locked once a proof of
- * payment is uploaded, as Team and observers is, apart from the name.
+ * Room, for a jury member or a volunteer, who register only themselves (IOL Board, 16 Nov 2026): whether they need a hotel
+ * room and a single one, and the same for the observer a jury member brings. It follows Your details, where the name is
+ * given once and the observer is chosen (the user, 1 Jan 2027). No payment unless they bring an observer or ask for a
+ * single room. Locked once a proof of payment is uploaded, as Team and observers is.
  */
 export function SelfSetup({ data, locked, submitted = false, busy, error, dirty, onTouched, onSave, onContinue }: {
   data: DelegationData; locked: boolean; submitted?: boolean; busy: boolean; error: ReactNode; dirty: boolean; onTouched: () => void; onSave: (body: SetupBody) => void; onContinue: () => void
@@ -360,47 +377,39 @@ export function SelfSetup({ data, locked, submitted = false, busy, error, dirty,
   const d = data.delegation
   const rules = data.feeRules
   const jury = d.kind === 'jury'
-  const self = data.members.find((m) => m.role === d.kind)
-  // An answer never given shows as none, not as "No" (feedback of 17 Dec 2026): it looked answered but was not saved.
-  const answer = (yes: boolean | undefined) => (yes === undefined ? '' : yes ? singleAnswers[1] : singleAnswers[0])
-  const [name, setName] = useState(self?.displayName ?? d.nationalRepresentativeName ?? '')
+  const bringing = d.numberOfObservers > 0
+  const observerName = data.members.find((m) => m.role === 'observer')?.displayName
+  // An answer never given shows as none, not as "No" (feedback of 17 Dec 2026): it looked answered but was not saved. The
+  // server keeps a "no" for anyone just added, so the observer's counts once this step has been saved with them on it.
+  const answered = d.completedSteps.includes('setup')
+  const answer = (yes: boolean | undefined, given: boolean) => (!given || yes === undefined ? '' : yes ? singleAnswers[1] : singleAnswers[0])
   const [room, setRoom] = useState(d.needsAccommodation === false ? 'no' : d.needsAccommodation === true ? 'yes' : '')
-  const [single, setSingle] = useState(answer(d.singleRooms.teamLeaders[0]))
-  const [observer, setObserver] = useState(d.numberOfObservers > 0)
-  const [observerRoom, setObserverRoom] = useState(answer(d.singleRooms.observers[0]))
+  const [single, setSingle] = useState(answer(d.singleRooms.teamLeaders[0], d.needsAccommodation === true))
+  const [observerRoom, setObserverRoom] = useState(answer(d.singleRooms.observers[0], answered))
   const [errors, setErrors] = useState<Record<string, string>>({})
-  const clearError = (id: string) => { if (errors[id]) setErrors(({ [id]: _fixed, ...rest }) => rest) }
-  const touch = (id: string) => { onTouched(); clearError(id) }
+  const touch = (id: string) => { onTouched(); if (errors[id]) setErrors(({ [id]: _fixed, ...rest }) => rest) }
 
   const needsRoom = room === 'yes'
-  const singles = (needsRoom && single === singleAnswers[1] ? 1 : 0) + (observer && observerRoom === singleAnswers[1] ? 1 : 0)
-  const observerAmount = observer ? rules.observerFee : 0
+  const ownSingle = needsRoom && single === singleAnswers[1]
+  const observerSingle = bringing && observerRoom === singleAnswers[1]
+  const singles = Number(ownSingle) + Number(observerSingle)
+  const observers = d.numberOfObservers
   const lines: FeeLine[] = [
-    ...(jury ? [{ key: 'observers', label: 'Observer', detail: observer ? `1 × ${rules.observerFee === null ? 'rate to be confirmed' : usd(rules.observerFee)}` : 'None', amount: observerAmount }] : []),
-    { key: 'singles', label: 'Single rooms', detail: singles ? `${singles} × ${usd(rules.singleRoomFee)}` : jury ? 'None: you share a twin room' : 'None: you share a room with another volunteer', amount: singles * rules.singleRoomFee },
+    ...(jury ? [{ key: 'observers', label: 'Observer', detail: bringing ? `${observers} × ${rules.observerFee === null ? 'rate to be confirmed' : usd(rules.observerFee)}` : 'None: you are coming on your own', amount: bringing ? (rules.observerFee === null ? null : observers * rules.observerFee) : 0 }] : []),
+    { key: 'singles', label: bringing ? 'Single rooms' : 'Single room', detail: singles ? `${singles} × ${usd(rules.singleRoomFee)}` : room === 'no' && !bringing ? 'None: you need no hotel room' : jury ? 'None requested: you share a twin room' : 'None requested: you share a room with another volunteer', amount: singles * rules.singleRoomFee },
   ]
   const total = lines.reduce((sum, line) => sum + (line.amount ?? 0), 0)
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (locked) { onContinue(); return }
     const missing: Record<string, string> = {}
-    if (!name.trim()) missing['self-name'] = 'Enter your full name.'
-    if (!locked) {
-      if (!room) missing['self-room-0'] = 'Say whether you need a hotel room.'
-      if (needsRoom && !single) missing['self-single'] = 'Choose yes or no.'
-      if (observer && !observerRoom) missing['self-observer-room'] = 'Choose yes or no.'
-    }
+    if (!room) missing['self-room-0'] = 'Say whether you need a hotel room.'
+    if (needsRoom && !single) missing['self-single'] = 'Choose yes or no.'
+    if (bringing && !observerRoom) missing['self-observer-room'] = 'Choose yes or no.'
     setErrors(missing)
     if (Object.keys(missing).length) { document.getElementById(Object.keys(missing)[0])?.focus(); return }
-    if (locked) {
-      if (name.trim() === (self?.displayName ?? d.nationalRepresentativeName)) onContinue(); else onSave({ nationalRepresentativeName: name.trim() })
-      return
-    }
-    onSave({
-      nationalRepresentativeName: name.trim(), needsAccommodation: needsRoom,
-      numberOfObservers: observer ? 1 : 0, observerTeams: observer ? [0] : [],
-      singleRooms: { teamLeaders: [needsRoom && single === singleAnswers[1]], observers: observer ? [observerRoom === singleAnswers[1]] : [] },
-    })
+    onSave({ needsAccommodation: needsRoom, singleRooms: { teamLeaders: [ownSingle], observers: bringing ? [observerSingle, ...d.singleRooms.observers.slice(1)] : [] } })
   }
 
   return (
@@ -408,26 +417,18 @@ export function SelfSetup({ data, locked, submitted = false, busy, error, dirty,
       <div className="reg-cards">
         {locked && (
           <p className="reg-aside reg-aside-lock"><Lock size={18} aria-hidden="true" />
-            <span>Your room and observer choices are locked, because {submitted && !data.payments.some((p) => ['awaiting_review', 'approved', 'rejected'].includes(p.status)) ? 'your registration has been submitted' : 'your proof of payment has been uploaded'}. To change them, email the organisers at <a href="mailto:iol2027.th@gmail.com">iol2027.th@gmail.com</a>. Your name can still change.</span>
+            <span>Your room {jury ? 'and observer choices are' : 'choices are'} locked, because {submitted && !data.payments.some((p) => ['awaiting_review', 'approved', 'rejected'].includes(p.status)) ? 'your registration has been submitted' : 'your proof of payment has been uploaded'}. To change them, email the organisers at <a href="mailto:iol2027.th@gmail.com">iol2027.th@gmail.com</a>.</span>
           </p>
         )}
-        <Card id="self-about" title="About you" intro={jury ? 'You are registering as a member of the IOL 2027 jury.' : 'You are registering as an IOL 2027 volunteer.'}>
-          <Facts items={[{ label: 'Registering as', value: jury ? 'Jury member' : 'Volunteer' }, { label: 'Account email', value: d.teamLeaderEmail }]} />
-          <div className="reg-grid">
-            <NameField id="self-name" label="Your full name" value={name} error={errors['self-name']} help="As you would like it on programme lists. Your other details come in the next steps."
-              onChange={(v) => { setName(v); touch('self-name') }} />
-          </div>
-        </Card>
-
         <Card id="self-room" title="Hotel room"
           intro={`The organisers provide a room from the night of ${longDate(data.event.hotelFirstNight)} to the night of ${longDate(data.event.hotelLastNight)}.${jury ? '' : ' Volunteers are expected earlier: the organisers will email you about the nights before that. If you live in Bangkok, you may not need a room.'}`}>
-          <fieldset className={`reg-field reg-field-wide${errors['self-room-0'] ? ' has-error' : ''}`} disabled={locked}>
+          <fieldset className={`reg-field reg-field-wide${errors['self-room-0'] ? ' has-error' : ''}`} disabled={locked} aria-describedby={errors['self-room-0'] ? 'self-room-error' : undefined}>
             <legend>Do you need a hotel room?</legend>
-            {errors['self-room-0'] && <p className="reg-error"><CircleAlert size={16} aria-hidden="true" />{errors['self-room-0']}</p>}
-            <div className="reg-radios">
+            {errors['self-room-0'] && <p className="reg-error" id="self-room-error"><CircleAlert size={16} aria-hidden="true" />{errors['self-room-0']}</p>}
+            <div className="reg-radios is-two">
               {[['yes', 'Yes, I need a room'], ['no', 'No, I will stay elsewhere']].map(([value, label], i) => (
                 <label key={value} className="reg-check">
-                  <input type="radio" id={`self-room-${i}`} name="self-room" checked={room === value} onChange={() => { setRoom(value); touch('self-room-0') }} />
+                  <input type="radio" id={`self-room-${i}`} name="self-room" checked={room === value} aria-invalid={errors['self-room-0'] ? true : undefined} onChange={() => { setRoom(value); touch('self-room-0') }} />
                   <span>{label}</span>
                 </label>
               ))}
@@ -435,36 +436,30 @@ export function SelfSetup({ data, locked, submitted = false, busy, error, dirty,
           </fieldset>
           {needsRoom && (
             <div className="reg-grid">
-              <Choice id="self-single" label="Single room" value={single} options={yesNo} error={errors['self-single']} disabled={locked}
+              <Choice wide id="self-single" label="Single room" value={single} options={yesNo} error={errors['self-single']} disabled={locked}
                 help={`${jury ? 'Jury members share twin rooms' : 'Volunteers share twin rooms with another volunteer'}. A room to yourself costs ${usd(rules.singleRoomFee)}.`}
                 onChange={(v) => { setSingle(v); touch('self-single') }} />
             </div>
           )}
         </Card>
 
-        {jury && (
-          <Card id="self-observer" title="Observer"
-            intro={`You may bring one observer, for example a family member, at ${rules.observerFee === null ? 'the observer fee (to be confirmed)' : usd(rules.observerFee)}. Their name is to be provided in the Your details section.`}>
-            <label className="reg-check">
-              <input type="checkbox" checked={observer} disabled={locked} onChange={(e) => { setObserver(e.target.checked); touch('self-observer-room') }} />
-              <span>I am bringing an observer</span>
-            </label>
-            {observer && (
-              <div className="reg-grid">
-                <Choice id="self-observer-room" label="Observer’s single room" value={observerRoom} options={yesNo} error={errors['self-observer-room']} disabled={locked}
-                  help={`Observers share twin rooms unless they ask for a single room, at ${usd(rules.singleRoomFee)}.`} onChange={(v) => { setObserverRoom(v); touch('self-observer-room') }} />
-              </div>
-            )}
+        {bringing && (
+          <Card id="self-observer" title="Your observer’s room" intro={`Observers share twin rooms unless they ask for a single room, at ${usd(rules.singleRoomFee)}.`}>
+            <div className="reg-grid">
+              <Choice wide id="self-observer-room" label={`Single room for ${observerName ?? 'your observer'}`} value={observerRoom} options={yesNo} error={errors['self-observer-room']} disabled={locked}
+                onChange={(v) => { setObserverRoom(v); touch('self-observer-room') }} />
+            </div>
           </Card>
         )}
 
-        <Card id="self-fees" title="Your fees" intro={total ? 'Saving this step sets the amount on your invoice, in Payment.' : jury ? 'There is no payment step unless you bring an observer or ask for a single room.' : 'There is no payment step unless you ask for a single room.'}>
-          <FeeTable lines={lines} total={total} />
+        <Card id="self-fees" title="Your fees" intro={locked && total ? 'The amount on your invoice, for what you chose.' : total ? 'Saving this step sets the amount on your invoice, in Payment.' : jury ? 'There is no payment step unless you bring an observer (chosen in Your details) or ask for a single room.' : 'There is no payment step unless you ask for a single room.'}>
+          <FeeTable lines={lines} total={total} pending={bringing && rules.observerFee === null} />
+          {!locked && <InvoiceNote invoice={data.payments[0]} total={total} />}
         </Card>
       </div>
       <div className="reg-panel-actions">
         <Alert>{error}</Alert>
-        <button type="submit" className="reg-btn reg-btn-primary" disabled={busy}>{busy ? 'Saving…' : locked && !dirty ? 'Continue' : 'Save and continue'} <ArrowRight size={18} aria-hidden="true" /></button>
+        <button type="submit" className="reg-btn reg-btn-primary" disabled={busy}>{busy ? 'Saving…' : locked ? 'Continue' : 'Save and continue'} <ArrowRight size={18} aria-hidden="true" /></button>
         <UnsavedNote show={dirty} />
       </div>
     </form>

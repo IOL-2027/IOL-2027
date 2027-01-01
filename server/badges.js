@@ -82,7 +82,7 @@ export function badgeContent(row) {
 
 /**
  * Each person's airport transfers, for their badge email (meeting of 24 Nov 2026): the bus, where to meet and when, as
- * the transport team set them, or that they make their own way. Keyed by member id.
+ * the transport team set them, or that they make their own way, or live in Thailand. Keyed by member id.
  */
 export async function transfersByMember(db, delegationId) {
   const rows = (await db.query(
@@ -93,12 +93,13 @@ export async function transfersByMember(db, delegationId) {
     [delegationId],
   )).rows
   const day = (value) => (value ? new Date(value).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'Asia/Bangkok' }) : 'date to come')
-  const byMember = new Map()
+  const residents = (await db.query('SELECT id FROM members WHERE delegation_id = $1 AND lives_in_thailand', [delegationId])).rows
+  const byMember = new Map(residents.map(({ id }) => [id, ['Lives in Thailand: own way to the hotel, no airport pickup']]))
   for (const r of rows) {
     const arrival = r.direction === 'arrival'
     const what = `${arrival ? 'Arrival' : 'Departure'} ${day(r.local_date)}${r.flight_service_number ? `, ${r.flight_service_number}` : ''}`
     const how = r.transport === 'own'
-      ? `makes their own way ${arrival ? 'to the hotel' : 'to the airport'}`
+      ? `own way ${arrival ? 'to the hotel' : 'to the airport'}`
       : r.loc_pickup_time
         ? `${arrival ? 'pickup' : 'bus leaves the hotel'} at ${String(r.loc_pickup_time).slice(0, 5)}${r.loc_transport_group ? `, bus ${r.loc_transport_group}` : ''}${r.loc_meeting_point_note ? `, ${r.loc_meeting_point_note}` : ''}`
         : `${arrival ? 'airport pickup' : 'drop-off at the airport'}, time and bus to follow`
@@ -146,10 +147,14 @@ export async function findBadge(text) {
   return credential
 }
 
-/** People who still need an arrival or a departure (with a date) in the Travel step, e.g. "Mali Phan: departure details". */
-export async function missingTravel(delegationId) {
+/**
+ * People who still need an arrival or a departure (with a date) in the Travel step, e.g. "Mali Phan: departure details".
+ * Someone who lives in Thailand needs neither: they come on their own (the user, 1 Jan 2027). `strict`: see
+ * missingForSubmission (index.js).
+ */
+export async function missingTravel(delegationId, { strict = false } = {}) {
   const people = await query(
-    `SELECT m.display_name,
+    `SELECT m.display_name, m.lives_in_thailand,
        EXISTS (SELECT 1 FROM travel_record_people tp JOIN travel_records tr ON tr.id = tp.travel_record_id
                WHERE tp.member_id = m.id AND tr.direction = 'arrival' AND tr.local_date IS NOT NULL) AS has_arrival,
        EXISTS (SELECT 1 FROM travel_record_people tp JOIN travel_records tr ON tr.id = tp.travel_record_id
@@ -158,11 +163,14 @@ export async function missingTravel(delegationId) {
     [delegationId],
   )
   if (!people.rowCount) return ['Add the people in the delegation']
-  // A volunteer adds flights only if they fly in (review of 27 Nov 2026): one living in or near Bangkok adds none.
+  // Until 1 Jan 2027 a volunteer who did not fly in simply added no flights. Registrations submitted that way stay
+  // complete, and a draft may still be (strict counts it): the portal now asks whether they live in Thailand.
   const volunteerOnFoot = (await query(
-    `SELECT d.kind = 'volunteer' AND NOT EXISTS (SELECT 1 FROM travel_records tr WHERE tr.delegation_id = d.id) AS skip FROM delegations d WHERE d.id = $1`, [delegationId])).rows[0]?.skip
+    `SELECT d.kind = 'volunteer' AND (d.registration_status <> 'draft' OR NOT $2) AND NOT EXISTS (SELECT 1 FROM travel_records tr WHERE tr.delegation_id = d.id) AS skip
+     FROM delegations d WHERE d.id = $1`, [delegationId, strict])).rows[0]?.skip
   if (volunteerOnFoot) return []
   return people.rows
+    .filter((person) => !person.lives_in_thailand)
     .map((person) => ({ name: person.display_name, gaps: [!person.has_arrival && 'arrival', !person.has_departure && 'departure'].filter(Boolean) }))
     .filter((person) => person.gaps.length)
     .map((person) => `${person.name}: ${person.gaps.join(' and ')} details`)

@@ -201,8 +201,8 @@ function TextForm({ page, saved, onDone, onCancel }: { page: PeoplePageId; saved
             </div>
           </div>
           <div className="reg-content-actions">
-            <button type="button" className="reg-btn reg-btn-secondary reg-btn-small" disabled={index === 0} onClick={() => move(index, -1)} aria-label={`Move section ${index + 1} up`}><ArrowUp size={15} aria-hidden="true" />Up</button>
-            <button type="button" className="reg-btn reg-btn-secondary reg-btn-small" disabled={index === sections.length - 1} onClick={() => move(index, 1)} aria-label={`Move section ${index + 1} down`}><ArrowDown size={15} aria-hidden="true" />Down</button>
+            <button type="button" className="reg-btn reg-btn-secondary reg-btn-small" disabled={index === 0} onClick={() => move(index, -1)} aria-label={`Up: move section ${index + 1}`}><ArrowUp size={15} aria-hidden="true" />Up</button>
+            <button type="button" className="reg-btn reg-btn-secondary reg-btn-small" disabled={index === sections.length - 1} onClick={() => move(index, 1)} aria-label={`Down: move section ${index + 1}`}><ArrowDown size={15} aria-hidden="true" />Down</button>
             <button type="button" className="reg-btn reg-btn-danger reg-btn-small" onClick={() => { if ((!section.heading && !section.body) || window.confirm(`Remove section ${index + 1}${section.heading ? `, “${section.heading}”` : ''}?`)) setSections((all) => all.filter((other) => other.key !== section.key)) }} aria-label={`Remove section ${index + 1}`}><Trash2 size={15} aria-hidden="true" />Remove</button>
           </div>
         </fieldset>
@@ -310,7 +310,7 @@ export default function PeoplePageEditor({ page, start }: { page: PeoplePageId; 
             <li key={person.memberId}>
               <PersonPhoto src={`${registeredPhoto(page, person.memberId)}?v=${person.photoId}`} name={person.name} />
               <strong>{person.name}</strong>
-              <button type="button" className="reg-btn reg-btn-secondary reg-btn-small" disabled={Boolean(adding)} onClick={() => show({ ready: person })} aria-label={`Add ${person.name} to the page`}><UserPlus size={15} aria-hidden="true" />Add to the page</button>
+              <button type="button" className="reg-btn reg-btn-secondary reg-btn-small" disabled={Boolean(adding)} onClick={() => show({ ready: person })} aria-label={`Add to the page: ${person.name}`}><UserPlus size={15} aria-hidden="true" />Add to the page</button>
             </li>
           ))}</ul>}
           {ready.length > 1 && <button type="button" className="reg-btn reg-btn-secondary reg-btn-small" disabled={Boolean(adding)} onClick={() => void addEveryone()}>Add all {ready.length}</button>}
@@ -334,12 +334,12 @@ export default function PeoplePageEditor({ page, start }: { page: PeoplePageId; 
               </div>
               <div className="reg-content-actions">
                 <button type="button" className="reg-btn reg-btn-secondary reg-btn-small" onClick={() => show({ entry: entry.id })} aria-label={`Change ${entry.name}`}><Pencil size={15} aria-hidden="true" />Change</button>
-                <button type="button" className="reg-btn reg-btn-secondary reg-btn-small" disabled={index === 0} onClick={() => void move(index, -1)} aria-label={`Move ${entry.name} up`}><ArrowUp size={15} aria-hidden="true" />Up</button>
-                <button type="button" className="reg-btn reg-btn-secondary reg-btn-small" disabled={index === people.length - 1} onClick={() => void move(index, 1)} aria-label={`Move ${entry.name} down`}><ArrowDown size={15} aria-hidden="true" />Down</button>
+                <button type="button" className="reg-btn reg-btn-secondary reg-btn-small" disabled={index === 0} onClick={() => void move(index, -1)} aria-label={`Up: move ${entry.name}`}><ArrowUp size={15} aria-hidden="true" />Up</button>
+                <button type="button" className="reg-btn reg-btn-secondary reg-btn-small" disabled={index === people.length - 1} onClick={() => void move(index, 1)} aria-label={`Down: move ${entry.name}`}><ArrowDown size={15} aria-hidden="true" />Down</button>
                 <button type="button" className="reg-btn reg-btn-secondary reg-btn-small" onClick={() => void patch(entry, 'published', String(!entry.published), entry.published ? `${entry.name} is hidden.` : `${entry.name} is shown again.`)} aria-label={`${entry.published ? 'Hide' : 'Show'} ${entry.name}`}>
                   {entry.published ? <><EyeOff size={15} aria-hidden="true" />Hide</> : <><Eye size={15} aria-hidden="true" />Show</>}
                 </button>
-                {entry.photoUrl && <a className="reg-btn reg-btn-secondary reg-btn-small" href={`${base(page)}/${entry.id}/photo?download=1`} download aria-label={`Download the photo of ${entry.name}`}><Download size={15} aria-hidden="true" />Photo</a>}
+                {entry.photoUrl && <a className="reg-btn reg-btn-secondary reg-btn-small" href={`${base(page)}/${entry.id}/photo?download=1`} download aria-label={`Photo: download the one of ${entry.name}`}><Download size={15} aria-hidden="true" />Photo</a>}
                 <button type="button" className="reg-btn reg-btn-danger reg-btn-small" onClick={() => { if (window.confirm(`Take ${entry.name} off the ${title} page?${entry.memberId ? ' Their registration stays as it is, and you can add them again.' : ' This cannot be undone.'}`)) void act(() => api(`${base(page)}/${entry.id}`, { method: 'DELETE' }), `${entry.name} is off the page.`) }} aria-label={`Remove ${entry.name}`}><Trash2 size={15} aria-hidden="true" />Remove</button>
               </div>
             </>}
