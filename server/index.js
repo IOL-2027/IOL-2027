@@ -489,9 +489,11 @@ app.get('/api/registration/delegations/:delegationId', ...signedIn, delegationAc
     query('SELECT * FROM teams WHERE delegation_id = $1 ORDER BY code', [id]),
     query(`SELECT * FROM members WHERE delegation_id = $1 ORDER BY CASE role WHEN 'contestant' THEN 1 WHEN 'observer' THEN 2 ELSE 0 END, created_at`, [id]),
     query(
-      `SELECT tr.*, ${PLAN_OUTDATED} AS plan_outdated, COALESCE(json_agg(trp.member_id) FILTER (WHERE trp.member_id IS NOT NULL), '[]'::json) AS member_ids
-       FROM travel_records tr LEFT JOIN travel_record_people trp ON trp.travel_record_id = tr.id
-       WHERE tr.delegation_id = $1 GROUP BY tr.id ORDER BY tr.direction`,
+      // The people on a trip stand in the order People lists them, whichever order they were ticked or saved in.
+      `SELECT tr.*, ${PLAN_OUTDATED} AS plan_outdated,
+         COALESCE(json_agg(m.id ORDER BY CASE m.role WHEN 'contestant' THEN 1 WHEN 'observer' THEN 2 ELSE 0 END, m.created_at) FILTER (WHERE m.id IS NOT NULL), '[]'::json) AS member_ids
+       FROM travel_records tr LEFT JOIN travel_record_people trp ON trp.travel_record_id = tr.id LEFT JOIN members m ON m.id = trp.member_id
+       WHERE tr.delegation_id = $1 GROUP BY tr.id ORDER BY tr.direction, tr.local_date, tr.local_time, tr.created_at`,
       [id],
     ),
     query('SELECT * FROM payments WHERE delegation_id = $1 ORDER BY created_at DESC', [id]),

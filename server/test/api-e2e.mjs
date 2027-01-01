@@ -579,7 +579,8 @@ check('the incomplete list shows the jury member, not the submitted volunteer', 
   // With an observer: each of the two answers for themselves, and a trip one of them stays on is kept.
   await dana.c.patch(`/api/registration/delegations/${dana.id}`, { numberOfObservers: 1, observerTeams: [0] })
   const guest = (await dana.c.post(`/api/registration/delegations/${dana.id}/members`, { ...full, role: 'observer', officialName: 'Dana’s Guest' })).json.member
-  const shared = (await trip(dana, 'departure', [self.id, guest.id])).json.travelRecord
+  const shared = (await trip(dana, 'departure', [guest.id, self.id])).json.travelRecord
+  check('the people on a trip stand in the order of People, whichever order they were ticked in', (await read(dana)).travelRecords.find((t) => t.id === shared.id).memberIds.join() === [self.id, guest.id].join(), JSON.stringify((await read(dana)).travelRecords))
   const stays = await lives(dana, self.id, true)
   check('their observer stays on a shared trip', stays.json.removedTrips === 1 && (await read(dana)).travelRecords.map((t) => [t.id, t.memberIds.join()].join()).join(';') === [shared.id, guest.id].join(), JSON.stringify((await read(dana)).travelRecords))
   check('…and only the observer’s arrival is still asked for', (await missing(dana)).filter((m) => m.startsWith('Travel')).join() === 'Travel: Dana’s Guest: arrival details', JSON.stringify(await missing(dana)))
@@ -737,6 +738,13 @@ check('the welfare page has the food each person ticked', welfarePage.find((p) =
 const owing = (await S.finance.get('/api/admin/delegations')).json.delegations
 check('a volunteer owes nothing, a jury member with an observer does', owing.find((d) => d.id === volunteer.id)?.paymentStatus === 'nothing_to_pay' && owing.find((d) => d.id === juror.id)?.paymentStatus !== 'nothing_to_pay'
   && owing.filter((d) => d.kind === 'country').every((d) => d.paymentStatus !== 'nothing_to_pay'), JSON.stringify(owing.filter((d) => d.kind !== 'country').map((d) => [d.kind, d.paymentStatus])))
+// Jury members and volunteers share one "country", so their names decide the order, in the list and in the files (1 Jan 2027).
+const juryNames = owing.filter((d) => d.kind === 'jury' && d.nationalRepresentativeName).map((d) => d.nationalRepresentativeName)
+check('jury members are listed by name', juryNames.length > 2 && juryNames.join() === [...juryNames].sort((a, b) => a.localeCompare(b, 'en')).join(), juryNames.join())
+for (const file of ['delegations', 'payments', 'invoices']) {
+  const rows = (await S.finance.get(`/api/admin/exports/${file}`)).text.split('\n'), at = juryNames.map((name) => rows.findIndex((row) => row.includes(name))).filter((n) => n > 0)
+  check(`…and in the ${file} file too`, at.length > 0 && at.every((n, i) => !i || n > at[i - 1]), JSON.stringify(at))
+}
 check('the statistics count them apart from the proofs still to come', (await S.admin.get('/api/admin/dashboard')).json.payment.find((p) => p.status === 'nothing_to_pay')?.count === owing.filter((d) => d.paymentStatus === 'nothing_to_pay').length)
 // Countries on their own, and travel by who still has to give a date (1 Jan 2027).
 const totals = (await S.admin.get('/api/admin/dashboard')).json, listed = (kind) => owing.filter((d) => (d.kind === 'country') === (kind === 'country'))

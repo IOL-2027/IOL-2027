@@ -1116,7 +1116,7 @@ function Gallery() {
 }
 
 function People() {
-  return <><PageIntro title={'The people behind IOL\u00a02027.'} body="Committee, jury and volunteer information will be added when the approved names and roles are provided." /><SectionLinks links={[{ href: '/people/committee', label: 'Committee', detail: 'The full Thai-language roster of the organising committees and subcommittees.' }, { href: '/people/jury', label: 'Jury', detail: 'The international jury, who write, edit and mark the contest problems.' },{ href: '/people/volunteers', label: 'Volunteers', detail: 'The people who welcome and guide every team.' }]} /></>
+  return <><PageIntro title={'The people behind IOL\u00a02027.'} body="The organising committees, the international jury and the volunteers." /><SectionLinks links={[{ href: '/people/committee', label: 'Committee', detail: 'The full Thai-language roster of the organising committees and subcommittees.' }, { href: '/people/jury', label: 'Jury', detail: 'The international jury, who write, edit and mark the contest problems.' },{ href: '/people/volunteers', label: 'Volunteers', detail: 'The people who welcome and guide every team.' }]} /></>
 }
 
 function CommitteeRoster() {
