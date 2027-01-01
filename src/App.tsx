@@ -2,6 +2,7 @@ import { Fragment, lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowRight, ArrowUpRight, Building2, Bus, Camera, Car, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Compass, ExternalLink, Footprints, Hotel, Landmark, Languages, Mail, MapPin, Maximize2, Menu, Pause, PenTool, PlaneLanding, PlaneTakeoff, Play, Scale, Search, Sparkles, Stamp, Trophy, User, Users, Volume2, X } from 'lucide-react'
 import { confirmedSponsors, event, feeTable, homeBaseRoute, schedule, venues, type ScheduleVenue } from './siteData'
 import { dayAlbums, type VenueAlbumId } from './galleryAlbums'
+import type { DocsPageId } from './guides/Docs'
 import { initials, PageProse, peoplePages, type PageText, type PeoplePageId, type SitePerson } from './peoplePages'
 import { committeeHeading, committees, royalPatron } from './committeeData'
 import thaiPhrases from './thaiPhrases.json'
@@ -11,6 +12,8 @@ import { GrowthChart, HostMap } from './AboutVisuals'
 
 // Only the Volunteers page needs the form and its list of countries.
 const VolunteerForm = lazy(() => import('./VolunteerForm'))
+// The guides and the questions and answers bring their own text and pictures.
+const Docs = lazy(() => import('./guides/Docs'))
 
 // overview names the parent page as the first link in its dropdown: many people only hover a menu heading and never
 // click it, so the heading's own page has to be in the list too.
@@ -34,6 +37,7 @@ const navigation: NavItem[] = [
     { label: 'How to register', href: '/registration/how-to-register' },
     { label: 'Fees & deadlines', href: '/registration/fees-deadlines' },
     { label: 'Visa & invitation letters', href: '/registration/visas' },
+    { label: 'Guides & FAQ', href: '/docs' },
     ...(registrationOpen ? [{ label: 'Registration portal', href: portalUrl }] : []),
   ] },
   { label: 'Event guide', href: '/event-guide', overview: 'Event guide overview', children: [
@@ -632,7 +636,7 @@ function Registration() {
       <p>Contestants read the problems and answer in a working language of their choice.</p>
       <a className="text-link" href="https://ioling.org/upcoming/" target="_blank" rel="noreferrer">IOL 2027 dates on ioling.org <ExternalLink size={14} /></a>
     </div></section>
-    <SectionLinks links={[{ href: '/registration/how-to-register', label: 'How to register', detail: 'Every step of the registration flow.' }, { href: '/registration/fees-deadlines', label: 'Fees & deadlines', detail: 'The fee table, registration periods and how payment works.' }, { href: '/registration/visas', label: 'Visa & invitation letters', detail: 'Check the requirements for your country.' }]} />
+    <SectionLinks links={[{ href: '/registration/how-to-register', label: 'How to register', detail: 'Every step of the registration flow.' }, { href: '/registration/fees-deadlines', label: 'Fees & deadlines', detail: 'The fee table, registration periods and how payment works.' }, { href: '/registration/visas', label: 'Visa & invitation letters', detail: 'Check the requirements for your country.' }, { href: '/docs', label: 'Guides & FAQ', detail: 'Step-by-step guides with pictures, and answers to common questions.' }]} />
     <section className="contact-panel wrap"><div><h2>Questions about registration?</h2><a className="contact-email" href="mailto:iol2027.th@gmail.com">iol2027.th@gmail.com</a></div><div className="prose"><p>Please include your country or territory in the subject line so your message reaches the registration team.</p></div></section>
   </>
 }
@@ -689,7 +693,7 @@ const registrationJourney: { phase: string; steps: { title: string; detail: stri
 function RegistrationHow() {
   const firstStep = registrationJourney.map((_, index) => registrationJourney.slice(0, index).reduce((total, phase) => total + phase.steps.length, 1))
   return <><PageIntro title="Registering your country, step by step." body="One national representative registers the whole country, from the invitation code and payment to each person’s details and travel. Everything saved in the portal is kept, so it can be done over several sittings." />
-    <section className="how-ready wrap"><div><h2>Have these ready before you start.</h2></div><ul>{registrationReady.map((item) => <li key={item}><Check size={18} aria-hidden="true" />{item}</li>)}</ul></section>
+    <section className="how-ready wrap"><div><h2>Have these ready before you start.</h2><a className="text-link" href="/docs/national-representatives">The full guide, with pictures of each step <ArrowRight size={16} /></a></div><ul>{registrationReady.map((item) => <li key={item}><Check size={18} aria-hidden="true" />{item}</li>)}</ul></section>
     <section className="how-journey wrap">{registrationJourney.map((phase, index) => <div className="how-phase" key={phase.phase}><h2>{phase.phase}</h2>
       <ol start={firstStep[index]}>{phase.steps.map((step, stepIndex) => <li key={step.title}><span className="how-step-number" aria-hidden="true">{firstStep[index] + stepIndex}</span><div>
         <h3>{step.title}</h3>{step.tag && <p className="how-step-tag">{step.tag}</p>}<p>{step.detail}</p>
@@ -1207,6 +1211,10 @@ function ExternalResultsRedirect() {
   return <PageIntro title="Opening the official IOL results archive." body="If the archive does not open automatically, use the Results link in the navigation." />
 }
 
+function DocsPage({ page }: { page?: DocsPageId }) {
+  return <Suspense fallback={<div className="docs-loading" />}><Docs page={page} /></Suspense>
+}
+
 function NotFound() {
   return <><PageIntro title="Page not found." body="The page may have moved or is not published yet." /><div className="not-found-link wrap"><LinkButton href="/">Return home</LinkButton></div></>
 }
@@ -1237,6 +1245,7 @@ function App() {
     '/logistics': <EventGuide />, '/logistics/accommodation': <Accommodation />, '/logistics/transportation': <Transportation />, '/logistics/important-dates': <ImportantDates />, '/logistics/guidebook': <Guidebook />,
     '/explore': <Thailand />, '/explore/excursions': <Thailand />, '/explore/culture': <Thailand />, '/explore/city-guide': <Thailand />,
     '/gallery': <Gallery />, '/media': <Gallery />, '/media/gallery': <Gallery />, '/media/press': <Contact />, '/news': <Home />,
+    '/docs': <DocsPage />, '/docs/national-representatives': <DocsPage page="national-representatives" />, '/docs/jury': <DocsPage page="jury" />, '/docs/volunteers': <DocsPage page="volunteers" />, '/docs/faq': <DocsPage page="faq" />, '/help': <DocsPage />, '/faq': <DocsPage page="faq" />,
     '/people': <People />, '/people/committee': <CommitteePage />, '/people/jury': <PeoplePage page="jury" />, '/people/problem-committee': <PeoplePage page="jury" />, '/people/volunteers': <PeoplePage page="volunteers" />,
     '/results': <ExternalResultsRedirect />, '/results/individual': <ExternalResultsRedirect />, '/results/team': <ExternalResultsRedirect />,
     '/contact': <Contact />, '/privacy': <Privacy />,

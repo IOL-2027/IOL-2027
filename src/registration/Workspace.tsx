@@ -88,13 +88,16 @@ const dayOf = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 
 /** The step each email is about, for "Since your last visit" and "Emails we sent you" (29 Nov 2026). */
 const emailStep: Record<string, SectionId> = {
   payment_proof_received: 'payment', payment_proof_returned: 'payment', payment_confirmed: 'payment', reminder_early_bird: 'payment',
-  registration_submitted: 'submit', reminder_registration_end: 'submit', consent_forms: 'consent', consent_forms_again: 'consent',
+  registration_submitted: 'submit', reminder_registration_end: 'payment', consent_forms: 'consent', consent_forms_again: 'consent',
   badges_issued: 'badges', badges_updated: 'badges', pickup_schedule: 'travel', reminder_travel: 'travel', reminder_people: 'people', reminder_languages: 'teams',
 }
 // Trips in date and time order; undated ones last, and trips at the same time in the order they were added.
 const tripOrder = (t: TravelRecord) => `${t.localDate ?? '9999'}${t.localTime ?? ''}${t.createdAt ?? ''}`
 // Room requests go to the welfare team as free text, as the IOL Host's Handbook (6.2.2) asks registration to allow.
 const welfareNoteLabel = 'Room requests and anything else the welfare team should know'
+
+/** The step-by-step guide on the website for whoever is registering (src/guides). */
+const guideOf: Record<DelegationKind, string> = { country: '/docs/national-representatives', jury: '/docs/jury', volunteer: '/docs/volunteers' }
 
 /**
  * The steps a registration has. A jury member or volunteer registers only themselves: no Teams step, the first step is
@@ -1556,7 +1559,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
           <div><dt>Flights</dt><dd>Add and change until {longDate(ev.travelDeadline)}</dd></div>
           <div className="is-event"><dt>The Olympiad</dt><dd>21–28 July 2027, Bangkok</dd></div>
         </dl>
-        <p>Questions about your registration? <a href="mailto:iol2027.th@gmail.com">iol2027.th@gmail.com</a></p>
+        <p>Questions about your registration? See the <a href={guideOf[kind]} target="_blank" rel="noreferrer">guide</a>, or write to <a href="mailto:iol2027.th@gmail.com">iol2027.th@gmail.com</a>.</p>
       </div>
     </div>
   )
@@ -1849,6 +1852,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
                   <li><strong>Submit.</strong> Shows where every step stands. Once the seven above are done, you read the dress code and travel insurance notices and submit here.</li>
                 </ol>
                 <p className="reg-hint reg-card-foot">Do steps 1 to 7 in whatever order suits you, except that People, and the steps built from it, open after payment. You can still update people and travel after you submit, until the dates above.</p>
+                <p className="reg-hint reg-card-foot">The <a href={guideOf[kind]} target="_blank" rel="noreferrer">step-by-step guide</a> explains each page with pictures. There are also <a href="/docs/faq" target="_blank" rel="noreferrer">answers to common questions</a>.</p>
               </Card>
             ) : (
               <Card id="start-steps" title="How registration works" intro="A few steps, the last of them submitting. Everything you save is kept, so you can stop at any point and come back later.">
@@ -1861,6 +1865,7 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
                   <li><strong>Consent forms.</strong> Sign the form about photos, videos and personal data{kind === 'jury' ? ' (and have your observer sign theirs)' : ''}, upload it and tick your answer.</li>
                   <li><strong>Submit.</strong> Read the dress code and travel insurance notices, then submit.</li>
                 </ol>
+                <p className="reg-hint reg-card-foot">The <a href={guideOf[kind]} target="_blank" rel="noreferrer">step-by-step guide</a> explains each page with pictures.</p>
               </Card>
             )}
             <div className="reg-panel-actions">
@@ -1971,8 +1976,12 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
                     <button type="button" className="reg-btn-link" onClick={() => open('setup')}>Go to {setupTitle}<ArrowRight size={16} aria-hidden="true" /></button>
                   </> : invoiceSummary ? <>
                     <Facts compact items={invoiceFacts} />
-                    {!proofIn && <button type="button" className="reg-btn-link" onClick={() => { setInvoiceOpen(true); window.requestAnimationFrame(() => document.getElementById('invoice-0-name')?.focus()) }}>Change the invoice details</button>}
-                    {!proofIn && <span className="reg-saved" role="status">{savedNote === 'Invoice details saved.' && <><Check size={15} strokeWidth={3} aria-hidden="true" />{savedNote}</>}</span>}
+                    {!proofIn && (
+                      <div className="reg-link-row">
+                        <button type="button" className="reg-btn-link" onClick={() => { setInvoiceOpen(true); window.requestAnimationFrame(() => document.getElementById('invoice-0-name')?.focus()) }}>Change the invoice details</button>
+                        <span className="reg-saved" role="status">{savedNote === 'Invoice details saved.' && <><Check size={15} strokeWidth={3} aria-hidden="true" />{savedNote}</>}</span>
+                      </div>
+                    )}
                   </> : <>
                     <InvoiceDetails key={payment?.id ?? 'new'} data={data} payment={payment} disabled={proofIn} errors={fieldErrors} onTouched={() => markDirty('invoice')} />
                     {!proofIn && (
