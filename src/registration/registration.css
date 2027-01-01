@@ -1473,6 +1473,9 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 /* The Jury page's phones (WhatsApp) and emails, underlined as links. */
 .reg-contact { min-width: 184px; }
 .reg-contact a { text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+/* The jury and the volunteers, with a photo and its buttons: six columns that fit on a small laptop. */
+.reg-table-wrap:is([aria-label^='Jury'], [aria-label^='Volunteers ']) :is(th, td) { padding-inline: 12px; }
+.reg-table-wrap:is([aria-label^='Jury'], [aria-label^='Volunteers ']) .reg-contact { min-width: 160px; }
 .reg-about { max-width: 46ch; }
 .reg-about summary { cursor: pointer; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .reg-about p { margin: 6px 0 0; white-space: pre-line; overflow-wrap: anywhere; }
