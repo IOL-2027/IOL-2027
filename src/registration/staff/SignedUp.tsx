@@ -35,10 +35,13 @@ function EmailLink({ email }: { email: string }) {
   return <a href={`mailto:${email}`}>{email.slice(0, at)}<wbr />{email.slice(at)}</a>
 }
 
+/** Without the year, which is always the Olympiad's, and with the airport's code ("Suvarnabhumi Airport (BKK)") rather
+ *  than its name: so the whole table fits on a small laptop, its buttons too. */
 function TripCell({ trip }: { trip: Trip }) {
   if (!trip?.date) return <span className="reg-muted">Not entered yet</span>
-  const how = [trip.flight, trip.airport].filter(Boolean).join(', ') || (trip.transport === 'own' ? 'Own way' : '')
-  return <>{day(trip.date)}{trip.time && `, ${trip.time}`}{how && <small>{how}</small>}</>
+  const airport = trip.airport?.match(/\(([A-Z]{3})\)/)?.[1] ?? trip.airport
+  const how = [trip.flight, airport].filter(Boolean).join(', ') || (trip.transport === 'own' ? 'Own way' : '')
+  return <>{day(trip.date).replace(/ \d{4}$/, '')}{trip.time && `, ${trip.time}`}{how && <small>{how}</small>}</>
 }
 
 /** Where someone's photo is on its way to the website, with what can be done now. */
