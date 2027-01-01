@@ -532,6 +532,9 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-staff-form { margin: 0 0 28px; padding: 24px; border: 1px solid var(--reg-border); border-radius: var(--reg-radius); background: var(--reg-field-bg); }
 .reg-staff-form .reg-staff-subhead { margin-top: 0 !important; }
 .reg-staff-form > .reg-field { margin-top: 4px; }
+.reg-event-form > .reg-field { margin-top: 24px; }
+.reg-staff-form > .reg-hint + .reg-switch { margin-top: 16px; }
+.reg-bus-name { min-width: 72px; }
 .reg-staff-form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 24px; }
 .reg-staff-form .reg-section-error { margin-top: 16px; }
 .reg-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -1475,7 +1478,7 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-table-wrap:is([aria-label^='Jury'], [aria-label^='Volunteers ']) :is(th, td) { padding-inline: 12px; }
 .reg-table-wrap:is([aria-label^='Jury'], [aria-label^='Volunteers ']) .reg-contact { min-width: 160px; }
 .reg-about { max-width: 46ch; }
-.reg-about summary { cursor: pointer; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.reg-about summary { white-space: nowrap; cursor: pointer; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .reg-about p { margin: 6px 0 0; white-space: pre-line; overflow-wrap: anywhere; }
 .reg-contest-people { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .reg-table small.reg-contest-access { color: var(--reg-attn-text); font-weight: 700; }

@@ -260,7 +260,7 @@ export default function Badges() {
           {printable.length ? <>
             <a className="reg-btn reg-btn-primary" href={`/api/admin/badges/print?${query}&layout=shop`}><FileDown size={18} aria-hidden="true" />Print file for the print shop ({printable.length})</a>
             <a className="reg-btn reg-btn-secondary" href={`/api/admin/badges/print?${query}&layout=a4`}><FileDown size={18} aria-hidden="true" />A4 sheets, 4 per page</a>
-            {state !== 'printed' && <button type="button" className="reg-btn-link" onClick={() => void markPrinted()}><Check size={16} aria-hidden="true" />Mark these {printable.length} as printed</button>}
+            {state !== 'printed' && <button type="button" className="reg-btn-link" onClick={() => void markPrinted()}><Check size={16} aria-hidden="true" />{printable.length === 1 ? 'Mark this one as printed' : `Mark these ${printable.length} as printed`}</button>}
           </> : rows.length > 0 && <p className="reg-muted">No badges to print with these filters.</p>}
         </div>
         <p className="reg-hint">The print shop file has one page per side: each badge’s front, then its back, 10 × 14 cm with 3 mm bleed, to print double-sided. The A4 file has a sheet of backs after each sheet of fronts; print it double-sided, flipping on the long edge. Check the file, send it, then mark the badges as printed.</p>

@@ -71,7 +71,7 @@ Mandarin Hotel Bangkok images come from the hotel's official website.
 | Old portal address (`portal` target) | https://iol2027-portal.web.app | redirects to the development site's `/portal` since 30 Oct 2026; deployed by hand (`firebase deploy --only hosting:portal`), not by the workflows |
 | Pull request previews | posted as a PR comment | every PR (public website only), expires after 7 days |
 
-Custom domain: the website's address is `iol2027.ioling.org`. The IOL Board, which manages `ioling.org`, adds the DNS records Firebase gives for it (one A and one TXT record). The portal is part of the website (`/portal`), so one name is enough. Until the records are in, the name does not open this site. Once it does, set `PORTAL_URL=https://iol2027.ioling.org/portal` on the API, which says where links in emails point.
+Custom domain: the website's address is `iol2027.ioling.org`. It is already added to the Firebase site `iol2027`, and its ownership is confirmed. One DNS change is left for whoever manages `ioling.org` (the IOL Board, at Porkbun): for the host `iol2027`, remove the forward to `pixie.porkbun.com` and add a CNAME to `iol2027.web.app`. Firebase then makes the certificate by itself, which can take up to a day. The portal is part of the website (`/portal`), so one name is enough. Until then the name forwards to ioling.org and https://iol2027.web.app opens this site. Once the name works, set `PORTAL_URL=https://iol2027.ioling.org/portal` on the API, which says where links in emails point.
 
 ### Branches until registration opens (18 January 2027)
 
