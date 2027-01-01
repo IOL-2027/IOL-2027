@@ -12,7 +12,7 @@ You need:
 - the code from your email;
 - your own email address;
 - your passport, or your Thai ID card if you are a Thai national without a passport;
-- a clear, recent photo of your face, for the [Jury page](/people/jury) of this website;
+- a clear, recent photo of your face, for the [Jury page](/people/jury) of the IOL 2027 website;
 - your flights, once they are booked, unless you live in Thailand.
 
 Jury members must be 20 or over on 21 July 2027, the arrival day.
@@ -80,17 +80,19 @@ You see this step only if you bring an observer or ask for a single room. Save t
 
 The organisers meet people at the airport only. If you live in Thailand, tick **I currently live in Thailand**. Then there is nothing else to fill in here, and you make your own way to the hotel.
 
-If you do not live in Thailand, add your arrival and your departure once your flights are booked. You need both, even if you make your own way.
+![The question at the top of the Travel step](jury-thailand.webp)
+(1) Tick this if you live in Thailand
+
+If you do not live in Thailand, leave the box empty. Add your arrival and your departure once your flights are booked. You need both, even if you make your own way.
 
 1. Choose **Arrival**. Then choose **Airport pickup by the organisers** or **I will arrange my own transportation to the hotel**.
 2. Fill in the airport, the flight number and the time.
 3. Choose **Save changes**. Then choose **Departure** and do the same.
 
-![The Travel step](jury-travel.webp)
-(1) Tick this if you live in Thailand
-(2) Your arrival and your departure
-(3) The organisers’ pickup, or your own way
-(4) The flight
+![A flight in the Travel step](jury-flight.webp)
+(1) Your arrival and your departure
+(2) The organisers’ pickup, or your own way
+(3) The flight
 
 - The organisers’ airport pickup runs on 21 July 2027 and the drop-off on 28 July 2027, at Suvarnabhumi (BKK) and Don Mueang (DMK) only. We email you the exact times, and you can then see them in Travel too.
 - On other days or at other airports, choose **I will arrange my own transportation to the hotel**.

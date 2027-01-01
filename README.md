@@ -22,14 +22,12 @@ npm run build && npm run preview    # the website and the portal at /portal (dis
 
 - `/` — event landing page
 - `/about` — IOL format and purpose
-- `/thailand` — host destination and identity
-- `/programme` — working schedule and venues
-- `/explore` — cultural programme
-- `/people` — organising roles
+- `/thailand` — host destination and identity, with the Bangkok photos (`/explore` shows the same page)
+- `/programme` — schedule and venues; `/event-guide/accommodation`, `/event-guide/transportation`, `/event-guide/guidebook`
+- `/gallery` — photos and videos; the content team adds more in the portal
 - `/people/committee` — official Thai committee and subcommittee roster
-- `/people/jury` — jury (placeholder)
-- `/people/problem-committee` — shows the Jury page (the jury and the Problem Committee are the same people)
-- `/news` — chronological announcements
+- `/people/jury`, `/people/volunteers` — the people and the text come from the portal (Jury page and Volunteers page in the back office); `/people/problem-committee` shows the Jury page (the jury and the Problem Committee are the same people)
+- `/sponsors` — appears on 1 March 2027 (see Hosting)
 - `/registration` — how to register, who can register, key dates, working languages, and the button to the registration portal
 - `/docs` (also `/help`) — guides for the people who take part: `/docs/national-representatives`, `/docs/jury`, `/docs/volunteers`, and questions and answers at `/docs/faq` (also `/faq`). The staff's guides are not on the website
 - `/registration/team-leader`, `/registration/check-in` — old addresses; they forward to the portal (or show `/registration` before it opens)
@@ -39,7 +37,6 @@ Registration portal routes (all under `/portal`, served by `portal/index.html`; 
 - `/portal` — sign in, or create a Team Leader account with an invitation code (`?invite=CODE` fills it in; `?step=travel` opens a step after sign-in)
 - `/portal/staff` — organiser sign-in (no invitation-code option); every role lands on what it may see
 - `/portal/check-in` — badge scanner for check-in staff, registration admins and super admins: allow the camera, choose the checkpoint, start scanning. Badges are only scanned here; their QR holds a bare code, so a phone's camera app has nothing to open
-- `/resources` — source and editorial notes
 
 ## Content sources
 
@@ -80,22 +77,23 @@ development  ──merge──▶  prelaunch  ──PR──▶  main (public si
 ```
 
 - `development` is the full system, registration included. Build features here, and start new branches from `development`, never from `main`.
-- Registration stays closed on the public website because of how it is **built**, not because of its code: the workflow that deploys `main` (`.github/workflows/firebase-hosting-merge.yml`) builds with `VITE_REGISTRATION_OPEN=false`, and so do pull-request previews into `main`. `src/launch.ts` reads that setting, and the website then shows no link to the portal. The portal itself is deployed from `development` until launch (it is the test environment and says so); a portal built with `VITE_REGISTRATION_OPEN=false` only says that registration opens on 18 January 2027. Every other build, including local development, has registration open.
+- Since 9 November 2026 the public website shows everything, the registration portal included, because the IOL committee asked to review the whole site. Both sites use the same API and database, which are the test system until registration opens. What has to be done before then is in the handover document 01 (delete the test registrations, revoke the test codes, set `EXPOSE_DEV_CODES=false` on the API).
 - `prelaunch` carries the same code as `development`; it is the staging step before the public site.
 - To publish public-site changes: merge `development` into `prelaunch`, then open a PR from `prelaunch` to `main` and check its preview. Do not commit to `main` directly.
-- The placeholder pages (People, Sponsors, and the sponsor block on the home page) are hidden the same way, with `VITE_SHOW_PLACEHOLDER_PAGES=false`; their addresses show the not-found page on the public site. The Gallery has been public since 29 Oct 2026.
-- To see the public website locally: `VITE_REGISTRATION_OPEN=false VITE_SHOW_PLACEHOLDER_PAGES=false npm run build && npm run preview`.
+- Two build settings, read in `src/launch.ts`, hide parts again. With `VITE_REGISTRATION_OPEN=false` the website has no link to the portal, and the portal only says that registration opens on 18 January 2027. With `VITE_SHOW_PLACEHOLDER_PAGES=false` the People and Sponsors pages show the not-found page. To use one, add it under `env:` at the build step of `firebase-hosting-merge.yml` (the public site) and `firebase-hosting-pull-request.yml` (previews).
+- To see the website that way locally: `VITE_REGISTRATION_OPEN=false VITE_SHOW_PLACEHOLDER_PAGES=false npm run build && npm run preview`.
 - The Sponsors page, its menu links and the sponsor block on the home page appear by themselves on 1 March 2027, Bangkok time, on every site; nothing has to be deployed on the day. To show them on another day, change `sponsorsFrom` in `src/launch.ts` and deploy.
-- When registration opens (or a placeholder section is ready): delete its `VITE_...` line from `firebase-hosting-merge.yml` and from `firebase-hosting-pull-request.yml`, then merge as usual. To publish one placeholder section while the others wait, take it out of `placeholderSections` in `src/App.tsx` instead.
 
 ## Guides and FAQ
 
 The pages under `/docs` are written in `src/guides/*.md`; `src/guides/parse.ts` explains the few marks they use. To change a text, edit the file and deploy. Every button name in bold is the name in the portal, so change it in the guide too when a button or a date changes.
 
-The Word version for national representatives is built from the same file:
+The Word versions are built from the same files:
 
 ```bash
 python scripts/guide-docx.py national-representatives IOL2027-national-representative-guide.docx --pdf
+python scripts/guide-docx.py jury IOL2027-jury-guide.docx --pdf
+python scripts/guide-docx.py volunteers IOL2027-volunteer-guide.docx --pdf
 ```
 
 It needs `python-docx` and Pillow, and Word on Windows (with `pywin32`) to work out the page numbers; look through the PDF before sending the document. Word documents and PDFs are not committed.

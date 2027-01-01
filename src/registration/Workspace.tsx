@@ -603,7 +603,7 @@ export default function Workspace({ delegationId, onSessionEnd, onName, staff, s
     const extra = namedObservers > d.numberOfObservers
     const names = observerRecords.map((m) => m.badgeName || m.displayName).join(', ')
     const chosen = `${d.numberOfObservers} ${d.numberOfObservers === 1 ? 'observer' : 'observers'}`
-    needs('people', extra && proofIn
+    needs('people', extra && proofIn && !staff
       ? `Observers: ${chosen} paid for, ${namedObservers} in ${peopleTitle} (${names}). Remove the extra one in ${peopleTitle}, or email the organisers to add one`
       : extra
         ? `Observers: ${d.numberOfObservers ? chosen : 'none'} chosen in ${setupTitle}, but ${names} ${namedObservers === 1 ? 'is' : 'are'} in ${peopleTitle}. Remove ${namedObservers - d.numberOfObservers === 1 ? 'the extra one' : 'the extra ones'} in ${peopleTitle}, or choose the observer again in ${setupTitle}`
@@ -1537,8 +1537,8 @@ export default function Workspace({ delegationId, onSessionEnd, onName, staff, s
   // What can still change after submitting, and until when (review of 27 Nov 2026: "the change deadline" named no date).
   const [theDetails, theTravel] = country ? ['people’s details', 'flights'] : ['your details', 'your travel']
   const changeUntil = !ev.peopleLocked ? `You can still change ${theDetails} until ${longDate(ev.peopleDeadline)}, and ${theTravel} until ${longDate(ev.travelDeadline)}.`
-    : !ev.travelLocked ? `You can still change ${theTravel} until ${longDate(ev.travelDeadline)}. To change ${theDetails} now, email the organisers.`
-    : `To change ${theDetails} or ${theTravel} now, email the organisers.`
+    : !ev.travelLocked ? `You can still change ${theTravel} until ${longDate(ev.travelDeadline)}.${staff ? '' : ` To change ${theDetails} now, email the organisers.`}`
+    : staff ? '' : `To change ${theDetails} or ${theTravel} now, email the organisers.`
   // Submitting is the last step of the registration, done on this page.
   const submitStep: TrackStep = {
     key: 'submit', title: 'Submit registration', state: submitted ? 'done' : ready ? 'next' : 'waiting', label: submitted ? 'Done' : ready ? 'Next' : statusLabel.waiting,
@@ -1919,8 +1919,8 @@ export default function Workspace({ delegationId, onSessionEnd, onName, staff, s
         {activeId === 'people' && peopleClosed && <p className="reg-hint">Details closed on {longDate(ev.peopleDeadline)}. To change someone’s details now, email the organisers at <a href="mailto:iol2027.th@gmail.com">iol2027.th@gmail.com</a>.</p>}
         {activeId === 'people' && !canAdd && !peopleClosed && kind !== 'volunteer' && <p className="reg-hint">{placesLeft.observer < 0 || placesLeft.contestant < 0
           // More people than chosen: an observer taken off in the first step after being added (recheck of 30 Nov 2026).
-          ? <>More people here than chosen in {setupTitle}. Remove the extra one, or change {setupTitle}{proofIn ? ' (email the organisers, now that the proof of payment is in)' : ''}.</>
-          : <>Everyone is in: {country ? `four contestants for each team, the Team Leaders and ${d.numberOfObservers === 1 ? 'the observer' : d.numberOfObservers ? `the ${d.numberOfObservers} observers` : 'no observers'} chosen in ${setupTitle}` : 'you, and your observer if you bring one'}. To add someone, change {setupTitle} (before the proof of payment), or email the organisers.</>}</p>}
+          ? <>More people here than chosen in {setupTitle}. Remove the extra one, or change {setupTitle}{proofIn && !staff ? ' (email the organisers, now that the proof of payment is in)' : ''}.</>
+          : <>Everyone is in: {country ? `four contestants for each team, the Team Leaders and ${d.numberOfObservers === 1 ? 'the observer' : d.numberOfObservers ? `the ${d.numberOfObservers} observers` : 'no observers'} chosen in ${setupTitle}` : 'you, and your observer if you bring one'}. To add someone, change {setupTitle}{staff ? '.' : ' (before the proof of payment), or email the organisers.'}</>}</p>}
         {activeId === 'people' && canAdd && country && <p className="reg-hint">Still to add: {listNames([placesLeft.team_leader > 0 && `${placesLeft.team_leader} ${placesLeft.team_leader === 1 ? 'Team Leader' : 'Team Leaders'}`, placesLeft.contestant > 0 && `${placesLeft.contestant} ${placesLeft.contestant === 1 ? 'contestant' : 'contestants'}`, placesLeft.observer > 0 && `${placesLeft.observer} ${placesLeft.observer === 1 ? 'observer' : 'observers'}`].filter((x): x is string => Boolean(x)))}.</p>}
         {activeId === 'travel' && <p className="reg-hint">Add each flight once it is booked. People on different flights? Add an arrival or departure for each flight, and tick who is on it.</p>}
         <RecordList key={activeId} records={sectionRecords} currentId={currentRecord?.id} toneOf={groupTone} onChoose={chooseRecord} onRemove={removeFor} busy={busy} reveal={revealed} savedFrom={savedFrom}
@@ -2406,7 +2406,7 @@ export default function Workspace({ delegationId, onSessionEnd, onName, staff, s
                   <Clock size={20} aria-hidden="true" />
                   <p className="reg-info-label">Flights deadline</p>
                   <p className="reg-info-fact">{ev.travelLocked ? `Closed on ${longDate(ev.travelDeadline)}` : `Until ${longDate(ev.travelDeadline)}`}</p>
-                  <p>{ev.travelLocked ? 'To change a flight now, email the organisers.' : 'Add and change flights until then, so the transport team can plan pickups and buses.'}</p>
+                  <p>{ev.travelLocked ? (staff ? 'You can still change a flight for them.' : 'To change a flight now, email the organisers.') : 'Add and change flights until then, so the transport team can plan pickups and buses.'}</p>
                 </li>}
               </ul>
             </Card>

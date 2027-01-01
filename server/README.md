@@ -18,24 +18,24 @@ Database: database `iol2027` on Cloud SQL instance `research-trend-analysis:asia
 
 ## Local setup
 
-1. Copy `.env.example` to `.env` and set `DATABASE_URL`. Either run Postgres locally (`docker compose up -d postgres`) or reach the Cloud SQL database through the proxy:
+1. Run Postgres locally (`docker compose up -d postgres`), copy `.env.example` to `.env` and set `DATABASE_URL` to it. The real database on Cloud SQL is reached through a proxy, for migrations and for looking at the data, never for trying things out:
 
    ```sh
    cloud-sql-proxy research-trend-analysis:asia-southeast1:papertrend-pg --port 55432 --gcloud-auth
    ```
 
-2. Create or update the tables, then load the test accounts:
+2. Create or update the tables, then load the test accounts, in the local database:
 
    ```sh
    npm run db:migrate
    TEST_ACCOUNT_PASSWORD=... npm run db:seed-test
    ```
 
-   `db:migrate` applies `schema.sql` and then every new file in `migrations/`. `db:seed-test` only touches test data (`@iol2027.test` accounts, the staff accounts, which sign in with a username such as `finance`, `TEST` invite codes and countries, and accounts made with those codes), so it is safe to rerun to reset it; that includes putting the demo Team Leader (Demoland) back at the start. Add `DEMO_LEADER_EMAIL=<real inbox>` to have the demo's emails delivered (docs/ROLES.md). The shared password is in Secret Manager: `gcloud secrets versions access latest --secret=iol2027-test-account-password --project=iol2027`.
+   `db:migrate` applies `schema.sql` and then every new file in `migrations/`. `db:seed-test` only touches test data (`@iol2027.test` accounts, the staff accounts, which sign in with a username such as `finance`, `TEST` invite codes and countries, and accounts made with those codes), so it can be rerun to reset them; that includes putting the demo Team Leader (Demoland) back at the start. **Never run it, or the tests, against the real database:** it would delete the registrations made with test codes and set every staff account back to one shared password (docs/ROLES.md). Add `DEMO_LEADER_EMAIL=<real inbox>` to have the demo's emails delivered (docs/ROLES.md). Choose any password for `TEST_ACCOUNT_PASSWORD`; the real staff accounts have their own, in Secret Manager as `iol2027-staff-passwords`.
 
 3. Start the API with `npm run dev:api` and the site with `npm run dev`.
 
-Without `GMAIL_USER` and `GMAIL_APP_PASSWORD` (or a Resend key), emails are recorded as "queued" and not sent. Set `EXPOSE_DEV_CODES=true` to have the API return email verification codes so the sign-up flow can be tested. Never set it on the public deployment.
+Without `GMAIL_USER` and `GMAIL_APP_PASSWORD` (or a Resend key), emails are recorded as "queued" and not sent. Set `EXPOSE_DEV_CODES=true` to have the API return email verification codes so the sign-up flow can be tested. It is also on for the real API while the system is being tested, and has to be `false` from the day registration opens.
 
 ## Tests
 
@@ -55,15 +55,24 @@ From the repository root (the root `Dockerfile` builds the static site; the API 
 ```sh
 gcloud builds submit --config server/cloudbuild.yaml --substitutions=_TAG=$(git rev-parse --short HEAD) --project iol2027 --region asia-southeast1
 gcloud run deploy iol2027-api --project iol2027 --region asia-southeast1 \
+  --image asia-southeast1-docker.pkg.dev/iol2027/registration/api:<tag>
+```
+
+Settings and secrets stay from one deployment to the next. To change one setting, use `gcloud run services update iol2027-api --project iol2027 --region asia-southeast1 --update-env-vars NAME=value`. Do not use `--set-env-vars` on the running service: it removes every setting that is not in the command.
+
+Only to create the service anew, for example in another project, give all of them (these are the values in use on 1 January 2027):
+
+```sh
+gcloud run deploy iol2027-api --project iol2027 --region asia-southeast1 \
   --image asia-southeast1-docker.pkg.dev/iol2027/registration/api:<tag> \
   --service-account iol2027-api@iol2027.iam.gserviceaccount.com \
   --add-cloudsql-instances research-trend-analysis:asia-southeast1:papertrend-pg \
   --set-secrets DATABASE_URL=iol2027-database-url:latest,GMAIL_APP_PASSWORD=iol2027-gmail-app-password:latest,BADGE_SIGNING_KEY=iol2027-badge-signing-key:latest \
-  --set-env-vars NODE_ENV=production,UPLOAD_BUCKET=iol2027-registration-uploads,EXPOSE_DEV_CODES=true,DB_POOL_MAX=5,PORTAL_URL=https://iol2027-dev.web.app/portal,GMAIL_USER=iol2027.th@gmail.com,EMAIL_REPLY_TO=iol2027.th@gmail.com,JOBS_AUDIENCE=https://iol2027-api-lbqmxvdgoa-as.a.run.app,JOBS_INVOKER=iol2027-scheduler@iol2027.iam.gserviceaccount.com \
-  --allow-unauthenticated --min-instances 0 --max-instances 2 --memory 512Mi
+  --set-env-vars NODE_ENV=production,UPLOAD_BUCKET=iol2027-registration-uploads,EXPOSE_DEV_CODES=true,DB_POOL_MAX=5,PORTAL_URL=https://iol2027.web.app/portal,GMAIL_USER=iol2027.th@gmail.com,EMAIL_REPLY_TO=iol2027.th@gmail.com,JOBS_AUDIENCE=https://iol2027-api-lbqmxvdgoa-as.a.run.app,JOBS_INVOKER=iol2027-scheduler@iol2027.iam.gserviceaccount.com \
+  --allow-unauthenticated --min-instances 0 --max-instances 2 --memory 1Gi
 ```
 
-The API is reached through each website's Firebase rewrite (`/api/**`), so it shares the portal's origin (`/portal`) and its `__session` cookie. `PORTAL_URL` is where links in emails point: set it to `https://iol2027.ioling.org/portal` once that name opens the site. Run `npm run db:migrate` (through the proxy) before deploying code that needs a new migration. Email goes out from iol2027.th@gmail.com through Gmail when `GMAIL_USER` and `GMAIL_APP_PASSWORD` (secret `iol2027-gmail-app-password`) are set, as they are on the dev server. Addresses ending in `.test` are never sent. `BADGE_SIGNING_KEY` (secret `iol2027-badge-signing-key`) derives each badge's QR secret, so the same QR can be drawn again for printed badges; changing it makes every issued QR unreadable until it is reissued. Environment and secrets set with `gcloud run services update` stay on later deploys. See [docs/EMAIL_SETUP.md](../docs/EMAIL_SETUP.md).
+The API is reached through each website's Firebase rewrite (`/api/**`), so it shares the portal's origin (`/portal`) and its `__session` cookie. `PORTAL_URL` is where links in emails point: set it to `https://iol2027.ioling.org/portal` once that name opens the site. Run `npm run db:migrate` (through the proxy) before deploying code that needs a new migration. Email goes out from iol2027.th@gmail.com through Gmail when `GMAIL_USER` and `GMAIL_APP_PASSWORD` (secret `iol2027-gmail-app-password`) are set, as they are on the real API. Addresses ending in `.test` are never sent. `BADGE_SIGNING_KEY` (secret `iol2027-badge-signing-key`) derives each badge's QR secret, so the same QR can be drawn again for printed badges; changing it makes every issued QR unreadable until it is reissued. See [docs/EMAIL_SETUP.md](../docs/EMAIL_SETUP.md).
 
 ## Scheduled work
 

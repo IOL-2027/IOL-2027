@@ -79,7 +79,7 @@ The form is about the photos, videos and personal data of IOL 2027.
 (2) Upload it once it is signed
 (3) Your answer
 
-If you do not consent, your badge has a red strip, so that our photographers leave you out. Your photo is then not shown on this website either.
+If you do not consent, your badge has a red strip, so that our photographers leave you out. Your photo is then not shown on the IOL 2027 website either.
 
 # Submit {#submit}
 
