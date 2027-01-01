@@ -197,8 +197,8 @@ export function SlidesPanel() {
               </div>
               <div className="reg-content-actions">
                 <button type="button" className="reg-btn reg-btn-secondary reg-btn-small" onClick={() => { setEditing(slide.id); setDone('') }}><Pencil size={15} aria-hidden="true" />Change</button>
-                <button type="button" className="reg-btn reg-btn-secondary reg-btn-small" disabled={index === 0} onClick={() => void move(index, -1)} aria-label={`Move “${slide.title}” up`}><ArrowUp size={15} aria-hidden="true" />Up</button>
-                <button type="button" className="reg-btn reg-btn-secondary reg-btn-small" disabled={index === slides.length - 1} onClick={() => void move(index, 1)} aria-label={`Move “${slide.title}” down`}><ArrowDown size={15} aria-hidden="true" />Down</button>
+                <button type="button" className="reg-btn reg-btn-secondary reg-btn-small" disabled={index === 0} onClick={() => void move(index, -1)} aria-label={`Up: move “${slide.title}”`}><ArrowUp size={15} aria-hidden="true" />Up</button>
+                <button type="button" className="reg-btn reg-btn-secondary reg-btn-small" disabled={index === slides.length - 1} onClick={() => void move(index, 1)} aria-label={`Down: move “${slide.title}”`}><ArrowDown size={15} aria-hidden="true" />Down</button>
                 <button type="button" className="reg-btn reg-btn-secondary reg-btn-small" onClick={() => void act(() => { const form = new FormData(); form.set('published', String(!slide.published)); return api(`/api/content/slides/${slide.id}`, { method: 'PATCH', form }) }, slide.published ? 'Slide hidden.' : 'Slide shown.')}>
                   {slide.published ? <><EyeOff size={15} aria-hidden="true" />Hide</> : <><Eye size={15} aria-hidden="true" />Show</>}
                 </button>

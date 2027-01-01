@@ -9,8 +9,8 @@ Roles, permissions and the test accounts are described in [docs/ROLES.md](../doc
 | | Site | API |
 | --- | --- | --- |
 | Local | `npm run dev` → http://localhost:5180 | `npm run dev:api` → http://localhost:4000 (Vite proxies `/api`) |
-| Development | https://iol2027-dev.web.app | Cloud Run `iol2027-api` (asia-southeast1), reached through the Firebase rewrite `/api/**` on the dev target only |
-| Public site | https://iol2027.web.app | None yet. The portal shows "Registration opens on 18 January 2027". |
+| Development | https://iol2027-dev.web.app | Cloud Run `iol2027-api` (asia-southeast1), reached through the Firebase rewrite `/api/**` |
+| Public site | https://iol2027.ioling.org (Firebase's own name for it: https://iol2027.web.app) | The same Cloud Run service and database, through the same rewrite |
 
 The site and API always share an origin, so the session cookie needs no CORS. Firebase Hosting only forwards a cookie named `__session`, which is why the session cookie has that name.
 
@@ -31,7 +31,7 @@ Database: database `iol2027` on Cloud SQL instance `research-trend-analysis:asia
    TEST_ACCOUNT_PASSWORD=... npm run db:seed-test
    ```
 
-   `db:migrate` applies `schema.sql` and then every new file in `migrations/`. `db:seed-test` only touches test data (`@iol2027.test` accounts, the staff test accounts at `@iol2027.web.app`, `TEST` invite codes and countries, and accounts made with those codes), so it is safe to rerun to reset it; that includes putting the demo Team Leader (Demoland) back at the start. Add `DEMO_LEADER_EMAIL=<real inbox>` to have the demo's emails delivered (docs/ROLES.md). The shared password is in Secret Manager: `gcloud secrets versions access latest --secret=iol2027-test-account-password --project=iol2027`.
+   `db:migrate` applies `schema.sql` and then every new file in `migrations/`. `db:seed-test` only touches test data (`@iol2027.test` accounts, the staff accounts, which sign in with a username such as `finance`, `TEST` invite codes and countries, and accounts made with those codes), so it is safe to rerun to reset it; that includes putting the demo Team Leader (Demoland) back at the start. Add `DEMO_LEADER_EMAIL=<real inbox>` to have the demo's emails delivered (docs/ROLES.md). The shared password is in Secret Manager: `gcloud secrets versions access latest --secret=iol2027-test-account-password --project=iol2027`.
 
 3. Start the API with `npm run dev:api` and the site with `npm run dev`.
 
@@ -63,7 +63,7 @@ gcloud run deploy iol2027-api --project iol2027 --region asia-southeast1 \
   --allow-unauthenticated --min-instances 0 --max-instances 2 --memory 512Mi
 ```
 
-The API is reached through the development website's Firebase rewrite (`/api/**` on https://iol2027-dev.web.app), so it shares the portal's origin (`/portal`) and its `__session` cookie; the public website has no API behind it yet. `PORTAL_URL` is where links in emails point. Run `npm run db:migrate` (through the proxy) before deploying code that needs a new migration. Email goes out from iol2027.th@gmail.com through Gmail when `GMAIL_USER` and `GMAIL_APP_PASSWORD` (secret `iol2027-gmail-app-password`) are set, as they are on the dev server. Addresses ending in `.test` are never sent. `BADGE_SIGNING_KEY` (secret `iol2027-badge-signing-key`) derives each badge's QR secret, so the same QR can be drawn again for printed badges; changing it makes every issued QR unreadable until it is reissued. Environment and secrets set with `gcloud run services update` stay on later deploys. See [docs/EMAIL_SETUP.md](../docs/EMAIL_SETUP.md).
+The API is reached through each website's Firebase rewrite (`/api/**`), so it shares the portal's origin (`/portal`) and its `__session` cookie. `PORTAL_URL` is where links in emails point: set it to `https://iol2027.ioling.org/portal` once that name opens the site. Run `npm run db:migrate` (through the proxy) before deploying code that needs a new migration. Email goes out from iol2027.th@gmail.com through Gmail when `GMAIL_USER` and `GMAIL_APP_PASSWORD` (secret `iol2027-gmail-app-password`) are set, as they are on the dev server. Addresses ending in `.test` are never sent. `BADGE_SIGNING_KEY` (secret `iol2027-badge-signing-key`) derives each badge's QR secret, so the same QR can be drawn again for printed badges; changing it makes every issued QR unreadable until it is reissued. Environment and secrets set with `gcloud run services update` stay on later deploys. See [docs/EMAIL_SETUP.md](../docs/EMAIL_SETUP.md).
 
 ## Scheduled work
 

@@ -146,8 +146,9 @@ export function registerBadgeRoutes(app, { signedIn }) {
     const row = (await query('SELECT id, member_id, staff_id FROM badge_credentials WHERE id = $1', [req.params.badgeId])).rows[0]
     if (!row) throw new HttpError(404, 'Badge not found.')
     const { credential } = await issueBadge(requireDb(), { memberId: row.member_id, staffId: row.staff_id })
-    await insertAudit(requireDb(), { actorAccountId: req.user.id, eventType: 'badge_new_qr', entityType: 'badge', entityId: credential.id })
-    res.json({ badge: listed((await badgeRows('b.id = $1', [credential.id])).rows[0]) })
+    const badge = listed((await badgeRows('b.id = $1', [credential.id])).rows[0])
+    await insertAudit(requireDb(), { actorAccountId: req.user.id, delegationId: badge.delegationId, eventType: 'badge_new_qr', entityType: 'badge', entityId: credential.id, details: { name: badge.name } })
+    res.json({ badge })
   }))
 
   /* Staff, guides, volunteers and guests ---------------------------- */
@@ -183,7 +184,7 @@ export function registerBadgeRoutes(app, { signedIn }) {
       `UPDATE event_staff SET full_name = $1, badge_name = $2, category = $3, assignment = $4, email = $5, updated_at = now() WHERE id = $6`,
       [p.fullName, p.badgeName, p.category, p.assignment, p.email, current.id],
     )
-    await insertAudit(requireDb(), { actorAccountId: req.user.id, eventType: 'event_staff_updated', entityType: 'event_staff', entityId: current.id })
+    await insertAudit(requireDb(), { actorAccountId: req.user.id, eventType: 'event_staff_updated', entityType: 'event_staff', entityId: current.id, details: { name: p.fullName } })
     res.json({ badge: listed((await badgeRows(`b.kind = 'staff' AND b.holder_id = $1`, [current.id])).rows[0]) })
   }))
 

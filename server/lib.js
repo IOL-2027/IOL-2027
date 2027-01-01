@@ -75,6 +75,13 @@ export function optionalNumber(value) {
   return number
 }
 
+/**
+ * What a trip's pickup is planned for. Saved beside the plan (loc_planned_for), so a flight changed afterwards is seen
+ * and the old pickup time is not sent out as if it still fitted. `tr` is travel_records.
+ */
+export const TRIP_NOW = `concat_ws('|', tr.transport, tr.travel_point, tr.flight_service_number, tr.local_date, tr.local_time)`
+export const PLAN_OUTDATED = `(tr.loc_planned_for IS NOT NULL AND tr.loc_planned_for <> ${TRIP_NOW})`
+
 export const isEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
 export const hashToken = (token) => crypto.createHash('sha256').update(token).digest('hex')
 const toCamel = (value) => value.replace(/_([a-z])/g, (_match, char) => char.toUpperCase())

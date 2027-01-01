@@ -14,6 +14,8 @@ type PersonRow = {
 type WelfareRow = {
   id: string; displayName: string; role: string; countryTerritory: string; genderForRoomAllocation: string | null
   diet: string[] | null; foodAllergyNotes: string | null; medicalAccessibilityNotes: string | null; contestAccessNotes: string | null; mobileWhatsapp: string | null; roomTypePreference: string | null
+  /** A volunteer who said they do not need a hotel room. */
+  noRoom?: boolean
 }
 
 
@@ -42,7 +44,7 @@ export function Countries({ onOpen }: { onOpen?: (delegationId: string) => void 
               <td>{d.people}</td>
               <td>{human(d.registrationStatus)}{d.submittedAt && <small>{day(d.submittedAt)}</small>}</td>
               <td>{paymentLabel(d.paymentStatus)}</td>
-              {onOpen && <td><button type="button" className="reg-btn-link" onClick={() => onOpen(d.id)}>Open<span className="reg-visually-hidden"> {d.countryTerritory}</span> <ArrowRight size={16} aria-hidden="true" /></button></td>}
+              {onOpen && <td><button type="button" className="reg-btn-link" onClick={() => onOpen(d.id)}>Open<span className="reg-visually-hidden"> {d.kind && d.kind !== 'country' ? d.nationalRepresentativeName || d.teamLeaderEmail : d.countryTerritory}</span> <ArrowRight size={16} aria-hidden="true" /></button></td>}
             </tr>
           ))}</tbody>
         </TableWrap>
@@ -115,7 +117,7 @@ export function People({ onOpen }: { onOpen?: (delegationId: string) => void }) 
                 ? <span className="reg-chip is-attention" title={p.missingDetails.join(', ')}><CircleAlert size={13} aria-hidden="true" />{p.missingDetails.length} missing<span className="reg-visually-hidden">: {p.missingDetails.join(', ')}</span></span>
                 : <span className="reg-chip is-ok"><Check size={13} strokeWidth={3} aria-hidden="true" />Complete</span>}</td>}
               {consentInUse && <td>{p.needsGuardianConsent ? (p.hasGuardianConsent ? 'Uploaded' : <strong className="reg-attn-text">Needed</strong>) : 'Not needed'}</td>}
-              {onOpen && <td><button type="button" className="reg-btn-link" onClick={() => onOpen(p.delegationId)}>Open<span className="reg-visually-hidden"> {p.countryTerritory}</span> <ArrowRight size={16} aria-hidden="true" /></button></td>}
+              {onOpen && <td><button type="button" className="reg-btn-link" onClick={() => onOpen(p.delegationId)}>Open<span className="reg-visually-hidden"> the registration of {['jury', 'volunteer'].includes(p.role) ? p.displayName : p.countryTerritory}</span> <ArrowRight size={16} aria-hidden="true" /></button></td>}
             </tr>
           ))}</tbody>
         </TableWrap>
@@ -125,25 +127,30 @@ export function People({ onOpen }: { onOpen?: (delegationId: string) => void }) 
 }
 
 export function Welfare() {
-  const { data, error } = useLoad<{ people: WelfareRow[]; requests: { countryTerritory: string; welfareNote: string }[] }>('/api/admin/welfare')
+  const { data, error } = useLoad<{ people: WelfareRow[]; requests: { id: string; registration: string; welfareNote: string }[] }>('/api/admin/welfare')
   const [onlyNotes, setOnlyNotes] = useState(false)
-  const rows = (data?.people ?? []).filter((p) => !onlyNotes || hasWelfareNotes(p))
+  const [search, setSearch] = useState('')
+  const term = search.trim().toLowerCase()
+  const rows = (data?.people ?? []).filter((p) => (!onlyNotes || hasWelfareNotes(p)) && (!term || `${p.displayName} ${p.countryTerritory}`.toLowerCase().includes(term)))
   // What they ticked, with the details they wrote under it. A dash: they have not answered yet.
   const food = (p: WelfareRow) => specialDiet(p).join(', ') || (p.diet?.length ? 'No special diet' : p.foodAllergyNotes ? '' : '—')
   return (
-    <Panel id="welfare" title="Welfare" intro="Food, medical and accessibility information for everyone, their phone for the WhatsApp groups, and any room requests from national representatives. Everyone’s emergency contact is their Team Leader. Passport data is not shown here.">
+    <Panel id="welfare" title="Welfare" intro="Food, medical and accessibility information for everyone, their phone for the WhatsApp groups, and any requests made with a registration. A team’s emergency contact is its Team Leader. Passport data is not shown here.">
       <div className="reg-filter-bar">
+        <FilterField id="welfare-search" label="Name or country">
+          <input id="welfare-search" className="reg-control reg-control-compact" type="search" value={search} onChange={(e) => setSearch(e.target.value)} />
+        </FilterField>
         <label className="reg-check reg-filter-check"><input type="checkbox" checked={onlyNotes} onChange={(e) => setOnlyNotes(e.target.checked)} /><span>Only people with food or medical notes</span></label>
       </div>
       <Problem message={error} />
       {data && data.requests.length > 0 && <>
-        <h3 className="reg-staff-subhead">Requests from national representatives</h3>
+        <h3 className="reg-staff-subhead">Room and welfare requests</h3>
         <ul className="reg-export-list reg-requests">
-          {data.requests.map((r) => <li key={r.countryTerritory}><div><strong>{r.countryTerritory}</strong><span>{r.welfareNote}</span></div></li>)}
+          {data.requests.map((r) => <li key={r.id}><div><strong>{r.registration}</strong><span>{r.welfareNote}</span></div></li>)}
         </ul>
         <h3 className="reg-staff-subhead">Everyone</h3>
       </>}
-      {data && <TableWrap label="Welfare">
+      {data && rows.length === 0 ? <Note>Nobody matches these filters.</Note> : data && <TableWrap label="Welfare">
         <thead><tr><th scope="col">Person</th><th scope="col">Country</th><th scope="col">Food</th><th scope="col">Medical / access</th><th scope="col">Phone (WhatsApp)</th><th scope="col">Rooming</th></tr></thead>
         <tbody>{rows.map((p) => (
           <tr key={p.id}>
@@ -151,7 +158,7 @@ export function Welfare() {
             <td>{food(p)}{p.foodAllergyNotes && <small>{p.foodAllergyNotes}</small>}</td>
             <td>{p.medicalAccessibilityNotes ?? (p.contestAccessNotes ? null : '—')}{p.contestAccessNotes && <small>Contests: {p.contestAccessNotes}</small>}</td>
             <td>{p.mobileWhatsapp ?? '—'}</td>
-            <td>{p.genderForRoomAllocation ?? 'Gender not given'}{p.roomTypePreference && <small>{p.roomTypePreference === 'single' ? 'Single room' : p.roomTypePreference === 'shared' ? 'Shares a twin room' : p.roomTypePreference}</small>}</td>
+            <td>{p.genderForRoomAllocation ?? 'Gender not given'}{p.noRoom ? <small>No hotel room needed</small> : p.roomTypePreference && <small>{p.roomTypePreference === 'single' ? 'Single room' : p.roomTypePreference === 'shared' ? 'Shares a twin room' : p.roomTypePreference}</small>}</td>
           </tr>
         ))}</tbody>
       </TableWrap>}

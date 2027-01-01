@@ -3,8 +3,8 @@
   "rep-account.webp": [1071, 2015],
   "rep-verify.webp": [1071, 1350],
   "rep-start.webp": [2200, 1944],
-  "rep-main-contact.webp": [1627, 1255],
-  "rep-number.webp": [1627, 1338],
+  "rep-main-contact.webp": [1627, 2142],
+  "rep-leader.webp": [1627, 737],
   "rep-rooms.webp": [1627, 2209],
   "rep-transfer.webp": [1627, 1595],
   "rep-proof.webp": [1627, 1430],
@@ -18,9 +18,12 @@
   "rep-answers.webp": [1627, 1472],
   "rep-submit.webp": [1627, 1422],
   "rep-badge.webp": [1294, 884],
-  "jury-room.webp": [1627, 2356],
-  "jury-photo.webp": [859, 1203],
-  "jury-consent.webp": [1627, 1647],
-  "volunteer-room.webp": [1627, 1658],
-  "volunteer-consent.webp": [1627, 1647]
+  "jury-details.webp": [1627, 1387],
+  "jury-photo.webp": [1549, 902],
+  "jury-room.webp": [1627, 2002],
+  "jury-travel.webp": [1627, 3176],
+  "jury-consent.webp": [1627, 1811],
+  "volunteer-room.webp": [1627, 1435],
+  "volunteer-travel.webp": [1627, 649],
+  "volunteer-consent.webp": [1627, 1811]
 }

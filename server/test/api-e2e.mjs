@@ -1,7 +1,7 @@
 // End-to-end API checks against a running server. usage: BASE=http://localhost:4000 PW=... node api-test.mjs
 import fs from 'node:fs'
 import { consentFormKind } from '../consent-pdf.js'
-import { buildConsentFormsEmail } from '../email.js'
+import { buildConsentFormsEmail, buildPickupEmail, buildRegistrationSubmittedEmail } from '../email.js'
 const BASE = process.env.BASE ?? 'http://localhost:4000'
 const PW = process.env.PW
 let pass = 0, fail = 0
@@ -587,6 +587,17 @@ check('the incomplete list shows the jury member, not the submitted volunteer', 
   check('the consent forms are emailed again when an observer joins', forms.length === 2, JSON.stringify(forms.map((m) => m.subject)))
   const danaFees = (await read(dana)).fees.lines
   check('the fees speak to one person', danaFees.map((l) => l.label).join() === 'Observer,Single room' && /you share a twin room/.test(danaFees[1].detail), JSON.stringify(danaFees))
+  // The observer is not coming after all: their trips and their signed form go with them, the jury member's own stay.
+  const signed = (id, who) => { const f = new FormData(); f.append('memberId', id); f.append('files', new Blob(['%PDF-1.4 signed'], { type: 'application/pdf' }), `${who}.pdf`); return { form: f } }
+  for (const [id, who] of [[self.id, 'dana'], [guest.id, 'guest']]) await dana.c.post(`/api/registration/delegations/${dana.id}/consent-files`, undefined, signed(id, who))
+  await trip(dana, 'arrival', [guest.id])
+  const before = await read(dana), guestForm = before.attachments.find((a) => a.originalFilename === 'guest.pdf')
+  const removed = await dana.c.req('DELETE', `/api/registration/members/${guest.id}`)
+  await dana.c.patch(`/api/registration/delegations/${dana.id}`, { numberOfObservers: 0, observerTeams: [] })
+  const after = await read(dana)
+  check('an observer who is not coming leaves no trip and no signed form behind', removed.status === 204 && before.attachments.length === 2 && before.travelRecords.length === 2 && after.travelRecords.length === 0 && after.attachments.map((a) => a.originalFilename).join() === 'dana.pdf'
+    && (await dana.c.get(`/api/registration/attachments/${guestForm?.id}`)).status === 404 && after.fees.total === 0, JSON.stringify([removed.status, before.travelRecords.length, after.travelRecords, after.attachments]))
+  check('…and the jury member’s own record cannot be removed (400)', (await dana.c.req('DELETE', `/api/registration/members/${self.id}`)).status === 400)
 
   // A volunteer who lives in Thailand: no trip, and nothing more to give.
   const mai = await selfSignUp('IOL2027-VOL-TEST', 'volunteer.two@iol2027.test')
@@ -608,8 +619,84 @@ check('the incomplete list shows the jury member, not the submitted volunteer', 
     && /Lives in Thailand/.test((await S.admin.get('/api/admin/exports/people')).text), JSON.stringify((await S.admin.get('/api/admin/delegations')).json.delegations.find((d) => d.id === mai.id)))
 }
 
+// --- the check of everything, 1 Jan 2027: money changed after the proof, pickups, welfare, and whom the log names
+{
+  const emma = await selfSignUp('IOL2027-JUR-TEST', 'juror.five@iol2027.test')
+  const at = `/api/registration/delegations/${emma.id}`
+  const read = async () => (await emma.c.get(at)).json
+  const self = (await emma.c.post(`${at}/members`, { ...details, dateOfBirth: '1990-04-02', role: 'jury', officialName: 'Emma Juror' })).json.member
+  await emma.c.patch(at, { needsAccommodation: true, singleRooms: { teamLeaders: [true], observers: [] }, completedSteps: ['start', 'setup', 'people'] })
+
+  // Paid for a single room that the organisers then take off: the invoice and its proof stay as they were sent, and
+  // both the person and Finance can see that the registration now comes to something else.
+  const fee = (await read()).fees.total
+  await emma.c.put(`${at}/invoice`, { recipientName: 'Emma Juror', invoiceCount: 1 })
+  const proofOf = (name) => { const f = new FormData(); f.append('transferredOn', yesterday); f.append('proof', new Blob(['%PDF-1.4 test proof'], { type: 'application/pdf' }), name); return { form: f } }
+  const sentProof = await emma.c.post(`${at}/payment-proof`, undefined, proofOf('emma.pdf'))
+  const financeRow = async () => (await S.finance.get('/api/admin/payments')).json.payments.find((p) => p.delegationId === emma.id)
+  const queuedRow = await financeRow()
+  check('Finance sees who is paying, and the amount the registration comes to now', sentProof.status < 300 && fee > 0 && queuedRow?.kind === 'jury' && queuedRow.nationalRepresentativeName === 'Emma Juror' && Number(queuedRow.amountDue) === fee && queuedRow.feesNow === fee, JSON.stringify([sentProof.status, queuedRow]))
+  await S.admin.patch(at, { singleRooms: { teamLeaders: [false], observers: [] } })
+  const changedRow = await financeRow(), changed = await read()
+  check('a room taken off after the proof leaves the invoice, and both sides see the new total', Number(changedRow.amountDue) === fee && changedRow.feesNow === 0 && Number(changed.payments[0].amountDue) === fee && changed.fees.total === 0, JSON.stringify([changedRow.amountDue, changedRow.feesNow, changed.payments[0].amountDue, changed.fees.total]))
+  const moneyFile = async (kind) => { const [head, ...rows] = (await S.finance.get(`/api/admin/exports/${kind}`)).text.split('\n'); return { head, row: rows.find((r) => r.includes('Emma Juror')) ?? '' } }
+  for (const kind of ['payments', 'invoices']) {
+    const file = await moneyFile(kind)
+    check(`the ${kind} file says who registered, and what as`, file.head.includes('Registration for,Registered by') && /,jury,Emma Juror,/i.test(file.row) && !/early_bird|normal/.test(file.row), JSON.stringify(file))
+  }
+
+  // The organisers' transfer: planned, emailed, shown on the traveller's own Travel page, and out of date once the flight changes.
+  const flight = await emma.c.post(`${at}/travel`, { direction: 'arrival', transport: 'organisers', travelPoint: 'Suvarnabhumi Airport (BKK)', flightServiceNumber: 'TG 661', localDate: '2027-07-21', localTime: '09:30', peopleIds: [self.id] })
+  const tripId = flight.json?.travelRecord?.id
+  const planned = async () => (await S.admin.get('/api/admin/transport')).json.trips.find((t) => t.id === tripId)
+  const own = async () => (await read()).travelRecords.find((t) => t.id === tripId)
+  const plan = (who, body) => who.patch(`/api/admin/travel/${tripId}`, body)
+  const send = async () => (await S.admin.post('/api/admin/transport/send')).json?.sent
+  check('a trip with the organisers waits in Transport for its pickup', flight.status === 201 && (await planned())?.people.join() === 'Emma Juror' && (await planned()).planOutdated !== true && (await planned()).locPickupTime === null, JSON.stringify([flight.json, await planned()]))
+  check('welfare and the viewer read the transport list, and cannot plan (403)', (await S.welfare.get('/api/admin/transport')).status === 200 && (await S.viewer.get('/api/admin/transport')).status === 200 && (await plan(S.welfare, { pickupTime: '10:30' })).status === 403)
+  check('a pickup time that is not a time is refused (400)', (await plan(S.admin, { pickupTime: 'half past ten' })).status === 400)
+  check('a pickup is planned', (await plan(S.admin, { pickupTime: '10:30', transportGroup: 'A2', meetingPoint: 'Gate 3' })).status === 200 && (await planned()).planOutdated === false)
+  check('…emailed once, and not again while nothing changed', (await send()) >= 1 && (await send()) === 0)
+  const shown = await own(), mailed = (await read()).delegation.pickupEmailedAt
+  check('…and the traveller finds it on their Travel page', shown.locPickupTime?.slice(0, 5) === '10:30' && shown.locTransportGroup === 'A2' && shown.locMeetingPointNote === 'Gate 3' && shown.planOutdated === false && Boolean(mailed), JSON.stringify([shown, mailed]))
+  check('a flight changed afterwards marks the plan as out of date, for both', (await emma.c.patch(`/api/registration/travel/${tripId}`, { flightServiceNumber: 'TG 917', localTime: '14:05' })).status === 200 && (await planned()).planOutdated === true && (await own()).planOutdated === true, JSON.stringify(await own()))
+  check('…and the old pickup time is not emailed again', (await send()) === 0)
+  check('…until it is planned again for the new flight', (await plan(S.admin, { pickupTime: '15:00', transportGroup: 'B1', meetingPoint: 'Gate 3' })).status === 200 && (await planned()).planOutdated === false && (await send()) === 1)
+  const later = buildPickupEmail({ fullName: 'Rita', countryTerritory: 'Norway', trips: [{ direction: 'arrival', date: '21 July', flight: 'TG 917', people: 'Rita' }], url: 'https://example.org' }).html
+  check('the pickup email says when a time is still to come', later.includes('Time to follow') && !/Pickup at/.test(later))
+  const residents = (await S.admin.get('/api/admin/transport')).json.residents
+  check('Transport names the people who live in Thailand, so nobody looks for their flight', residents.some((r) => r.name === 'Mai Volunteer' && r.kind === 'volunteer') && !residents.some((r) => r.name === 'Emma Juror'), JSON.stringify(residents))
+  const needs = (await S.welfare.get('/api/admin/welfare')).json.people
+  check('Welfare says who needs no hotel room', needs.find((p) => p.displayName === 'Mai Volunteer')?.noRoom === true && needs.find((p) => p.displayName === 'Emma Juror')?.noRoom === false && needs.every((p) => !('needsAccommodation' in p)), JSON.stringify(needs.find((p) => p.displayName === 'Mai Volunteer')))
+
+  // Badges of the organising team, and the log that says whose badge it was.
+  const added = await S.admin.post('/api/admin/event-staff', { fullName: 'Gate Guide', badgeName: 'Gate', category: 'guide', assignment: 'Airport' })
+  const badge = added.json?.badges?.[0]
+  check('a guide gets a badge', added.status === 201 && badge?.name === 'Gate' && badge.canPrint === true, JSON.stringify(added.json))
+  check('a role that is not on the badges is refused (400)', (await S.admin.post('/api/admin/event-staff', { fullName: 'X', category: 'pilot' })).status === 400)
+  check('only the registration admin makes badges (403)', (await S.checkin.post('/api/admin/event-staff', { fullName: 'X', category: 'guide' })).status === 403)
+  const print = await S.admin.get(`/api/admin/badges/print?id=${badge.id}`)
+  check('the badge prints as a PDF', print.status === 200 && print.headers.get('content-type') === 'application/pdf' && print.text.startsWith('%PDF'), String(print.status))
+  const renewed = await S.admin.post(`/api/admin/badges/${badge.id}/new-qr`)
+  check('a new QR replaces the badge', renewed.status === 200 && renewed.json.badge.issuedAt > badge.issuedAt && renewed.json.badge.canPrint === true, JSON.stringify(renewed.json))
+  check('…it can be marked as printed', (await S.admin.post('/api/admin/badges/printed', { badges: [{ id: renewed.json.badge.id, fingerprint: renewed.json.badge.fingerprint }] })).json?.marked === 1)
+  const moved = await S.admin.patch(`/api/admin/event-staff/${badge.holderId}`, { badgeName: 'Gate Two' })
+  check('…and needs printing again once its name changes', moved.status === 200 && moved.json.badge.name === 'Gate Two' && moved.json.badge.printState !== 'printed', JSON.stringify(moved.json))
+  check('…and removed (204)', (await S.admin.req('DELETE', `/api/admin/event-staff/${badge.holderId}`)).status === 204)
+  const log = async (type) => (await S.admin.get(`/api/admin/audit?eventType=${type}`)).json.events[0]?.details?.name
+  check('the activity log names whose badge it was', (await log('badge_new_qr')) === 'Gate' && (await log('event_staff_updated')) === 'Gate Guide' && (await log('event_staff_removed')) === 'Gate Guide', JSON.stringify([await log('badge_new_qr'), await log('event_staff_updated'), await log('event_staff_removed')]))
+
+  // After a closing date the confirmation email no longer promises changes in the portal.
+  const confirmation = (more) => buildRegistrationSubmittedEmail({ countryTerritory: 'Norway', fullName: 'Rita', numberOfTeams: 1, numberOfObservers: 0, paymentConfirmed: true, travelComplete: true, travelUrl: 'https://example.org/?step=travel', peopleDeadline: '2027-05-31', travelDeadline: '2027-06-30', ...more }).html
+  check('the confirmation email gives both last days while they are ahead', /until 31 May 2027/.test(confirmation({})) && /until 30 June 2027/.test(confirmation({})))
+  check('…only the flights once People is closed', !/31 May/.test(confirmation({ peopleClosed: true })) && /until 30 June 2027/.test(confirmation({ peopleClosed: true })) && /write to/.test(confirmation({ peopleClosed: true })))
+  check('…and the organisers’ address once both are', !/31 May|30 June/.test(confirmation({ peopleClosed: true, travelClosed: true })) && /iol2027\.th@gmail\.com/.test(confirmation({ peopleClosed: true, travelClosed: true })))
+}
+
 // --- super admin changes a role; that user's sessions end
 const accounts = (await S.superadmin.get('/api/admin/accounts')).json.accounts
+check('Accounts says who is a jury member, a volunteer or a country’s representative', accounts.find((a) => a.email === 'juror.four@iol2027.test')?.kind === 'jury' && accounts.find((a) => a.email === 'volunteer.two@iol2027.test')?.kind === 'volunteer'
+  && accounts.find((a) => a.email === 'tl.japan@iol2027.test')?.country === 'Japan (TEST)' && accounts.find((a) => a.email === 'finance')?.kind === null, JSON.stringify(accounts.slice(0, 2)))
 const viewerAcc = accounts.find((a) => a.username === 'viewer')
 check('super admin changes a role', (await S.superadmin.patch(`/api/admin/accounts/${viewerAcc.id}`, { role: 'checkin_staff' })).status === 200)
 check('changed user is signed out', (await S.viewer.get('/api/auth/me')).json.user === null)
@@ -641,6 +728,10 @@ const narin = (await S.admin.get(`/api/registration/delegations/${thaiId}`)).jso
 await S.admin.patch(`/api/registration/members/${narin.id}`, { diet: ['Halal', 'Nut allergy'], foodAllergyNotes: '=HYPERLINK("http://example.com")' })
 // The food boxes ticked, and people with nothing to pay (31 Dec 2026).
 const welfarePage = (await S.welfare.get('/api/admin/welfare')).json.people
+// A jury member's request and their own actions carry their name: they all share the label "IOL 2027 jury" (1 Jan 2027).
+await juror.c.patch(`/api/registration/delegations/${juror.id}`, { welfareNote: 'A quiet room, please.' })
+check('the Welfare page names the jury member who asks', (await S.welfare.get('/api/admin/welfare')).json.requests.some((r) => r.registration === 'Jury · Anna Juror' && r.welfareNote === 'A quiet room, please.'), JSON.stringify((await S.welfare.get('/api/admin/welfare')).json.requests))
+check('…and so does the activity log', (await S.admin.get(`/api/admin/audit?delegationId=${juror.id}`)).json.events.every((e) => e.registration === 'Jury · Anna Juror' && e.kind === 'jury'), JSON.stringify((await S.admin.get(`/api/admin/audit?delegationId=${juror.id}`)).json.events[0]))
 check('the welfare page has the food each person ticked', welfarePage.find((p) => p.id === narin.id)?.diet?.join() === 'Halal,Nut allergy' && welfarePage.every((p) => p.diet === null || Array.isArray(p.diet)), JSON.stringify(welfarePage.find((p) => p.id === narin.id)))
 const owing = (await S.finance.get('/api/admin/delegations')).json.delegations
 check('a volunteer owes nothing, a jury member with an observer does', owing.find((d) => d.id === volunteer.id)?.paymentStatus === 'nothing_to_pay' && owing.find((d) => d.id === juror.id)?.paymentStatus !== 'nothing_to_pay'
@@ -976,7 +1067,7 @@ check('results staff is no longer a role (400)', (await S.superadmin.post('/api/
   const first = jpeg(800, 1000), second = jpeg(960, 1200), third = jpeg(880, 1100)
   check('three jury members upload a photo', [await upload(juror, annaSelf.id, first), await upload(juror2, benSelf.id, second), await upload(juror3, caraSelf.id, third)].join() === '201,201,201')
   const before = (await jc.get(PAGE)).json
-  check('the editor offers the one who consented and has a photo, and counts the others', before.ready.map((p) => p.name).join() === 'Anna Juror' && before.waiting.total === 3 && before.waiting.declined === 1 && before.waiting.noAnswer === 2 && before.people.length === 0, JSON.stringify(before))
+  check('the editor offers the one who consented and has a photo, and counts the others', before.ready.map((p) => p.name).join() === 'Anna Juror' && before.waiting.total === 4 && before.waiting.declined === 1 && before.waiting.noAnswer === 3 && before.people.length === 0, JSON.stringify(before))
   const listed = (await jc.get('/api/admin/jury')).json
   const inList = (who) => listed.jury.find((j) => j.id === who.id)
   check('the Jury list says who has a photo and what they answered', inList(juror).hasPhoto && inList(juror).consent === true && inList(juror).memberId === annaSelf.id && inList(juror).website === null && inList(juror2).consent === false && inList(juror3).consent === null && listed.photos.join() === '3', JSON.stringify([inList(juror), listed.photos]))

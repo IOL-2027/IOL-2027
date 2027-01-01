@@ -1,13 +1,13 @@
 // The jury (meeting of 22 Dec 2026) and the volunteers (1 Jan 2027) who have signed up: how to reach them, when they
 // arrive and leave, how far their registration is, and their photo, to download or to put on the website's Jury or
 // Volunteers page (PeoplePages.tsx). A jury member's observer is with them. No passports, health or payments.
-import { Download, Globe2, Pencil } from 'lucide-react'
+import { ArrowRight, Download, Globe2, Pencil } from 'lucide-react'
 import type { PeoplePageId } from '../../peoplePages'
 import { PersonPhoto, registeredPhoto, type PagePerson } from './PeoplePages'
 import { Note, Panel, Problem, TableWrap, day, human, useLoad } from './common'
 
 type Trip = { date: string | null; time: string | null; flight: string | null; airport: string | null; transport: string | null } | null
-type Person = { id: string; name: string | null; officialName: string | null; email: string | null; phone: string | null; arrival: Trip; departure: Trip }
+type Person = { id: string; name: string | null; officialName: string | null; email: string | null; phone: string | null; livesInThailand?: boolean; arrival: Trip; departure: Trip }
 type Registration = Person & {
   registrationStatus: string; submittedAt: string | null; observersChosen: number; observers: Person[]
   /** Their own record, once they have started it; consent is null until they answer. website: on the page already. */
@@ -56,14 +56,15 @@ function PhotoCell({ person, page, onWebsite }: { person: Registration; page: Pe
   return (
     <div className="reg-photo-cell">
       {status}
-      {website && <button type="button" className="reg-btn reg-btn-secondary reg-btn-small" onClick={() => onWebsite({ personId: website.id })} aria-label={`Change ${name} on the website`}><Pencil size={15} aria-hidden="true" />Change</button>}
-      {!website && hasPhoto && consent && <button type="button" className="reg-btn reg-btn-secondary reg-btn-small" onClick={() => onWebsite({ memberId: memberId! })} aria-label={`Add ${name} to the website`}><Globe2 size={15} aria-hidden="true" />Add to the website</button>}
-      {hasPhoto && <a className="reg-btn-link" href={`${registeredPhoto(page, memberId!)}?download=1`} download aria-label={`Download the photo of ${name}`}><Download size={15} aria-hidden="true" />Download photo</a>}
+      {website && <button type="button" className="reg-btn reg-btn-secondary reg-btn-small" onClick={() => onWebsite({ personId: website.id })} aria-label={`Change: ${name} on the website`}><Pencil size={15} aria-hidden="true" />Change</button>}
+      {!website && hasPhoto && consent && <button type="button" className="reg-btn reg-btn-secondary reg-btn-small" onClick={() => onWebsite({ memberId: memberId! })} aria-label={`Add to the website: ${name}`}><Globe2 size={15} aria-hidden="true" />Add to the website</button>}
+      {hasPhoto && <a className="reg-btn-link" href={`${registeredPhoto(page, memberId!)}?download=1`} download aria-label={`Download photo: ${name}`}><Download size={15} aria-hidden="true" />Download photo</a>}
     </div>
   )
 }
 
-export default function SignedUp({ kind, onWebsite }: { kind: 'jury' | 'volunteers'; onWebsite: (person: PagePerson) => void }) {
+/** onOpen: for those who may open a registration and change it (not the jury coordinator). */
+export default function SignedUp({ kind, onWebsite, onOpen }: { kind: 'jury' | 'volunteers'; onWebsite: (person: PagePerson) => void; onOpen?: (delegationId: string) => void }) {
   const { page, title, one, many, address, intro, nobody } = lists[kind]
   const { data, error } = useLoad<Answer>(address)
   const all = data?.[kind] ?? []
@@ -82,11 +83,12 @@ export default function SignedUp({ kind, onWebsite }: { kind: 'jury' | 'voluntee
         <TableWrap label={title}>
           <thead><tr><th scope="col">Name</th><th scope="col">Contact</th><th scope="col">Arrival</th><th scope="col">Departure</th><th scope="col">Registration</th><th scope="col">Photo and website</th></tr></thead>
           <tbody>{all.flatMap((member) => {
-            // An observer chosen in Name and room but not named yet still has a row.
+            // An observer chosen but not named yet still has a row.
             const waiting = Array.from({ length: Math.max(0, member.observersChosen - member.observers.length) }, (_, i): Person => ({ id: `${member.id}-${i}`, name: null, officialName: null, email: null, phone: null, arrival: null, departure: null }))
             const people: Person[] = [member, ...member.observers, ...waiting]
-            // As on the Statistics page: a volunteer who submitted without any trip lives in or near Bangkok.
-            const noTrip = kind === 'volunteers' && member.registrationStatus !== 'draft' && !member.arrival && !member.departure ? 'Not needed' : 'Not entered yet'
+            // As on the Statistics page: someone who lives in Thailand comes on their own (1 Jan 2027), and so does a
+            // volunteer who submitted without any trip before that was asked.
+            const noTrip = (p: Person) => (p.livesInThailand ? 'Lives in Thailand' : kind === 'volunteers' && member.registrationStatus !== 'draft' && !member.arrival && !member.departure ? 'Not needed' : 'Not entered yet')
             return people.map((p, i) => (
               <tr key={p.id}>
                 <th scope="row"><div className={i === 0 ? 'reg-person-name' : undefined}>
@@ -97,9 +99,12 @@ export default function SignedUp({ kind, onWebsite }: { kind: 'jury' | 'voluntee
                 </div></th>
                 <td className="reg-contact">{p.phone ? <a href={`https://wa.me/${p.phone.replace(/\D/g, '')}`} target="_blank" rel="noreferrer">{p.phone}</a> : <span className="reg-muted">No phone yet</span>}
                   {p.email && <small><EmailLink email={p.email} /></small>}</td>
-                <td><TripCell trip={p.arrival} none={noTrip} /></td>
-                <td><TripCell trip={p.departure} none={noTrip} /></td>
-                {i === 0 && <td rowSpan={people.length}>{human(member.registrationStatus)}{member.submittedAt && <small>{day(member.submittedAt)}</small>}</td>}
+                {/* One answer for both ways is said once. */}
+                {!p.arrival && !p.departure && noTrip(p) !== 'Not entered yet'
+                  ? <td colSpan={2}><TripCell trip={null} none={noTrip(p)} /></td>
+                  : <><td><TripCell trip={p.arrival} none={noTrip(p)} /></td><td><TripCell trip={p.departure} none={noTrip(p)} /></td></>}
+                {i === 0 && <td rowSpan={people.length}>{human(member.registrationStatus)}{member.submittedAt && <small>{day(member.submittedAt)}</small>}
+                  {onOpen && <button type="button" className="reg-btn-link" onClick={() => onOpen(member.id)}>Open<span className="reg-visually-hidden"> the registration of {member.name ?? member.email}</span> <ArrowRight size={16} aria-hidden="true" /></button>}</td>}
                 {i === 0 && <td rowSpan={people.length}><PhotoCell person={member} page={page} onWebsite={onWebsite} /></td>}
               </tr>
             ))

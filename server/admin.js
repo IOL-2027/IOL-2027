@@ -19,7 +19,7 @@ import { photoDownloads, websiteEntries } from './people-pages.js'
 import { issuePasswordCode } from './codes.js'
 import {
   asyncHandler, camelizeRow, camelizeRows, insertAudit, isEmail, missingMemberDetails, optionalString, query,
-  requireDb, requiredString, portalUrl, withTransaction,
+  requireDb, requiredString, portalUrl, withTransaction, PLAN_OUTDATED, TRIP_NOW,
 } from './lib.js'
 
 /** Roles an organiser can give out directly. Team Leaders come from invitation codes, participants from their Team Leader. */
@@ -64,6 +64,8 @@ const PAYMENT_STATUS = `CASE WHEN d.kind <> 'country' AND d.payment_status = 'aw
 // trip before that was asked needs none either.
 const datedTrip = (direction) => `EXISTS (SELECT 1 FROM travel_record_people tp JOIN travel_records tr ON tr.id = tp.travel_record_id
   WHERE tp.member_id = m.id AND tr.direction = '${direction}' AND tr.local_date IS NOT NULL)`
+// A country by its name; a jury member or volunteer by their own, as they all share their code's label ("IOL 2027 jury").
+const REGISTRATION_NAME = `CASE WHEN d.kind = 'country' THEN d.country_territory ELSE initcap(d.kind) || ' · ' || coalesce(nullif(trim(d.national_representative_name), ''), d.team_leader_email) END`
 const TRAVEL_STATUS = `CASE
   WHEN EXISTS (SELECT 1 FROM members m WHERE m.delegation_id = d.id)
     AND NOT EXISTS (SELECT 1 FROM members m WHERE m.delegation_id = d.id AND NOT m.lives_in_thailand) THEN 'not_needed'
@@ -285,7 +287,9 @@ export function registerAdminRoutes(app, { signedIn }) {
        WHERE ($1::text IS NULL OR p.status = $1) ORDER BY p.updated_at DESC LIMIT 300`,
       [status],
     )
-    res.json({ payments: camelizeRows(result.rows) })
+    // What each registration comes to today, beside its invoice: the organisers can change one after the proof is in.
+    const { fees } = await loadSettings(requireDb())
+    res.json({ payments: camelizeRows(result.rows.map((p) => ({ ...p, fees_now: delegationFees(fees, p, p.fee_tier).total }))) })
   }))
 
   app.post('/api/admin/payments/:paymentId/approve', ...signedIn, requireRole('finance_admin'), asyncHandler(async (req, res) => {
@@ -355,12 +359,13 @@ export function registerAdminRoutes(app, { signedIn }) {
   app.get('/api/admin/welfare', ...signedIn, requireRole('welfare_staff', 'registration_admin'), asyncHandler(async (req, res) => {
     const result = await query(
       `SELECT m.id, m.display_name, m.role, d.country_territory, m.gender_for_room_allocation, m.diet, m.food_allergy_notes,
-         m.medical_accessibility_notes, m.contest_access_notes, m.mobile_whatsapp, m.room_type_preference
+         m.medical_accessibility_notes, m.contest_access_notes, m.mobile_whatsapp, m.room_type_preference, d.needs_accommodation
        FROM members m JOIN delegations d ON d.id = m.delegation_id ORDER BY d.country_territory, m.display_name`,
     )
-    // The Team Leaders' room and welfare requests (Review and requests), one per country.
-    const requests = await query(`SELECT country_territory, welfare_note FROM delegations WHERE coalesce(trim(welfare_note), '') <> '' ORDER BY country_territory`)
-    res.json({ people: camelizeRows(result.rows.map((m) => filterMember({ ...m, mobile_whatsapp: formatPhone(m.mobile_whatsapp) }, req.user.role))), requests: camelizeRows(requests.rows) })
+    // The room and welfare requests made in Review and requests, one per registration.
+    const requests = await query(`SELECT d.id, ${REGISTRATION_NAME} AS registration, d.country_territory, d.welfare_note FROM delegations d WHERE coalesce(trim(d.welfare_note), '') <> '' ORDER BY d.kind, 2`)
+    // `no_room`: a volunteer who lives nearby and said so, for whom a room type means nothing.
+    res.json({ people: camelizeRows(result.rows.map(({ needs_accommodation, ...m }) => ({ ...filterMember({ ...m, mobile_whatsapp: formatPhone(m.mobile_whatsapp) }, req.user.role), no_room: needs_accommodation === false }))), requests: camelizeRows(requests.rows) })
   }))
 
   /* Invitation codes ----------------------------------------------- */
@@ -548,9 +553,10 @@ export function registerAdminRoutes(app, { signedIn }) {
         ['welfare_note', 'Room and welfare requests'], ['dress_code_acknowledged_at', 'Dress code confirmed at'], ['insurance_acknowledged_at', 'Insurance notice confirmed at'],
         ['submitted_at', 'Submitted at']],
       rows: async () => (await query(`SELECT d.*, ${PAYMENT_STATUS} AS payment_status, ${TRAVEL_STATUS} AS travel_status, (SELECT count(*)::int FROM members m WHERE m.delegation_id = d.id) AS people,
+          (SELECT m.mobile_whatsapp FROM members m WHERE m.delegation_id = d.id AND m.role = d.kind LIMIT 1) AS own_phone,
           (SELECT t.name FROM teams t WHERE t.delegation_id = d.id ORDER BY t.code OFFSET COALESCE(d.representative_team, 0) LIMIT 1) AS rep_team_name
         FROM delegations d ORDER BY d.kind, d.country_territory`))
-        .rows.map((row) => ({ ...row, single_room_total: singleRoomTotal(row), needs_room: row.kind === 'country' ? 'yes' : yesNo(row.needs_accommodation), representative_leads: row.representative_team === null || row.representative_team === undefined ? '' : row.rep_team_name ?? '' })),
+        .rows.map((row) => ({ ...row, ...(row.kind === 'country' ? {} : { fee_category: null, mobile_whatsapp: row.own_phone }), single_room_total: singleRoomTotal(row), needs_room: row.kind === 'country' ? 'yes' : yesNo(row.needs_accommodation), representative_leads: row.representative_team === null || row.representative_team === undefined ? '' : row.rep_team_name ?? '' })),
     },
     // Numbers only, no names or contacts: for committee members charting progress.
     summary: {
@@ -570,25 +576,26 @@ export function registerAdminRoutes(app, { signedIn }) {
       )).rows.map((row) => ({ ...row, single_room_total: singleRoomTotal(row) })),
     },
     payments: {
-      columns: [['country_territory', 'Country'], ['fee_category', 'Fee rate'], ['invoice_number', 'Invoice number'], ['payment_reference', 'Payment reference'], ['receipt_number', 'Receipt number'],
+      // A jury member or volunteer has no country of their own here, so the file also says who registered.
+      columns: [['country_territory', 'Country'], ['kind', 'Registration for'], ['national_representative_name', 'Registered by'], ['fee_category', 'Fee rate'], ['invoice_number', 'Invoice number'], ['payment_reference', 'Payment reference'], ['receipt_number', 'Receipt number'],
         ['status', 'Status'], ['amount_due', 'Amount'], ['currency', 'Currency'], ['fee_tier', 'Fee tier'], ['invoice_count', 'Invoices'], ['invoice_recipient_name', 'Invoice recipient'],
         ['invoice_recipient_tin', 'Recipient TIN'], ['invoice_recipient_address', 'Invoice address'], ['review_note', 'Review note'], ['reviewed_by_name', 'Reviewed by'],
         ['reviewed_at', 'Reviewed at'], ['created_at', 'Invoice saved at'], ['updated_at', 'Last change']],
       rows: async () => (await query(
-        `SELECT p.*, d.country_territory, d.fee_category, r.full_name AS reviewed_by_name FROM payments p JOIN delegations d ON d.id = p.delegation_id
+        `SELECT p.*, d.country_territory, d.kind, d.national_representative_name, d.fee_category, r.full_name AS reviewed_by_name FROM payments p JOIN delegations d ON d.id = p.delegation_id
          LEFT JOIN accounts r ON r.id = p.reviewed_by_account_id ORDER BY d.country_territory, p.created_at`,
-      )).rows,
+      )).rows.map((row) => (row.kind === 'country' ? row : { ...row, fee_category: null, fee_tier: null })),
     },
     // One row per invoice: a split payment has one row for each payer and amount.
     invoices: {
-      columns: [['country_territory', 'Country'], ['invoice', 'Invoice number'], ['part', 'Part'], ['payer', 'Payer'], ['payer_tin', 'Payer TIN'], ['payer_address', 'Payer address'],
+      columns: [['country_territory', 'Country'], ['kind', 'Registration for'], ['national_representative_name', 'Registered by'], ['invoice', 'Invoice number'], ['part', 'Part'], ['payer', 'Payer'], ['payer_tin', 'Payer TIN'], ['payer_address', 'Payer address'],
         ['amount', 'Amount'], ['currency', 'Currency'], ['payment_reference', 'Payment reference'], ['status', 'Payment status'], ['fee_tier', 'Fee tier'], ['due_date', 'Due date']],
       rows: async () => {
         const { fees } = await loadSettings(requireDb())
-        const payments = (await query(`SELECT p.*, d.country_territory, d.kind FROM payments p JOIN delegations d ON d.id = p.delegation_id ORDER BY d.country_territory, p.created_at`)).rows
+        const payments = (await query(`SELECT p.*, d.country_territory, d.kind, d.national_representative_name FROM payments p JOIN delegations d ON d.id = p.delegation_id ORDER BY d.country_territory, p.created_at`)).rows
         return payments.flatMap((p) => {
           const due = dueDateFor(fees, p.fee_tier, p.kind)
-          const base = { country_territory: p.country_territory, currency: p.currency, payment_reference: p.payment_reference, status: p.status, fee_tier: p.kind === 'country' ? p.fee_tier : null, due_date: due }
+          const base = { country_territory: p.country_territory, kind: p.kind, national_representative_name: p.national_representative_name, currency: p.currency, payment_reference: p.payment_reference, status: p.status, fee_tier: p.kind === 'country' ? p.fee_tier : null, due_date: due }
           const parts = p.invoice_splits?.length ? p.invoice_splits : [{ recipientName: p.invoice_recipient_name, recipientTin: p.invoice_recipient_tin, recipientAddress: p.invoice_recipient_address, amount: p.amount_due }]
           return parts.map((part, i) => ({
             ...base, invoice: parts.length > 1 ? `${p.invoice_number}-${i + 1}` : p.invoice_number, part: `${i + 1} of ${parts.length}`,
@@ -704,7 +711,7 @@ export function registerAdminRoutes(app, { signedIn }) {
     const [result, count] = await Promise.all([
       query(
         `SELECT e.id, e.event_type, e.entity_type, e.entity_id, e.details, e.created_at, e.delegation_id,
-           a.full_name AS actor_name, COALESCE(a.username, a.email) AS actor_email, a.role AS actor_role, d.country_territory
+           a.full_name AS actor_name, COALESCE(a.username, a.email) AS actor_email, a.role AS actor_role, ${REGISTRATION_NAME} AS registration, d.kind, d.country_territory
          FROM audit_events e LEFT JOIN accounts a ON a.id = e.actor_account_id LEFT JOIN delegations d ON d.id = e.delegation_id
          ${filters} ORDER BY e.created_at DESC LIMIT $3 OFFSET $4`,
         [delegationId, eventType, limit, offset],
@@ -818,21 +825,26 @@ export function registerAdminRoutes(app, { signedIn }) {
     const direction = req.query.direction === 'departure' ? 'departure' : 'arrival'
     const rows = (await query(
       `SELECT tr.id, tr.direction, tr.transport, tr.travel_point, tr.flight_service_number, tr.local_date, tr.local_time, tr.loc_pickup_time,
-         tr.loc_transport_group, tr.loc_meeting_point_note, d.id AS delegation_id, d.country_territory, d.kind, d.pickup_emailed_at,
+         tr.loc_transport_group, tr.loc_meeting_point_note, ${PLAN_OUTDATED} AS plan_outdated, d.id AS delegation_id, d.country_territory, d.kind, d.pickup_emailed_at,
          COALESCE(array_agg(m.display_name ORDER BY m.display_name) FILTER (WHERE m.id IS NOT NULL), '{}') AS people
        FROM travel_records tr JOIN delegations d ON d.id = tr.delegation_id
        LEFT JOIN travel_record_people trp ON trp.travel_record_id = tr.id LEFT JOIN members m ON m.id = trp.member_id
        WHERE tr.direction = $1 GROUP BY tr.id, d.id ORDER BY tr.local_date NULLS LAST, tr.local_time NULLS LAST, d.country_territory`,
       [direction],
     )).rows
-    res.json({ trips: camelizeRows(rows) })
+    // Jury members, observers and volunteers who live in Thailand have no trips: named, so nobody looks for their flight.
+    const residents = (await query(
+      `SELECT m.display_name AS name, d.kind, m.role FROM members m JOIN delegations d ON d.id = m.delegation_id WHERE m.lives_in_thailand ORDER BY m.display_name`,
+    )).rows
+    res.json({ trips: camelizeRows(rows), residents: camelizeRows(residents) })
   }))
 
   app.patch('/api/admin/travel/:travelRecordId', ...signedIn, requireRole('registration_admin'), asyncHandler(async (req, res) => {
     const time = optionalString(req.body.pickupTime)
     if (time && !/^\d{2}:\d{2}$/.test(time)) throw new HttpError(400, 'Enter the pickup time as hours and minutes, such as 14:30.')
     const row = (await query(
-      `UPDATE travel_records SET loc_pickup_time = $1, loc_transport_group = $2, loc_meeting_point_note = $3, updated_at = now() WHERE id = $4 RETURNING *`,
+      // Saving says the plan fits the flight as it is now, also when nothing else on it changed.
+      `UPDATE travel_records tr SET loc_pickup_time = $1, loc_transport_group = $2, loc_meeting_point_note = $3, loc_planned_for = ${TRIP_NOW}, updated_at = now() WHERE id = $4 RETURNING *`,
       [time, optionalString(req.body.transportGroup), optionalString(req.body.meetingPoint), req.params.travelRecordId],
     )).rows[0]
     if (!row) throw new HttpError(404, 'Trip not found.')
@@ -844,19 +856,21 @@ export function registerAdminRoutes(app, { signedIn }) {
   // email are sent again, so this can be pressed after every round of planning.
   app.post('/api/admin/transport/send', ...signedIn, requireRole('registration_admin'), asyncHandler(async (req, res) => {
     const due = (await query(
-      `SELECT d.* FROM delegations d WHERE EXISTS (SELECT 1 FROM travel_records tr WHERE tr.delegation_id = d.id AND tr.transport = 'organisers' AND tr.loc_pickup_time IS NOT NULL
+      `SELECT d.* FROM delegations d WHERE EXISTS (SELECT 1 FROM travel_records tr WHERE tr.delegation_id = d.id AND tr.transport = 'organisers' AND tr.loc_pickup_time IS NOT NULL AND NOT ${PLAN_OUTDATED}
          AND (d.pickup_emailed_at IS NULL OR tr.updated_at > d.pickup_emailed_at)) ORDER BY d.country_territory`,
     )).rows
     let sent = 0
     for (const d of due) {
       const trips = (await query(
-        `SELECT tr.*, COALESCE(string_agg(m.display_name, ', ' ORDER BY m.display_name), '') AS people FROM travel_records tr
+        `SELECT tr.*, ${PLAN_OUTDATED} AS plan_outdated, COALESCE(string_agg(m.display_name, ', ' ORDER BY m.display_name), '') AS people FROM travel_records tr
          LEFT JOIN travel_record_people trp ON trp.travel_record_id = tr.id LEFT JOIN members m ON m.id = trp.member_id
          WHERE tr.delegation_id = $1 AND tr.transport = 'organisers' GROUP BY tr.id ORDER BY tr.direction, tr.local_date, tr.local_time`,
         [d.id],
       )).rows.map((t) => ({
         direction: t.direction, date: t.local_date ? new Date(t.local_date).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' }) : 'Date to follow',
-        flight: t.flight_service_number, pickupTime: t.loc_pickup_time?.slice(0, 5), group: t.loc_transport_group, meeting: t.loc_meeting_point_note, people: t.people,
+        flight: t.flight_service_number, people: t.people,
+        // A flight changed after it was planned waits for its new time rather than going out with the old one.
+        ...(t.plan_outdated ? {} : { pickupTime: t.loc_pickup_time?.slice(0, 5), group: t.loc_transport_group, meeting: t.loc_meeting_point_note }),
       }))
       const { subject, html } = buildPickupEmail({ fullName: d.national_representative_name, countryTerritory: d.country_territory, trips, url: `${portalUrl}/?step=travel`, kind: d.kind })
       await sendEmail({ pool: requireDb(), to: d.team_leader_email, subject, html, purpose: 'pickup_schedule', delegationId: d.id, retry: true })
@@ -895,7 +909,10 @@ export function registerAdminRoutes(app, { signedIn }) {
 
   app.get('/api/admin/accounts', ...signedIn, requireRole('super_admin'), asyncHandler(async (_req, res) => {
     // The organising team's shared accounts sign in with a username and have no mailbox: that name stands for them here.
-    const result = await query('SELECT id, username, COALESCE(username, email) AS email, full_name, role, email_verified_at, last_login_at, disabled_at, created_at FROM accounts ORDER BY role, email')
+    // Whoever registers has the same role here, so the registration says which of them they are: a country's
+    // representative, a jury member or a volunteer.
+    const result = await query(`SELECT a.id, a.username, COALESCE(a.username, a.email) AS email, a.full_name, a.role, a.email_verified_at, a.last_login_at, a.disabled_at, a.created_at, d.kind, CASE WHEN d.kind = 'country' THEN d.country_territory END AS country
+      FROM accounts a LEFT JOIN LATERAL (SELECT kind, country_territory FROM delegations WHERE account_id = a.id ORDER BY created_at LIMIT 1) d ON true ORDER BY a.role, a.email`)
     res.json({ accounts: camelizeRows(result.rows), roles: ROLES, staffRoles: STAFF_ROLES })
   }))
 

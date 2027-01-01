@@ -244,8 +244,10 @@ export function buildPaymentConfirmedEmail({ countryTerritory, fullName, payment
   return { subject, html: layout(preview, body, reasonFor(kind)) }
 }
 
-export function buildRegistrationSubmittedEmail({ countryTerritory, fullName, numberOfTeams, numberOfObservers, paymentConfirmed, travelComplete, travelUrl, kind = 'country', owes = true, peopleDeadline, travelDeadline }) {
+export function buildRegistrationSubmittedEmail({ countryTerritory, fullName, numberOfTeams, numberOfObservers, paymentConfirmed, travelComplete, travelUrl, kind = 'country', owes = true, peopleDeadline, travelDeadline, peopleClosed = false, travelClosed = false }) {
   const country = kind === 'country'
+  const [theDetails, theTravel] = country ? ['people’s details', 'flights'] : ['your details', 'your travel']
+  const organisers = `<a href="mailto:iol2027.th@gmail.com" style="color:${C.ink}">iol2027.th@gmail.com</a>`
   const subject = 'Registration submitted — IOL 2027'
   const preview = country ? `The registration for ${countryTerritory} has been submitted. Your invoice is attached.` : `Your IOL 2027 registration has been submitted.${owes ? ' Your invoice is attached.' : ''}`
   const paid = paymentConfirmed || !owes
@@ -271,8 +273,10 @@ export function buildRegistrationSubmittedEmail({ countryTerritory, fullName, nu
     ])}
     ${notice(`<strong>What happens next</strong><ul style="margin:8px 0 0;padding-left:20px">${next.map((item) => `<li style="margin:4px 0">${item}</li>`).join('')}</ul>`, settled ? C.jade : C.orange)}
     ${travelComplete ? button('See where everything stands', travelUrl.replace('step=travel', 'step=submit')) : button(country ? 'Add flight details' : 'Go to Travel', travelUrl)}
-    ${p(peopleDeadline && travelDeadline
-      ? `You can still change ${country ? 'people’s details' : 'your details'} in the registration portal until ${longDate(peopleDeadline)}, and ${country ? 'flights' : 'your travel'} until ${longDate(travelDeadline)}.`
+    ${p(travelClosed ? `To change ${theDetails} or ${theTravel} now, please write to ${organisers}.`
+      : peopleClosed ? `You can still change ${theTravel} in the registration portal until ${longDate(travelDeadline)}. To change ${theDetails} now, please write to ${organisers}.`
+      : peopleDeadline && travelDeadline
+      ? `You can still change ${theDetails} in the registration portal until ${longDate(peopleDeadline)}, and ${theTravel} until ${longDate(travelDeadline)}.`
       : `You can still update ${country ? 'people' : 'your details'} and travel in the registration portal.`, SMALL)}
   `
   return { subject, html: layout(preview, body, reasonFor(kind)) }
@@ -456,13 +460,13 @@ export function buildReminderEmail({ fullName, countryTerritory, title, lead, de
  * someone's form needs one (IOL Board, 26 Dec 2026).
  */
 export function buildConsentFormsEmail({ fullName, countryTerritory, people, url, again = false, kind = 'country' }) {
-  const subject = `Consent forms to sign — IOL 2027`
   const self = kind !== 'country' && people.length === 1
+  const subject = `Consent ${self ? 'form' : 'forms'} to sign — IOL 2027`
   const guardian = people.some((person) => person.form === 'under20')
   const preview = self ? 'Your consent form, attached.' : `${people.length} consent ${people.length === 1 ? 'form' : 'forms'}${kind === 'country' ? ` for ${countryTerritory}` : ''}, attached.`
   const rows = people.map((person) => `<li>${esc(person.name)}: ${person.form === 'under20' ? 'Form B, signed by a parent or guardian' : 'Form A, signed by themselves'}</li>`).join('')
   const body = `
-    ${h1('Consent forms to sign')}
+    ${h1(`Consent ${self ? 'form' : 'forms'} to sign`)}
     ${p(`Hi ${esc(fullName || 'there')},`)}
     ${self ? `${p(`${again ? 'Here again is' : 'Here is'} your consent form, with your name already filled in. It covers the photos, videos and personal data of IOL 2027.`)}
     ${p('Please sign it yourself. The form can be filled in on a computer or tablet, or printed, signed by hand and photographed.')}
@@ -470,7 +474,7 @@ export function buildConsentFormsEmail({ fullName, countryTerritory, people, url
     <ul style="margin:0 0 16px;padding-left:20px;font-size:15px;line-height:1.6;color:${C.ink}">${rows}</ul>
     ${p(`Please pass each form on to be signed.${guardian ? ' Anyone under 20 on 21 July 2027 needs a parent or guardian to sign.' : ''} The forms can be filled in on a computer or tablet, or printed, signed by hand and photographed.`)}
     ${p('Then upload the signed forms in the portal, as one file or several, and tick for each person whether they consent. The registration can be submitted once they are in.')}`}
-    ${button('Go to Consent forms', url)}
+    ${button(self ? 'Go to Consent form' : 'Go to Consent forms', url)}
     ${p('Questions? Reply to this email.', SMALL)}
   `
   return { subject, html: layout(preview, body, reasonFor(kind)) }

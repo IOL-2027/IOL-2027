@@ -26,7 +26,7 @@ import { checkPassportNumber, checkThaiId, cleanNationality } from './identity.j
 import { delegationFees, feeTier, loadSettings, maxObservers, needsGuardianConsent, pastEarlyBirdGrace } from './fees.js'
 import {
   ageProblem, asyncHandler, buildUpdate, camelizeRow, camelizeRows, hashToken, insertAudit, isEmail, missingMemberDetails,
-  exposeDevCodes, optionalNumber, optionalString, pool, query, requireDb, requiredString, requirePrintable, portalUrl, withTransaction,
+  exposeDevCodes, optionalNumber, optionalString, pool, query, requireDb, requiredString, requirePrintable, portalUrl, withTransaction, PLAN_OUTDATED,
 } from './lib.js'
 import { issuePasswordCode, issueVerificationCode } from './codes.js'
 import { registerAdminRoutes } from './admin.js'
@@ -487,7 +487,7 @@ app.get('/api/registration/delegations/:delegationId', ...signedIn, delegationAc
     query('SELECT * FROM teams WHERE delegation_id = $1 ORDER BY code', [id]),
     query(`SELECT * FROM members WHERE delegation_id = $1 ORDER BY CASE role WHEN 'contestant' THEN 1 WHEN 'observer' THEN 2 ELSE 0 END, created_at`, [id]),
     query(
-      `SELECT tr.*, COALESCE(json_agg(trp.member_id) FILTER (WHERE trp.member_id IS NOT NULL), '[]'::json) AS member_ids
+      `SELECT tr.*, ${PLAN_OUTDATED} AS plan_outdated, COALESCE(json_agg(trp.member_id) FILTER (WHERE trp.member_id IS NOT NULL), '[]'::json) AS member_ids
        FROM travel_records tr LEFT JOIN travel_record_people trp ON trp.travel_record_id = tr.id
        WHERE tr.delegation_id = $1 GROUP BY tr.id ORDER BY tr.direction`,
       [id],
@@ -1205,12 +1205,22 @@ app.delete('/api/registration/members/:memberId', ...signedIn, childAccess('memb
   // As adding and editing are (recheck of 1 Dec 2026): no one is removed while People is still closed.
   await requirePeopleOpen(req, req.delegationId)
   await requireBeforePeopleDeadline(req)
-  const gone = (await query('SELECT m.role, m.email, d.team_leader_email FROM members m JOIN delegations d ON d.id = m.delegation_id WHERE m.id = $1', [req.params.memberId])).rows[0]
+  const gone = (await query('SELECT m.role, m.email, d.team_leader_email, d.kind FROM members m JOIN delegations d ON d.id = m.delegation_id WHERE m.id = $1', [req.params.memberId])).rows[0]
   if (!isAdmin(req) && gone && isOwnLeader(gone, gone.team_leader_email)) throw new HttpError(400, 'This is you, as a Team Leader. To stop leading the team, change your answer in Team and observers.')
   if (!isAdmin(req) && ['jury', 'volunteer'].includes(gone?.role)) throw new HttpError(400, 'Your own record cannot be removed.')
-  await query('DELETE FROM members WHERE id = $1', [req.params.memberId])
-  await syncSingleRooms(requireDb(), req.delegationId)
-  await insertAudit(requireDb(), { actorAccountId: req.user.id, delegationId: req.delegationId, eventType: 'member_removed', entityType: 'member', entityId: req.params.memberId })
+  const files = await withTransaction(async (client) => {
+    // Their photo and signed consent form go with them, out of storage too: personal data nobody needs any more, and a
+    // form left without its person would read as one file holding several people's forms.
+    const theirs = (await client.query(`DELETE FROM attachments WHERE member_id = $1 AND kind IN ('photo', 'consent_form', 'guardian_consent') RETURNING stored_path`, [req.params.memberId])).rows
+    const trips = gone?.kind === 'country' ? [] : (await client.query('SELECT travel_record_id FROM travel_record_people WHERE member_id = $1', [req.params.memberId])).rows.map((t) => t.travel_record_id)
+    await client.query('DELETE FROM members WHERE id = $1', [req.params.memberId])
+    // A jury member's observer on a flight of their own: with them gone, nobody is left on it (1 Jan 2027).
+    if (trips.length) await client.query('DELETE FROM travel_records t WHERE t.id = ANY($1) AND NOT EXISTS (SELECT 1 FROM travel_record_people p WHERE p.travel_record_id = t.id)', [trips])
+    await syncSingleRooms(client, req.delegationId)
+    await insertAudit(client, { actorAccountId: req.user.id, delegationId: req.delegationId, eventType: 'member_removed', entityType: 'member', entityId: req.params.memberId })
+    return theirs
+  })
+  for (const file of files) await removeUpload(file.stored_path).catch((error) => console.error('file of a removed person not removed', error.message))
   res.status(204).end()
 }))
 
@@ -1809,6 +1819,7 @@ async function notifySubmitted(d) {
     countryTerritory: d.country_territory, fullName: d.national_representative_name, numberOfTeams: d.number_of_teams, numberOfObservers: d.number_of_observers,
     paymentConfirmed: payment?.status === 'approved', travelComplete: !travelGaps.length, travelUrl: `${portalUrl}/?step=travel`,
     kind: d.kind, owes, peopleDeadline: settings.event.peopleDeadline, travelDeadline: settings.event.travelDeadline,
+    peopleClosed: pastDay(settings.event.peopleDeadline), travelClosed: pastDay(settings.event.travelDeadline),
   })
   // Kept and tried again if sending fails, so the badges below do not wait on it.
   await sendEmail({ pool: requireDb(), to: d.team_leader_email, subject, html, attachments, purpose: 'registration_submitted', delegationId: d.id, retry: true })
