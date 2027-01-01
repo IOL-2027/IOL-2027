@@ -3,9 +3,9 @@
     python scripts/guide-docx.py national-representatives IOL2027-national-representative-guide.docx --pdf
 
 Needs Node 24, python-docx and Pillow. With Word on Windows (and pywin32) it also works out the page numbers of the
-contents and makes a picture a little smaller where that fills a page which would stay half empty; --pdf then saves a
-PDF beside the document, to check how every page looks. Without Word, the page numbers are worked out when someone opens
-the document in Word.
+contents, fixes where each page starts (so that Google Docs shows the same pages) and makes a picture a little smaller
+where that fills a page which would stay half empty; --pdf then saves a PDF beside the document, to check how every page
+looks. Without Word, the page numbers are worked out when someone opens the document in Word.
 """
 import argparse
 import datetime
@@ -34,6 +34,7 @@ WIDTH = 16.6          # the column of text, in cm
 PER_PIXEL = .0085     # cm on paper for each pixel of a picture: the portal looks equally large in all of them
 TALLEST = 20.5        # cm; with its notes, such a picture still fits on one page
 SMALLEST = .0061      # cm for each pixel, when a picture has to shrink to fit on the page of its steps
+SPARE = .7            # cm left free on every page: Google Docs sets the same page up to .4 cm longer than Word
 
 # The guide is read with the website's own reader, so the two can never understand the text differently.
 READ = """
@@ -81,10 +82,11 @@ def name_of(identifier):
 
 
 class Guide:
-    def __init__(self, name, guide, prices, scales, pages):
+    def __init__(self, name, guide, prices, scales, pages, starts):
         self.name, self.guide, self.prices, self.scales, self.pages = name, guide, prices, scales, pages
+        self.starts = starts  # the numbers of the paragraphs that start a page; None in a draft, where Word still has to find them
         self.doc = Document()
-        self.marks = 0
+        self.count = self.marks = 0
         self.lists = 100
         self.group = None  # the first of the paragraphs that Word keeps on one page with what comes next
         self.after_table = False
@@ -108,7 +110,7 @@ class Guide:
         page = self.doc.sections[0]
         page.page_width, page.page_height = Cm(21), Cm(29.7)
         page.left_margin = page.right_margin = Cm((21 - WIDTH) / 2)
-        page.top_margin, page.bottom_margin, page.footer_distance = Cm(1.9), Cm(2), Cm(1)
+        page.top_margin, page.bottom_margin, page.footer_distance = Cm(1.9), Cm(2 + SPARE if self.starts is None else 2), Cm(1)
         page.different_first_page_header_footer = True
 
         styles = self.doc.styles
@@ -126,7 +128,7 @@ class Guide:
             if kind == WD_STYLE_TYPE.PARAGRAPH:
                 space = made.paragraph_format
                 space.space_before, space.space_after, space.line_spacing = Pt(before), Pt(after), line
-                space.widow_control = True
+                space.widow_control = space.keep_together = True
             return made
 
         style('Normal', 11, after=6)
@@ -161,7 +163,6 @@ class Guide:
         for side in ('top', 'bottom'):
             lines.append(element('w:' + side, val='single', sz=6, space=6, color=LINE))
         styles['Guide careful'].element.pPr.insert_element_before(lines, 'w:shd', 'w:tabs', 'w:spacing', 'w:ind', 'w:jc')
-        styles['Guide careful'].paragraph_format.keep_together = True
 
         # Bullets and steps of our own; each list of steps is counted from its own first number.
         numbering = self.doc.part.numbering_part.element
@@ -216,12 +217,23 @@ class Guide:
         if not self.pages:
             self.doc.settings.element.append(element('w:updateFields', val='true'))
 
-    # One paragraph. One that "stays" is on the page of what comes next.
-    def paragraph(self, text, style=None, stays=False):
+    def line(self, style=None):
+        """An empty paragraph. In a draft it has a name, so that Word can tell which ones start a page; in the document these
+        have a page break before them."""
         made = self.doc.add_paragraph(style=style)
+        self.count += 1
         if self.after_table and not (style or '').startswith('Heading'):
             made.paragraph_format.space_before = Pt(10)
         self.after_table = False
+        if self.starts is None:
+            self.bookmark(name_of(f'line-{self.count}'), made, made)
+        elif self.count in self.starts:
+            made.paragraph_format.page_break_before, made.paragraph_format.space_before = True, Pt(0)
+        return made
+
+    # One paragraph. One that "stays" is on the page of what comes next.
+    def paragraph(self, text, style=None, stays=False):
+        made = self.line(style)
         self.write(made, text)
         self.keep(made, stays)
         return made
@@ -293,7 +305,7 @@ class Guide:
         self.paragraph(block['text'], stays=block['stays'])
 
     def note(self, block):
-        made = self.doc.add_paragraph(style='Guide careful')
+        made = self.line('Guide careful')
         shown = made.add_run().add_picture(sign(), height=Cm(.42))
         shown._inline.docPr.set('descr', 'Important')
         self.lower(made.runs[0], 2)
@@ -327,7 +339,7 @@ class Guide:
         # From WebP to PNG, which every version of Word opens; the portal has few colours, so 256 are enough.
         picture = Image.open(ROOT / 'public/assets/guides' / block['src']).convert('RGB')
         width = min(picture.width * PER_PIXEL, WIDTH, TALLEST * picture.width / picture.height) * self.scales.get(block['src'], 1)
-        made = self.doc.add_paragraph(style='Guide picture')
+        made = self.line('Guide picture')
         shown = made.add_run().add_picture(as_file(picture.quantize(256, dither=Image.Dither.NONE)), width=Cm(width))
         shown._inline.docPr.set('descr', block['alt'])
         shown._inline.docPr.set('title', block['src'])
@@ -396,7 +408,7 @@ class Guide:
                     continue
                 line = cell.paragraphs[0]
                 line.style = 'Guide table'
-                line.paragraph_format.keep_with_next = r < len(rows) - 1 and (len(rows) < 12 or r in (0, len(rows) - 2))  # no row alone on a page
+                line.paragraph_format.keep_with_next = r < len(rows) - 1 and (len(rows) < 20 or r in (0, len(rows) - 2))  # no row alone on a page
                 main, _, small = text.partition('\n')
                 self.write(line, main, bold=r == 0 or c == 0)
                 if small:
@@ -495,8 +507,18 @@ class Word:
         return sizes
 
     def pages(self, document):
-        marks = [mark for mark in document.Bookmarks if not mark.Name.startswith(name_of('picture-'))]
+        marks = [mark for mark in document.Bookmarks if not mark.Name.startswith((name_of('picture-'), name_of('line-')))]
         return {mark.Name: self.page(document, mark.Range.Start) for mark in marks}
+
+    def starts(self, document):
+        """The numbers of the paragraphs that start a page."""
+        name, found, last = name_of('line-'), set(), 1
+        for place, number in sorted((mark.Range.Start, int(mark.Name[len(name):])) for mark in document.Bookmarks if mark.Name.startswith(name)):
+            page = self.page(document, place)
+            if page > last:
+                found.add(number)
+            last = page
+        return found
 
 
 def main():
@@ -512,20 +534,20 @@ def main():
         sys.exit(read.stderr)
     text = json.loads(read.stdout)
 
-    def build(file, sizes=None, pages=None):
-        Guide(chosen.guide, text['guide'], text['fees'], sizes or {}, pages or {}).doc.save(file)
+    def build(file, sizes=None, pages=None, starts=None):
+        Guide(chosen.guide, text['guide'], text['fees'], sizes or {}, pages or {}, starts).doc.save(file)
         return file
 
     try:
         import win32com.client  # noqa: F401
     except ImportError:
-        build(target)
+        build(target, starts=set())
         print(f'{target.name}: saved. Word works out the page numbers when the document is opened.')
         return
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder, Word() as word:
         sizes = word.look(build(Path(folder) / 'first.docx'), word.sizes)
-        pages = word.look(build(Path(folder) / 'second.docx', sizes), word.pages)
-        build(target, sizes, pages)
+        pages, starts = word.look(build(Path(folder) / 'second.docx', sizes), lambda document: (word.pages(document), word.starts(document)))
+        build(target, sizes, pages, starts)
 
         def check(document):
             if chosen.pdf:
