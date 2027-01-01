@@ -267,7 +267,7 @@ export function registerAdminRoutes(app, { signedIn }) {
       `SELECT d.id, d.kind, d.country_territory, d.national_representative_name, d.team_leader_email, d.number_of_teams, d.number_of_observers,
          d.fee_category, d.registration_status, ${PAYMENT_STATUS} AS payment_status, ${TRAVEL_STATUS} AS travel_status, d.submitted_at,
          (SELECT count(*)::int FROM members m WHERE m.delegation_id = d.id) AS people
-       FROM delegations d ORDER BY d.country_territory`,
+       FROM delegations d ORDER BY d.country_territory, d.national_representative_name, d.created_at`,
     )
     res.json({ delegations: camelizeRows(result.rows) })
   }))
@@ -555,7 +555,7 @@ export function registerAdminRoutes(app, { signedIn }) {
       rows: async () => (await query(`SELECT d.*, ${PAYMENT_STATUS} AS payment_status, ${TRAVEL_STATUS} AS travel_status, (SELECT count(*)::int FROM members m WHERE m.delegation_id = d.id) AS people,
           (SELECT m.mobile_whatsapp FROM members m WHERE m.delegation_id = d.id AND m.role = d.kind LIMIT 1) AS own_phone,
           (SELECT t.name FROM teams t WHERE t.delegation_id = d.id ORDER BY t.code OFFSET COALESCE(d.representative_team, 0) LIMIT 1) AS rep_team_name
-        FROM delegations d ORDER BY d.kind, d.country_territory`))
+        FROM delegations d ORDER BY d.kind, d.country_territory, d.national_representative_name, d.created_at`))
         .rows.map((row) => ({ ...row, ...(row.kind === 'country' ? {} : { fee_category: null, mobile_whatsapp: row.own_phone }), single_room_total: singleRoomTotal(row), needs_room: row.kind === 'country' ? 'yes' : yesNo(row.needs_accommodation), representative_leads: row.representative_team === null || row.representative_team === undefined ? '' : row.rep_team_name ?? '' })),
     },
     // Numbers only, no names or contacts: for committee members charting progress.
@@ -572,7 +572,7 @@ export function registerAdminRoutes(app, { signedIn }) {
            (SELECT p.amount_due FROM payments p WHERE p.delegation_id = d.id ORDER BY p.created_at DESC LIMIT 1) AS amount_due,
            (SELECT count(*)::int FROM badge_credentials bc JOIN members m ON m.id = bc.member_id WHERE m.delegation_id = d.id AND bc.status = 'active') AS badges_issued,
            (SELECT count(DISTINCT ce.member_id)::int FROM check_in_events ce JOIN members m ON m.id = ce.member_id WHERE m.delegation_id = d.id AND ce.result = 'accepted') AS checked_in
-         FROM delegations d ORDER BY d.country_territory`,
+         FROM delegations d ORDER BY d.country_territory, d.national_representative_name, d.created_at`,
       )).rows.map((row) => ({ ...row, single_room_total: singleRoomTotal(row) })),
     },
     payments: {
@@ -583,7 +583,7 @@ export function registerAdminRoutes(app, { signedIn }) {
         ['reviewed_at', 'Reviewed at'], ['created_at', 'Invoice saved at'], ['updated_at', 'Last change']],
       rows: async () => (await query(
         `SELECT p.*, d.country_territory, d.kind, d.national_representative_name, d.fee_category, r.full_name AS reviewed_by_name FROM payments p JOIN delegations d ON d.id = p.delegation_id
-         LEFT JOIN accounts r ON r.id = p.reviewed_by_account_id ORDER BY d.country_territory, p.created_at`,
+         LEFT JOIN accounts r ON r.id = p.reviewed_by_account_id ORDER BY d.country_territory, d.national_representative_name, d.created_at, p.created_at`,
       )).rows.map((row) => (row.kind === 'country' ? row : { ...row, fee_category: null, fee_tier: null })),
     },
     // One row per invoice: a split payment has one row for each payer and amount.
@@ -592,7 +592,7 @@ export function registerAdminRoutes(app, { signedIn }) {
         ['amount', 'Amount'], ['currency', 'Currency'], ['payment_reference', 'Payment reference'], ['status', 'Payment status'], ['fee_tier', 'Fee tier'], ['due_date', 'Due date']],
       rows: async () => {
         const { fees } = await loadSettings(requireDb())
-        const payments = (await query(`SELECT p.*, d.country_territory, d.kind, d.national_representative_name FROM payments p JOIN delegations d ON d.id = p.delegation_id ORDER BY d.country_territory, p.created_at`)).rows
+        const payments = (await query(`SELECT p.*, d.country_territory, d.kind, d.national_representative_name FROM payments p JOIN delegations d ON d.id = p.delegation_id ORDER BY d.country_territory, d.national_representative_name, d.created_at, p.created_at`)).rows
         return payments.flatMap((p) => {
           const due = dueDateFor(fees, p.fee_tier, p.kind)
           const base = { country_territory: p.country_territory, kind: p.kind, national_representative_name: p.national_representative_name, currency: p.currency, payment_reference: p.payment_reference, status: p.status, fee_tier: p.kind === 'country' ? p.fee_tier : null, due_date: due }

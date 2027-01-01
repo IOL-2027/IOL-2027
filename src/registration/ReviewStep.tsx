@@ -51,7 +51,7 @@ function PersonSummary({ member, data, title }: { member: Member; data: Delegati
   const roomAnswered = d.completedSteps.includes('setup')
   const noRoom = !observer && d.needsAccommodation === false
   // Room locks with the proof of payment, or on submitting (SelfSetup): from then on only the organisers change it.
-  const roomLocked = d.registrationStatus !== 'draft' || data.payments.some((p) => ['awaiting_review', 'approved', 'rejected'].includes(p.status))
+  const roomLocked = !data.organiser && (d.registrationStatus !== 'draft' || data.payments.some((p) => ['awaiting_review', 'approved', 'rejected'].includes(p.status)))
   const single = (observer ? d.singleRooms.observers : d.singleRooms.teamLeaders)[0]
   const first = longDate(event.hotelFirstNight)
   const nights = <>From the night of {first} to the night of {longDate(event.hotelLastNight)}. {volunteer ? `The organisers will email you about the nights before ${first}. Later nights are yours to book and pay for.` : `Other nights are ${observer ? 'theirs' : 'yours'} to book and pay for.`}</>
