@@ -268,8 +268,9 @@ export function personRecord(member: Member, data: DelegationData): PortalRecord
   // Team Leaders' and observers' single rooms are chosen in Team and observers and copied here (the server's
   // syncSingleRooms), so the record shows the answer instead of asking again. Someone registering themselves answers in
   // Room, which comes after this page, so nothing is said about it here (the user, 1 Jan 2027).
-  // The rooms set the amount paid, so they lock with the proof of payment: from then on only the organisers change them.
-  const paid = data.payments.some((p) => ['awaiting_review', 'approved', 'rejected'].includes(p.status))
+  // The rooms set the amount paid, so they lock with the proof of payment: from then on only the organisers change them,
+  // who read this page too and are not told to email themselves.
+  const paid = !data.organiser && data.payments.some((p) => ['awaiting_review', 'approved', 'rejected'].includes(p.status))
   const room = member.role === 'contestant' || isPersonal(data) ? []
     : [{ label: 'Single room', value: member.roomTypePreference === 'single' ? 'Yes' : member.roomTypePreference === 'shared' ? 'No, shares a twin room' : 'Not chosen yet',
       help: !member.roomTypePreference ? 'Choose it in Team and observers.'

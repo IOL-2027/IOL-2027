@@ -253,6 +253,7 @@ class Guide:
                     continue
                 if n % 2:
                     words, address = re.match(r'\[(.+)\]\((.+)\)', piece).groups() if piece[0] == '[' else (piece, 'mailto:' + piece)
+                    address = SITE + address if address.startswith('/') else address  # a page of the website itself
                     run = self.link(paragraph, words, address)
                     plain = re.sub(r'^(https://|mailto:)', '', address)
                     if plain != words:  # so that it can be read on paper
