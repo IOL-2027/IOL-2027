@@ -31,6 +31,7 @@ npm run build && npm run preview    # the website and the portal at /portal (dis
 - `/people/problem-committee` — shows the Jury page (the jury and the Problem Committee are the same people)
 - `/news` — chronological announcements
 - `/registration` — how to register, who can register, key dates, working languages, and the button to the registration portal
+- `/docs` (also `/help`) — guides for the people who take part: `/docs/national-representatives`, `/docs/jury`, `/docs/volunteers`, and questions and answers at `/docs/faq` (also `/faq`). The staff's guides are not on the website
 - `/registration/team-leader`, `/registration/check-in` — old addresses; they forward to the portal (or show `/registration` before it opens)
 
 Registration portal routes (all under `/portal`, served by `portal/index.html`; each needs an account):
@@ -86,6 +87,20 @@ development  ──merge──▶  prelaunch  ──PR──▶  main (public si
 - To see the public website locally: `VITE_REGISTRATION_OPEN=false VITE_SHOW_PLACEHOLDER_PAGES=false npm run build && npm run preview`.
 - The Sponsors page, its menu links and the sponsor block on the home page appear by themselves on 1 March 2027, Bangkok time, on every site; nothing has to be deployed on the day. To show them on another day, change `sponsorsFrom` in `src/launch.ts` and deploy.
 - When registration opens (or a placeholder section is ready): delete its `VITE_...` line from `firebase-hosting-merge.yml` and from `firebase-hosting-pull-request.yml`, then merge as usual. To publish one placeholder section while the others wait, take it out of `placeholderSections` in `src/App.tsx` instead.
+
+## Guides and FAQ
+
+The pages under `/docs` are written in `src/guides/*.md`; `src/guides/parse.ts` explains the few marks they use. To change a text, edit the file and deploy. Every button name in bold is the name in the portal, so change it in the guide too when a button or a date changes.
+
+The Word version for national representatives is built from the same file:
+
+```bash
+python scripts/guide-docx.py national-representatives IOL2027-national-representative-guide.docx --pdf
+```
+
+It needs `python-docx` and Pillow, and Word on Windows (with `pywin32`) to work out the page numbers; look through the PDF before sending the document. Word documents and PDFs are not committed.
+
+The pictures in `public/assets/guides` are screenshots of the portal with a made-up country, taken on a private copy of the database, never with real people's data: two pixels for each one shown, 814 wide for most pages, numbers in `#b5473c`. Save them as WebP (lossless with 256 colours is the smallest and sharpest) and write their sizes in `src/guides/pictures.json`. A few lines under each picture say what the numbers point at.
 
 ## Useful Thai audio
 

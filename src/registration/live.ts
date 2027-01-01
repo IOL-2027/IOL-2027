@@ -400,7 +400,7 @@ export function tripRecord(direction: 'arrival' | 'departure', trip: TravelRecor
         { label: airportLabel(direction), hidden: own, value: trip?.travelPoint && options.airports.includes(trip.travelPoint) ? trip.travelPoint : '', kind: 'select' as const, options: options.airports, disabled: event.travelLocked },
         // The flight that lands in or leaves Bangkok (IOL Board, 21 Dec 2026), not an earlier or later connection.
         { label: 'Flight number', hidden: own, value: trip?.flightServiceNumber ?? '', disabled: event.travelLocked,
-          help: direction === 'arrival' ? 'The last leg of the journey: the flight that lands in Bangkok. For example TG 661.' : 'The first leg of the journey: the flight that leaves Bangkok. For example TG 660.' },
+          help: direction === 'arrival' ? 'The last leg of the journey: the flight that lands in Bangkok. For example TG 661.' : 'The first leg of the journey: the flight that leaves Bangkok. For example TG 660.' },
       ],
       { label: 'Date', value: own ? trip?.localDate ?? '' : transferDay, kind: 'date', half: true, min: window.first, max: window.last, disabled: event.travelLocked || !own,
         help: own ? `The day you ${direction === 'arrival' ? 'reach the hotel' : 'leave the hotel'}, from ${Number(window.first.slice(8))} to ${Number(window.last.slice(8))} July 2027.` : `Fixed: the organisers’ ${direction === 'arrival' ? 'pickup' : 'drop-off'} runs on this day only.` },

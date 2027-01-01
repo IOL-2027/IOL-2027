@@ -75,7 +75,7 @@ function TextLink({ href, children }: { href: string; children: ReactNode }) {
 // [words](address), an email address, or a full web address. Only addresses a page may safely link to.
 const links = /\[([^\]\n]+)\]\(((?:https?:\/\/|mailto:|\/(?!\/)|#)[^\s)]*)\)|([\w.+-]+@[\w-]+(?:\.[\w-]+)+)|(https?:\/\/[^\s<>()]*[^\s<>().,;:!?'"’”])/g
 
-function withLinks(line: string): ReactNode[] {
+export function withLinks(line: string): ReactNode[] {
   const parts: ReactNode[] = []
   let from = 0
   for (const found of line.matchAll(links)) {

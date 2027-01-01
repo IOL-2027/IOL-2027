@@ -566,6 +566,7 @@ select.reg-input{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://w
 /* How to register: what to have ready, then every step in three phases */
 .how-ready{display:grid;grid-template-columns:.8fr 1.2fr;gap:32px 56px;margin-top:90px;padding:44px;border-radius:28px;background:var(--night);color:var(--cream)}
 
+.how-ready .text-link{margin-top:26px;font-size:15px}
 .how-ready h2{margin:0;font-size:clamp(34px,4vw,56px);line-height:1;letter-spacing:-.05em}
 .how-ready ul{list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:16px 28px;margin:0;padding:0}
 .how-ready li{display:grid;grid-template-columns:18px 1fr;gap:12px;font-size:16px;line-height:1.5;color:rgba(243,238,228,.86)}
@@ -926,6 +927,7 @@ html.viewer-open{overflow:hidden}
 .thai-intro .mixed-heading em{white-space:nowrap}
 /* Registration sub-pages open at their section, clear of the fixed header. */
 #accredited-countries,#working-languages,#payment{scroll-margin-top:120px}
+.docs-loading{min-height:100vh}
 /* Pills keep their round ends while the label fits on one line, and become rounded rectangles when it wraps on a phone. */
 .pill,.reg-period p{border-radius:24px}
 .how-phase li .how-step-tag{border-radius:13px}

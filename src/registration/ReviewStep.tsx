@@ -22,7 +22,7 @@ function TripTable({ title, trips, data }: { title: string; trips: TravelRecord[
               const who = t.memberIds.map((id) => data.members.find((m) => m.id === id)).filter((m): m is Member => Boolean(m)).map(nameOf)
               return (
                 <tr key={t.id}>
-                  <td>{t.localDate ? day(t.localDate) : 'Date to come'}{t.localTime && <small>{t.localTime.slice(0, 5)}</small>}</td>
+                  <td className="is-when">{t.localDate ? day(t.localDate) : 'Date to come'}{t.localTime && <small>{t.localTime.slice(0, 5)}</small>}</td>
                   <td>{t.transport === 'own' ? 'Own way' : t.flightServiceNumber ?? 'Flight to come'}<small>{t.transport === 'own' ? (t.direction === 'arrival' ? 'to the hotel' : 'to the airport') : t.travelPoint ?? ''}</small></td>
                   <td>{who.length ? <>{who.length} {who.length === 1 ? 'person' : 'people'}<small>{who.join(', ')}</small></> : <span className="reg-muted">Nobody ticked yet</span>}</td>
                 </tr>

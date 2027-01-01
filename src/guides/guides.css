@@ -1,0 +1,103 @@
+/* Guides and answers (/docs): one column to read, its list of sections beside it, pictures with numbered notes. */
+.page-intro.guide-intro{min-height:0;padding-bottom:clamp(44px,5vw,68px)}
+.page-intro.guide-intro h1{max-width:18ch;font-size:clamp(38px,5vw,72px);line-height:1.02;text-wrap:balance}
+.page-intro.guide-intro .lede{margin-top:clamp(20px,2.4vw,32px)}
+.guide{display:grid;grid-template-columns:230px minmax(0,780px);gap:clamp(40px,6vw,96px);padding:clamp(52px,6vw,84px) 0 clamp(64px,7vw,104px);align-items:start}
+.guide-contents{position:sticky;top:146px;max-height:calc(100vh - 176px);overflow-y:auto}
+.guide-contents ol,.guide-contents-folded ol{margin:0;padding:0;list-style:none}
+.guide-contents a{display:block;padding:7px 12px 7px 16px;border-left:2px solid var(--line);font-size:14.5px;line-height:1.4;color:#5d565f}
+.guide-contents a:hover{color:var(--ink)}
+.guide-contents a[aria-current]{border-color:var(--plum);color:var(--plum);font-weight:700}
+.guide-contents-folded{display:none}
+.guide-text{min-width:0;font-size:17px;line-height:1.65;color:#37303c}
+.guide-text section{padding-top:clamp(52px,5vw,68px);scroll-margin-top:78px}
+.guide-text section:first-of-type{padding-top:28px}
+.guide-text h2{margin:0 0 20px;font-size:clamp(27px,2.7vw,36px);font-weight:700;line-height:1.14;letter-spacing:-.035em;color:var(--ink);text-wrap:balance}
+.guide-text h3{margin:38px 0 10px;font-size:20px;font-weight:700;line-height:1.3;letter-spacing:-.02em;color:var(--ink);scroll-margin-top:140px}
+.guide-text :is(p,ul,ol){margin:0 0 16px;text-wrap:pretty}
+.guide-text :is(ul,ol){padding-left:26px}
+.guide-text li{padding-left:4px}
+.guide-text li+li{margin-top:9px}
+.guide-text :is(ul,ol)>li::marker{color:var(--plum);font-weight:700}
+.guide-text strong{font-weight:700;color:var(--ink)}
+.guide-note{display:grid;grid-template-columns:20px minmax(0,1fr);gap:12px;margin:22px 0!important;padding:16px 0;border-block:1px solid var(--line);color:var(--ink)}
+.guide-note svg{margin-top:4px;color:var(--red)}
+.guide-tool{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0;border:0;background:none;color:var(--plum);font:inherit;font-size:15px;font-weight:700;cursor:pointer}
+.guide-tool:hover{color:var(--ink)}
+.guide-table{margin:22px 0 26px;overflow-x:auto}
+.guide-table table{width:100%;border-collapse:collapse;font-size:15.5px;line-height:1.5}
+.guide-table :is(th,td){padding:11px 18px 11px 0;border-top:1px solid var(--line);text-align:left;vertical-align:top}
+.guide-table :is(th,td):last-child{padding-right:0}
+.guide-table thead th{border-top:0;font-size:14px;font-weight:600;color:#5d565f}
+.guide-table tbody th{font-weight:700;color:var(--ink)}
+.guide-table tr:last-child>*{border-bottom:1px solid var(--line)}
+.guide-table small{display:block;font-size:13.5px;font-weight:400;color:#5d565f}
+.guide-picture{margin:26px 0 30px}
+.guide-picture>a{display:block;border:1px solid rgba(22,12,27,.2);border-radius:12px;overflow:hidden}
+.guide-picture img{display:block;width:100%;height:auto}
+.guide-picture figcaption ol{display:grid;gap:8px;margin:14px 0 0;padding:0;list-style:none;counter-reset:mark;font-size:15.5px;line-height:1.5}
+.guide-picture li{display:grid;grid-template-columns:24px minmax(0,1fr);gap:11px;margin:0!important;padding:0;counter-increment:mark}
+.guide-picture li::before{content:counter(mark);display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#b5473c;color:#fff;font-size:13px;font-weight:700;line-height:1}
+.guide-question{border-top:1px solid var(--line);scroll-margin-top:130px}
+.guide-question:last-of-type{border-bottom:1px solid var(--line)}
+.guide-question summary{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:17px 0;list-style:none;cursor:pointer}
+.guide-question summary::-webkit-details-marker{display:none}
+.guide-question h3{margin:0;font-size:18px}
+.guide-question summary:hover h3{color:var(--plum)}
+.guide-question summary svg{flex:none;color:var(--plum);transition:transform .2s ease}
+.guide-question[open] summary svg{transform:rotate(180deg)}
+.guide-question>div{padding:0 44px 8px 0}
+.section-links:has(+.guide-common){padding-bottom:0}
+.guide+.section-links{padding-bottom:20px}
+.guide-common{padding-block:clamp(64px,7vw,104px) clamp(20px,3vw,48px)}
+.guide-common h2{margin:0;font-size:clamp(32px,3.6vw,52px);font-weight:650;line-height:1.05;letter-spacing:-.045em}
+.guide-common ul{margin:0 0 28px;padding:0;list-style:none}
+.guide-common li a{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:15px 0;border-bottom:1px solid var(--line);font-size:17px;font-weight:650;line-height:1.4}
+.guide-common li:first-child a{border-top:1px solid var(--line)}
+.guide-common li svg{flex:none;color:var(--plum)}
+.guide-common li a:hover{color:var(--plum)}
+.guide :is(a,button,summary):focus-visible,.guide-common a:focus-visible{outline:3px solid var(--orange);outline-offset:3px;border-radius:4px}
+@media(max-width:1000px){
+.guide{grid-template-columns:minmax(0,780px);gap:26px;justify-content:center;padding-top:32px}
+.guide-contents{display:none}
+.guide-contents-folded{display:block;border-block:1px solid var(--line)}
+.guide-contents-folded summary{display:flex;align-items:center;justify-content:space-between;min-height:54px;font-size:16px;font-weight:700;list-style:none;cursor:pointer}
+.guide-contents-folded summary::-webkit-details-marker{display:none}
+.guide-contents-folded summary svg{color:var(--plum);transition:transform .2s ease}
+.guide-contents-folded[open] summary svg{transform:rotate(180deg)}
+.guide-contents-folded ol{padding-bottom:14px}
+.guide-contents-folded a{display:block;padding:10px 0;font-size:16px;line-height:1.4}
+}
+@media(max-width:600px){
+.guide-text{font-size:16.5px}
+.guide-text section{scroll-margin-top:60px}
+.guide-text h3{scroll-margin-top:112px}
+.guide-question{scroll-margin-top:104px}
+.guide-question>div{padding-right:0}
+.guide-table table{font-size:15px}
+.guide-table :is(th,td){padding-right:14px}
+}
+@media print{
+.topbar,.mobile-menu,.site-footer,.guide-contents,.guide-contents-folded,.guide-tool,.guide~*,.grain::after,.guide-question summary svg{display:none!important}
+.page-intro.guide-intro{padding:0 0 18px;background:none;color:#000}
+.page-intro.guide-intro h1{max-width:none;font-size:26pt}
+.page-intro.guide-intro .lede{width:auto;margin:10pt 0 0;font-size:11pt;color:#333}
+.guide{display:block;width:auto;max-width:none;margin:0;padding:0}
+.guide-text{font-size:10.5pt;line-height:1.5}
+.guide-text section{padding-top:16pt}
+.guide-text :is(h2,h3),.guide-text :is(p,ul,ol):has(+.guide-picture){break-after:avoid}
+.guide-table table{font-size:9.5pt}
+.guide-table :is(th,td){padding-block:5pt}
+.guide-table tr,.guide-note,.guide-question{break-inside:avoid}
+/* A picture and its notes stay on one page: no wider or taller than leaves room for them. */
+.guide-picture{max-width:13.5cm!important;margin:10pt 0 14pt;break-inside:avoid}
+.guide-picture>a{display:inline-block;border-radius:6px}
+.guide-picture img{width:auto;max-width:100%;max-height:16cm}
+.guide-picture figcaption ol{gap:3pt;margin-top:6pt;font-size:9.5pt}
+.guide-picture li::before{width:18px;height:18px;font-size:10px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+/* On paper every answer is open. */
+.guide-question::details-content{content-visibility:visible;block-size:auto}
+.guide-question summary{padding:10pt 0 4pt}
+.guide-question h3{font-size:11.5pt}
+.guide-question>div{padding:0 0 4pt}
+}

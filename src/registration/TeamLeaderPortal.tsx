@@ -51,8 +51,8 @@ const guides: Record<Door, GuideItem[]> = {
   team: [
     {
       icon: Route, title: 'New to the portal?',
-      body: 'See every step, from the invitation code to the QR badges. You can stop at any point and pick up where you left off.',
-      links: [{ href: '/registration/how-to-register', label: 'How to register', external: true }],
+      body: 'The guide shows every step with pictures, from the invitation code to the badges. You can stop at any point and pick up where you left off.',
+      links: [{ href: '/docs/national-representatives', label: 'Step-by-step guide', external: true }, { href: '/docs/faq', label: 'Questions and answers', external: true }],
     },
     {
       icon: ClipboardList, title: 'Have these ready',
@@ -102,6 +102,7 @@ function personalGuide(kind: 'jury' | 'volunteer'): GuideItem[] {
       icon: ClipboardList, title: 'Have these ready',
       list: ['The invitation code from your email', 'Your own email address', 'Your passport (or Thai ID card) details, and a photo of yourself'],
       body: jury ? 'Flights can follow once they are booked.' : 'Flights only if you fly in.',
+      links: [{ href: jury ? '/docs/jury' : '/docs/volunteers', label: 'Step-by-step guide', external: true }],
     },
     {
       icon: Route, title: jury ? 'About the jury' : 'About volunteering',

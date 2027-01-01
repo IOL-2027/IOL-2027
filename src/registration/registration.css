@@ -851,6 +851,7 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-files.reg-proof-files { margin-bottom: 24px; }
 .reg-proof-files .reg-btn-remove { min-height: 40px; padding: 0 4px; font-size: var(--reg-fs-sm); }
 .reg-card-foot { margin: 16px 0 0; }
+.reg-card-foot a { color: var(--plum); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .reg-card-empty { margin: 0; font-size: var(--reg-fs-md); }
 .reg-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-top: 24px; }
 .reg-card > .reg-facts { margin: 0; }
@@ -1107,6 +1108,7 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-review-table th, .reg-review-table td { padding: 8px 12px 8px 0; border-top: 1px solid var(--reg-border); text-align: left; vertical-align: top; }
 .reg-review-table thead th { border-top: 0; padding-top: 0; font-size: var(--reg-fs-sm); font-weight: 600; color: var(--reg-muted); }
 .reg-review-table tbody th { font-weight: 700; }
+.reg-review-table .is-when { white-space: nowrap; }
 .reg-review-trips + .reg-review-trips { margin-top: 16px; }
 .reg-review-trips h4 { margin: 0 0 8px; font-size: var(--reg-fs-md); }
 .reg-review-empty { margin: 0; font-size: var(--reg-fs-md); }
@@ -1338,6 +1340,12 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-proof-date { margin-bottom: 16px; }
 .reg-proof-date .reg-control { max-width: 240px; }
 .reg-check + .reg-grid { margin-top: 24px; }
+/* One thing under another in a card keeps its distance (1 Jan 2027): a field under a note, a row of fields under a
+   field, the photo box under the last section of the form. */
+.reg-card > .reg-hint + .reg-field { margin-top: 16px; }
+.reg-card > .reg-field + .reg-grid { margin-top: 24px; }
+.reg-fieldset + .reg-photo { margin-top: 32px; padding-top: 24px; border-top: 1px solid var(--reg-border); }
+.reg-link-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; }
 /* A display or badge name that copies the official name until its box is ticked (meeting of 22 Dec 2026). */
 .reg-field .reg-control[readonly] { background: var(--reg-tint-strong); color: var(--reg-muted); border-style: dashed; cursor: default; }
 .reg-field > label.reg-follow-tick { display: flex; align-items: center; gap: 10px; min-height: 36px; margin: 4px 0 0; font-size: var(--reg-fs-sm); font-weight: 500; line-height: 1.3; cursor: pointer; }
