@@ -2048,7 +2048,7 @@ export default function Workspace({ delegationId, onSessionEnd, onName, staff, s
                     const target = to && sectionList.find((s) => s.id === to)
                     return (
                       <li key={e.id}>
-                        {dayOf(e.sentAt)}: we emailed you “{e.subject}”.
+                        {dayOf(e.sentAt)}: {e.status === 'failed' ? <>our email “{e.subject}” could not be delivered.</> : <>we emailed you “{e.subject}”.</>}
                         {target && to !== activeId && <> <button type="button" className="reg-inline-btn" onClick={() => open(to)}>Open {target.title}</button></>}
                       </li>
                     )
