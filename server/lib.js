@@ -83,6 +83,9 @@ export const TRIP_NOW = `concat_ws('|', tr.transport, tr.travel_point, tr.flight
 export const PLAN_OUTDATED = `(tr.loc_planned_for IS NOT NULL AND tr.loc_planned_for <> ${TRIP_NOW})`
 
 export const isEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
+/** Our own site has no mailboxes: a code sent to an address there never arrives, and staff names used to look like one (1 Jan 2027). */
+export const hasNoMailbox = (email) => /@(?:iol2027(?:-dev)?\.web\.app|iol2027\.ioling\.org|staff\.iol2027\.invalid)$/i.test(email)
+export const NO_MAILBOX = 'No email can reach that address. Use the address where you read your email.'
 export const hashToken = (token) => crypto.createHash('sha256').update(token).digest('hex')
 const toCamel = (value) => value.replace(/_([a-z])/g, (_match, char) => char.toUpperCase())
 export const camelizeRow = (row) => Object.fromEntries(Object.entries(row).map(([key, value]) => [toCamel(key), value]))

@@ -25,8 +25,8 @@ import { cleanPhone } from './phone.js'
 import { checkPassportNumber, checkThaiId, cleanNationality } from './identity.js'
 import { delegationFees, feeTier, loadSettings, maxObservers, needsGuardianConsent, pastEarlyBirdGrace } from './fees.js'
 import {
-  ageProblem, asyncHandler, buildUpdate, camelizeRow, camelizeRows, hashToken, insertAudit, isEmail, missingMemberDetails,
-  exposeDevCodes, optionalNumber, optionalString, pool, query, requireDb, requiredString, requirePrintable, portalUrl, withTransaction, PLAN_OUTDATED,
+  ageProblem, asyncHandler, buildUpdate, camelizeRow, camelizeRows, hashToken, hasNoMailbox, insertAudit, isEmail, missingMemberDetails,
+  exposeDevCodes, optionalNumber, optionalString, pool, query, requireDb, requiredString, requirePrintable, portalUrl, withTransaction, NO_MAILBOX, PLAN_OUTDATED,
 } from './lib.js'
 import { issuePasswordCode, issueVerificationCode } from './codes.js'
 import { registerAdminRoutes } from './admin.js'
@@ -335,6 +335,7 @@ app.post('/api/registration/team-leader-account', limitWrongCodes, asyncHandler(
   // The national representative's name is asked in Team and observers, not at sign-up (since 12 Nov 2026).
   const fullName = optionalString(req.body.fullName) ?? ''
   if (!isEmail(email)) throw new HttpError(400, 'Enter an email address like name@example.org.')
+  if (hasNoMailbox(email)) throw new HttpError(400, NO_MAILBOX)
   checkPasswordRules(req.body.password)
 
   const created = await withTransaction(async (client) => {
@@ -399,6 +400,7 @@ app.post('/api/auth/verify-email/change-address', requireAuth, asyncHandler(asyn
   if (req.user.emailVerified) throw new HttpError(409, 'This address is already confirmed. To change it, contact the organisers.')
   const email = requiredString(req.body.email, 'Email').toLowerCase()
   if (!isEmail(email)) throw new HttpError(400, 'Enter an email address like name@example.org.')
+  if (hasNoMailbox(email)) throw new HttpError(400, NO_MAILBOX)
   // Each change sends a code, so a few an hour (it also skips the one-a-minute wait on resending).
   const changes = await query(
     `SELECT count(*)::int AS n FROM audit_events WHERE actor_account_id = $1 AND event_type = 'unverified_email_changed' AND created_at > now() - interval '1 hour'`,
@@ -1671,7 +1673,8 @@ app.post('/api/registration/delegations/:delegationId/payment-proof', ...signedI
   res.status(201).json({ payment: camelizeRow(response.payment), attachments: camelizeRows(response.attachments) })
 }))
 
-// A proof file uploaded by mistake. It is unlinked from the payment, not deleted, so the record of what was sent stays.
+// A proof file uploaded by mistake, perhaps somebody's whole bank statement. It leaves storage too, like a signed form (1 Jan
+// 2027): until then a copy stayed that nobody could see, while the page said it was removed. The activity log keeps its name.
 app.delete('/api/registration/attachments/:attachmentId/proof', ...signedIn, asyncHandler(async (req, res) => {
   const attachment = (await query(`SELECT * FROM attachments WHERE id = $1 AND kind = 'payment_proof' AND payment_id IS NOT NULL`, [req.params.attachmentId])).rows[0]
   if (!attachment) throw new HttpError(404, 'File not found.')
@@ -1681,14 +1684,15 @@ app.delete('/api/registration/attachments/:attachmentId/proof', ...signedIn, asy
     if (!row || !['awaiting_review', 'rejected'].includes(row.status)) throw new HttpError(409, 'Finance has confirmed this payment, so its proof can no longer change.')
     const others = (await client.query('SELECT id FROM attachments WHERE payment_id = $1 AND id <> $2 ORDER BY created_at', [row.id, attachment.id])).rows
     if (!others.length) throw new HttpError(409, 'This is the only file of your proof. Upload the right one first, then remove this one.')
-    await client.query('UPDATE attachments SET payment_id = NULL WHERE id = $1', [attachment.id])
     const updated = (await client.query(
       `UPDATE payments SET proof_attachment_id = CASE WHEN proof_attachment_id = $1 THEN $2 ELSE proof_attachment_id END, updated_at = now() WHERE id = $3 RETURNING *`,
       [attachment.id, others[0].id, row.id],
     )).rows[0]
     await insertAudit(client, { actorAccountId: req.user.id, delegationId: attachment.delegation_id, eventType: 'payment_proof_file_removed', entityType: 'attachment', entityId: attachment.id, details: { originalFilename: attachment.original_filename } })
+    await client.query('DELETE FROM attachments WHERE id = $1', [attachment.id])
     return updated
   })
+  await removeUpload(attachment.stored_path).catch((e) => console.error(`proof file not removed: ${e.message}`))
   res.json({ payment: camelizeRow(payment) })
 }))
 
