@@ -7,7 +7,7 @@ intro: How to register your country or territory for IOL 2027, from the invitati
 
 The national representative registers everyone: the teams, the payment, each person’s details and the flights. There is one account for each country or territory, even with two teams.
 
-You do not have to finish in one go. The portal keeps what you save, so you can stop and come back later, on any device.
+You do not have to finish in one go. The portal keeps what you save, and works on any device.
 
 ## Have these ready {#ready}
 
@@ -23,7 +23,7 @@ Later, for each person, you need their passport, date of birth, shirt sizes, foo
 
 ## Who can come {#who}
 
-- **Teams.** An accredited country or territory can bring one or two teams. One that is not accredited can bring one.
+- **Teams.** One or two from an accredited country or territory, one from any other.
 - **Contestants.** Four in each team. They must be under 20 on 23 July 2027, the day of the individual contest.
 - **Team Leaders.** One for each team. They must be 20 or over on 21 July 2027, the arrival day.
 - **Observers.** Each team can bring one, for example a parent or someone from your national olympiad.
