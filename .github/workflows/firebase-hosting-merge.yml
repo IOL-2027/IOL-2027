@@ -12,12 +12,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # Since 9 Nov 2026 the public site shows everything, because the IOL committee asked to review the whole site.
-      # Its /portal runs on the test system (the test API and database, reset before launch), so it shows the
-      # test-environment note. To hide registration or the placeholder pages again, add
-      # VITE_REGISTRATION_OPEN: 'false' or VITE_SHOW_PLACEHOLDER_PAGES: 'false' here (src/launch.ts).
+      # Its /portal runs on the test system (the test API and database, reset before registration opens). To hide
+      # registration or the People and Sponsors pages again, add an env: block under the build step with
+      # VITE_REGISTRATION_OPEN: 'false' or VITE_SHOW_PLACEHOLDER_PAGES: 'false' (src/launch.ts).
       - run: npm ci && npm run build
-        env:
-          VITE_TEST_ENVIRONMENT: 'true'
       - uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}

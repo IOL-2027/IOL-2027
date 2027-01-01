@@ -1,6 +1,6 @@
 # IOL 2027 implementation plan
 
-**Status as of:** 24 October 2026
+**Status as of:** 24 October 2026, with later notes. Kept as the record of how the system was planned and built; what is left to do before registration opens is in the handover document 01.
 **Event:** 21–28 July 2027, Bangkok · **Registration opens:** 18 January 2027
 
 ## How to read this plan
