@@ -154,6 +154,7 @@ check('files added after a returned proof -> awaiting_review', reproof.status ==
 const proofFiles = (await tl.get(`/api/registration/delegations/${thaiId}`)).json.attachments.filter((a) => a.kind === 'payment_proof' && a.paymentId === reproof.json.payment.id)
 check('the proof is all three files', proofFiles.length === 3, JSON.stringify(proofFiles))
 check('a proof file can be removed', (await tl.req('DELETE', `/api/registration/attachments/${proofFiles[0].id}/proof`)).status === 200)
+check('and is gone: nobody can open it any more (404)', (await tl.get(`/api/registration/attachments/${proofFiles[0].id}`)).status === 404 && (await S.finance.get(`/api/registration/attachments/${proofFiles[0].id}`)).status === 404)
 const left = (await tl.get(`/api/registration/delegations/${thaiId}`)).json.attachments.filter((a) => a.kind === 'payment_proof' && a.paymentId === reproof.json.payment.id)
 await tl.req('DELETE', `/api/registration/attachments/${left[0].id}/proof`)
 check('the last proof file cannot be removed (409)', (await tl.req('DELETE', `/api/registration/attachments/${left[1].id}/proof`)).status === 409)
@@ -873,6 +874,8 @@ check('consent policy switched back off', (await S.admin.put('/api/admin/setting
 // --- staff accounts
 check('Admin cannot create accounts (403)', (await S.admin.post('/api/admin/accounts', { email: 'x@iol2027.test', fullName: 'X', role: 'viewer' })).status === 403)
 check('a Team Leader cannot be created directly (400)', (await S.superadmin.post('/api/admin/accounts', { email: 'tl.direct@iol2027.test', fullName: 'X', role: 'team_leader' })).status === 400)
+const noMailbox = await S.superadmin.post('/api/admin/accounts', { email: 'marketing@iol2027.ioling.org', fullName: 'X', role: 'viewer' })
+check('a staff account at our own site, where no mailbox exists -> 400, which says why', noMailbox.status === 400 && /has no mailbox/.test(noMailbox.json?.error ?? ''), JSON.stringify(noMailbox.json))
 const staff = await S.superadmin.post('/api/admin/accounts', { email: 'new.staff@iol2027.test', fullName: 'New Staff (TEST)', role: 'welfare_staff' })
 check('super admin creates a staff account with a setup code', staff.status === 201 && /^\d{6}$/.test(staff.json.developmentCode ?? ''), JSON.stringify(staff.json))
 check('the same email twice -> 409', (await S.superadmin.post('/api/admin/accounts', { email: 'NEW.staff@iol2027.test', fullName: 'Dup', role: 'viewer' })).status === 409)
@@ -922,8 +925,10 @@ check('consent forms download as one ZIP', zip.status === 200 && /zip/.test(zip.
 const otherZip = await resetter.get(`/api/registration/delegations/${thaiId}/consent-forms.zip`) // Japan, signed in again after its reset
 check('another delegation cannot download them (404)', otherZip.status === 404, String(otherZip.status))
 const typo = new Client()
+check('sign-up with an address at our own site -> 400', (await typo.post('/api/registration/team-leader-account', { inviteCode: 'IOL2027-TST-LOOP', email: 'someone@iol2027.ioling.org', password: 'a-long-enough-password' })).status === 400)
 const typoMade = await typo.post('/api/registration/team-leader-account', { inviteCode: 'IOL2027-TST-LOOP', email: 'typo.leader@iol2027.tset', password: 'a-long-enough-password' })
 check('sign-up with a mistyped address', typoMade.status === 201, JSON.stringify(typoMade.json))
+check('change to an address at our own site -> 400', (await typo.post('/api/auth/verify-email/change-address', { email: 'superadmin@iol2027.web.app' })).status === 400)
 check('change to an address already in use -> 409', (await typo.post('/api/auth/verify-email/change-address', { email: 'tl.thailand@iol2027.test' })).status === 409)
 const moved = await typo.post('/api/auth/verify-email/change-address', { email: 'typo.leader@iol2027.test' })
 check('the address can be corrected, with a new code', moved.status === 201 && moved.json.email === 'typo.leader@iol2027.test' && /^\d{6}$/.test(moved.json.developmentCode ?? ''), JSON.stringify(moved.json))

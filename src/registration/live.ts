@@ -29,6 +29,15 @@ const genderHelpList = [
   'preferences regarding sharing a room with contestants of their gender assigned at birth,',
   'requests for a single room or any alternative accommodation arrangements that would support their wellbeing.',
 ]
+/** The same wording where the form is about one person: a jury member or a volunteer, or a jury member's observer (1 Jan 2027). */
+const genderHelpForOne = (self: boolean) => ({
+  help: `We are committed to ensuring that all participants, including trans and non-binary participants, feel safe, comfortable, and welcome in their accommodation arrangements. If ${self ? 'you have' : 'your observer has'} specific justifiable accommodation requests or access requirements, please outline them in Review and requests. This may include, but is not limited to:`,
+  helpList: [
+    `a request to share a room with someone ${self ? 'you' : 'they'} know well,`,
+    `preferences regarding sharing a room with people of ${self ? 'your' : 'their'} gender assigned at birth,`,
+    `a request for a single room or any alternative accommodation arrangements that would support ${self ? 'your' : 'their'} wellbeing.`,
+  ],
+})
 
 /** The age rules (IOL Board, 21 Dec 2026), as on the server (server/lib.js ageProblem). */
 const ARRIVAL_DAY = '2027-07-21'
@@ -144,6 +153,7 @@ function memberDefs(role: MemberRole, data: DelegationData, own = false) {
       if (def.key === 'diet') return { ...def, options: data.options.diets.filter((d) => d !== NO_DIET) }
       if (def.key === 'dateOfBirth') return { ...def, ...birthRange(role), half: !country, help: birthHelp[role] ?? (country ? undefined : 'As in the passport, or on the Thai ID card.') }
       if (def.key === 'teamId' && role === 'team_leader') return { ...def, help: 'The team they lead. Each team has one Team Leader.' }
+      if (def.key === 'genderForRoomAllocation' && !country) return { ...def, ...genderHelpForOne(isSelf(role)) }
       if (def.key === 'passportNationality') return { ...def, half: !country, home: country ? data.delegation.countryTerritory : undefined }
       if (def.key === 'mobileWhatsapp') return { ...def, home: country ? data.delegation.countryTerritory : undefined, ...(isSelf(role) ? { help: 'Choose the country, then enter the number. Used to add you to the IOL 2027 WhatsApp groups.' } : {}) }
       return def
@@ -258,9 +268,12 @@ export function personRecord(member: Member, data: DelegationData): PortalRecord
   // Team Leaders' and observers' single rooms are chosen in Team and observers and copied here (the server's
   // syncSingleRooms), so the record shows the answer instead of asking again. Someone registering themselves answers in
   // Room, which comes after this page, so nothing is said about it here (the user, 1 Jan 2027).
+  // The rooms set the amount paid, so they lock with the proof of payment: from then on only the organisers change them.
+  const paid = data.payments.some((p) => ['awaiting_review', 'approved', 'rejected'].includes(p.status))
   const room = member.role === 'contestant' || isPersonal(data) ? []
     : [{ label: 'Single room', value: member.roomTypePreference === 'single' ? 'Yes' : member.roomTypePreference === 'shared' ? 'No, shares a twin room' : 'Not chosen yet',
-      help: member.roomTypePreference ? 'Chosen in Team and observers. Change it there.' : 'Choose it in Team and observers.' }]
+      help: !member.roomTypePreference ? 'Choose it in Team and observers.'
+        : paid ? 'Chosen in Team and observers, and part of your payment. To change it, email the organisers.' : 'Chosen in Team and observers. Change it there.' }]
   // The national representative's own record: their role and team come from Team and observers.
   const role = isOwnLeader(member, data)
     ? [{ label: 'Role', value: `Team Leader${team ? `, ${team.name}` : ''}`, help: 'You, as chosen in Team and observers. Change it there.' }]
