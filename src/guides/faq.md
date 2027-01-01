@@ -123,6 +123,10 @@ Suvarnabhumi (BKK) or Don Mueang (DMK). The organisers pick you up at both on 21
 
 No. On other days, please make your own way to and from the hotel.
 
+## When do we get our pickup time? {#pickup-time}
+
+We email it once the transport plan is ready. You can then see it in the Travel step too. If your flight changes after that, change it in Travel, and we email you the new time.
+
 ## Where will we stay? {#hotel}
 
 At the Mandarin Hotel Bangkok, from the night of 21 July to the night of 27 July 2027. See [Accommodation](/event-guide/accommodation).
@@ -188,6 +192,10 @@ With your own invitation code, which comes by email. See the [guide for jury mem
 ## Do jury members pay anything? {#jury-fee}
 
 Only if they bring an observer (USD 600) or ask for a single room (USD 400).
+
+## I am on the jury or a volunteer, and I live in Thailand. What do I fill in under Travel? {#live-in-thailand}
+
+Only the box **I currently live in Thailand**. The organisers meet people at the airport only, so please make your own way to the hotel.
 
 ## How can I volunteer? {#volunteer}
 

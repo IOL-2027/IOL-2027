@@ -33,26 +33,28 @@ function openPrintable(title: string, body: string) {
 }
 
 type ReceiptInput = {
+  /** A jury member or volunteer: their own name and role stand where a country's name does. */
+  person?: { name: string; role: 'Jury member' | 'Volunteer' } | null
   organisation: string; country: string; recipientAddress?: string | null; reference: string; receiptNumber: string
   amountPaid: number; currency: string; tierLabel: string | null; approvedAt: string | null
 }
 
 /** The e-receipt, available once Finance approves the payment. Jury members and volunteers have no fee tier (`tierLabel` null). */
-export function openReceipt({ organisation, country, recipientAddress, reference, receiptNumber, amountPaid, currency, tierLabel, approvedAt }: ReceiptInput) {
+export function openReceipt({ person, organisation, country, recipientAddress, reference, receiptNumber, amountPaid, currency, tierLabel, approvedAt }: ReceiptInput) {
   openPrintable(`IOL 2027 receipt ${receiptNumber}`, `
     <div class="head"><p>IOL 2027 · Bangkok, Thailand</p><h1>Payment receipt</h1></div>
     <p><span class="paid">Paid</span></p>
     <div class="meta">
       <div><small>Received from</small><strong>${escape(organisation)}${recipientAddress ? `\n${escape(recipientAddress)}` : ''}</strong></div>
       <div><small>Receipt number</small><strong>${escape(receiptNumber)}</strong></div>
-      <div><small>Country or territory</small><strong>${escape(country)}</strong></div>
+      <div><small>${person ? 'Registered as' : 'Country or territory'}</small><strong>${escape(person ? person.role : country)}</strong></div>
       <div><small>Payment confirmed</small><strong>${approvedAt ? longDate(new Date(approvedAt)) : '—'}</strong></div>
       <div><small>Payment reference</small><strong>${escape(reference)}</strong></div>
 ${tierLabel ? `      <div><small>Fee tier</small><strong>${escape(tierLabel)}</strong></div>
 ` : ''}    </div>
     <table>
       <thead><tr><th>Description</th><th class="num">Amount (${escape(currency)})</th></tr></thead>
-      <tbody><tr><td>IOL 2027 registration fees for ${escape(country)}: ${tierLabel ? 'team registration and accommodation' : 'as on the invoice'}</td><td class="num">${amount(amountPaid)}</td></tr></tbody>
+      <tbody><tr><td>IOL 2027 registration fees for ${escape(person ? `${person.name} (${person.role.toLowerCase()})` : country)}: ${tierLabel ? 'team registration and accommodation' : 'as on the invoice'}</td><td class="num">${amount(amountPaid)}</td></tr></tbody>
       <tfoot><tr><td>Total received</td><td class="num">${escape(currency)} ${amount(amountPaid)}</td></tr></tfoot>
     </table>
     <div class="box"><p>Received by bank transfer to สอวน. (POSN) and verified against the bank statement.</p></div>

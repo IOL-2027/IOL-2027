@@ -17,7 +17,7 @@ export type DocsPageId = 'national-representatives' | 'jury' | 'volunteers' | 'f
 
 const guides: { page: DocsPageId; label: string; detail: string }[] = [
   { page: 'national-representatives', label: 'For national representatives', detail: 'Register your country or territory, step by step, with pictures of each page.' },
-  { page: 'jury', label: 'For jury members', detail: 'Register for the jury: your room, your details and photo, and your flights.' },
+  { page: 'jury', label: 'For jury members', detail: 'Register for the jury: your details and photo, your room and your flights.' },
   { page: 'volunteers', label: 'For volunteers', detail: 'How to apply and, if you are chosen, how to register.' },
   { page: 'faq', label: 'Questions and answers', detail: 'Short answers on registration, fees, visas, travel and the week in Bangkok.' },
 ]
@@ -27,7 +27,7 @@ const common = ['no-code', 'names-later', 'early-bird', 'cost', 'visa', 'airport
 
 const sizes = pictureSizes as Record<string, number[]>
 // The guides name the site's full address, for the printed copy; here the links stay on this site.
-const here = (text: string) => text.replaceAll('](https://iol2027.web.app/', '](/')
+const here = (text: string) => text.replaceAll('](https://iol2027.ioling.org/', '](/')
 /** A number stays on the line of the word it belongs to: USD 400, IOL 2027, 21 July, 10 MB. */
 const together = (text: string) => text.replace(/\b(USD|IOL) (?=\d)/g, '$1\u00a0').replace(/(\d) (?=(January|March|April|May|June|July|MB)\b)/g, '$1\u00a0')
 

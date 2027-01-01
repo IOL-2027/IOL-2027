@@ -79,6 +79,8 @@ export default function Invites() {
     await api(`/api/admin/invites/${invite.id}`, { method: 'PATCH', body: { status } })
     return status === 'revoked' ? `${invite.code} revoked. It can no longer create an account.` : `${invite.code} is active again.`
   })
+  // Everyone given the shared code is locked out at once, and this page cannot bring it back: it asks first.
+  const revokeShared = (invite: Invite) => window.confirm(`Revoke ${invite.code}? Nobody can sign up with it any more, and you then make a new code to give out. People who already signed up keep their accounts.`) && setStatus(invite, 'revoked')
   const saveContact = (invite: Invite, event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
@@ -97,7 +99,8 @@ export default function Invites() {
     return `${kind === 'jury' ? 'Jury' : 'Volunteer'} code ${result.invites[0].code} created. Give it only to the people the organisers have chosen.`
   })
   // "Registration is open": every country's invitation not sent yet.
-  const sendAll = () => act({} as Invite, async () => {
+  // It goes straight to every country's contact, so it asks first, like the pickup details do.
+  const sendAll = () => window.confirm(`Email ${unsent} ${unsent === 1 ? 'country its invitation code' : 'countries their invitation codes'} now? They go out straight away and cannot be taken back.`) && act({} as Invite, async () => {
     const result = await api<{ due: number; sent: number; failed: string[] }>('/api/admin/invites/send-all', { method: 'POST' })
     return !result.due ? 'Every country with a contact email has already had its invitation.'
       : `${result.sent} of ${result.due} invitations emailed.${result.due > result.sent ? ' The rest are test addresses, or email is off on this server.' : ''}${result.failed.length ? ` Not sent: ${result.failed.join('; ')}.` : ''}`
@@ -161,7 +164,7 @@ export default function Invites() {
               <div className="reg-row-actions">
                 {live ? <>
                   <button type="button" className="reg-btn-link" onClick={() => copy(live)}><Copy size={15} aria-hidden="true" />Copy<span className="reg-visually-hidden"> {live.code}</span></button>
-                  <button type="button" className="reg-btn-link" onClick={() => setStatus(live, 'revoked')}><Ban size={15} aria-hidden="true" />Revoke<span className="reg-visually-hidden"> {live.code}</span></button>
+                  <button type="button" className="reg-btn-link" onClick={() => revokeShared(live)}><Ban size={15} aria-hidden="true" />Revoke<span className="reg-visually-hidden"> {live.code}</span></button>
                 </> : <button type="button" className="reg-btn-link" onClick={() => makeShared(kind)}><Plus size={15} aria-hidden="true" />Create a {kind} code</button>}
               </div>
             </li>

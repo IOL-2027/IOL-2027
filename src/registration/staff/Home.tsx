@@ -9,7 +9,7 @@ import { Panel, Problem, hasWelfareNotes, useLoad, when, type WelfareNotes } fro
 
 type Count = { status: string; count: number }
 type Dashboard = { countries: { total: number; submitted: number }; invites: Count[]; stages: Count[]; proofsWaiting: number; invitesNotSent: number; emailsFailed: number }
-type AuditEvent = { id: string; eventType: string; createdAt: string; actorName: string | null; countryTerritory: string | null }
+type AuditEvent = { id: string; eventType: string; createdAt: string; actorName: string | null; registration: string | null }
 type Icon = ComponentType<{ size?: number; 'aria-hidden'?: boolean | 'true' }>
 type Action = { label: string; go?: string; href?: string }
 type Task = { key: string; count: number; text: string; clear: string; action: Action }
@@ -139,7 +139,7 @@ export default function Home({ role, sections, onGo }: { role: Role; sections: s
                   : <ol className="reg-activity">
                     {activity.data.events.map((e) => (
                       <li key={e.id}>
-                        <p><strong>{actorText(e)}</strong> {(eventText[e.eventType] ?? e.eventType.replace(/_/g, ' ')).replace(/^\w/, (c) => c.toLowerCase())}{e.countryTerritory ? <span> · {e.countryTerritory}</span> : null}</p>
+                        <p><strong>{actorText(e)}</strong> {(eventText[e.eventType] ?? e.eventType.replace(/_/g, ' ')).replace(/^\w/, (c) => c.toLowerCase())}{e.registration && !e.registration.endsWith(`· ${e.actorName}`) ? <span> · {e.registration}</span> : null}</p>
                         <time dateTime={e.createdAt}>{when(e.createdAt)}</time>
                       </li>
                     ))}

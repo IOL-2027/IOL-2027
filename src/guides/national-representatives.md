@@ -54,7 +54,7 @@ You can be a Team Leader yourself, or only the contact who does the registration
 
 # Create your account {#account}
 
-1. Open the email “Your IOL 2027 registration invitation” and choose **Create the account**. The portal opens with your code filled in. You can also go to [iol2027.web.app/portal](https://iol2027.web.app/portal), choose **I have an invitation code** and type the code yourself.
+1. Open the email “Your IOL 2027 registration invitation” and choose **Create the account**. The portal opens with your code filled in. You can also go to [iol2027.ioling.org/portal](https://iol2027.ioling.org/portal), choose **I have an invitation code** and type the code yourself.
 
 ![The portal’s first page with an invitation code typed in](rep-code.webp)
 (1) **I have an invitation code**
@@ -98,20 +98,21 @@ If the portal says that the code has already been used, someone has made your co
 
 This step sets your fees, so do it first.
 
-1. Under **Main contact**, type your full name. Then say whether you are also a Team Leader, and of which team.
-
-![The Main contact part of the first step](rep-main-contact.webp)
-(1) Your full name
-(2) Yes, if you also lead a team. If you only do the registration, choose **No, I am the main contact only**.
-
+1. Under **Main contact**, type your full name.
 2. Under **Teams**, choose **1 team** or **2 teams**. To bring an observer, choose **Add observer** in that team’s box.
 
-![The Teams part of the first step](rep-number.webp)
-(1) One or two teams
-(2) **Add observer**, one for each team
+![The first two parts of the step](rep-main-contact.webp)
+(1) Your full name
+(2) One or two teams
+(3) **Add observer**, one for each team
 
-3. Under **Single rooms**, answer for each Team Leader and observer. They share twin rooms unless they ask for a single room. Contestants share a room.
-4. Check the total under **Your fees**, then choose **Save and continue**.
+3. Under **Are you also a Team Leader?**, say whether you lead one of the teams, and which one.
+
+![The question about the Team Leader](rep-leader.webp)
+(1) Yes, if you also lead a team. If you only do the registration, choose **No, I am the main contact only**.
+
+4. Under **Single rooms**, answer for each Team Leader and observer. They share twin rooms unless they ask for a single room. Contestants share a room.
+5. Check the total under **Your fees**, then choose **Save and continue**.
 
 ![Single rooms and the fees](rep-rooms.webp)
 (1) A shared or a single room for each Team Leader and observer
@@ -304,9 +305,9 @@ You do not have to wait for your payment to be confirmed before you submit.
 # After you submit {#after}
 
 - **Changes.** You can still change people’s details until 31 May 2027 and flights until 30 June 2027.
-- **Visa letters.** Once your payment is confirmed, we email an invitation letter for each person to support their visa application. See [Visa & invitation letters](https://iol2027.web.app/registration/visas).
+- **Visa letters.** Once your payment is confirmed, we email an invitation letter for each person to support their visa application. See [Visa & invitation letters](https://iol2027.ioling.org/registration/visas).
 - **Badges.** Once you have submitted, your payment is confirmed and everyone’s flights are in, we email you each person’s badge as a PDF. Please check every name by the date in that email. If you change a name before then, we send you the new badge the next morning. The organisers print the badges. A change after that date is printed at the registration desk when you arrive.
-- **Airport times.** We email you the pickup and drop-off times once the transport plan is ready.
+- **Airport times.** We email you the pickup and drop-off times once the transport plan is ready. You can then see them in **Travel** too. If a flight changes after that, change it there by 30 June 2027, and we email you the new time.
 
 ![Two badges of contestants](rep-badge.webp)
 (1) The name as you typed it under **Badge name**
@@ -345,4 +346,4 @@ After that, email the organisers and they will change it for you if they can.
 
 Write to [iol2027.th@gmail.com](mailto:iol2027.th@gmail.com). Please put your country or territory in the subject line. If a page does not work as it should, add a screenshot.
 
-There are short answers to common questions at [iol2027.web.app/docs/faq](https://iol2027.web.app/docs/faq).
+There are short answers to common questions at [iol2027.ioling.org/docs/faq](https://iol2027.ioling.org/docs/faq).

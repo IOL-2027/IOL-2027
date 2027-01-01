@@ -306,6 +306,18 @@ export function calculateFees(fees, { numberOfTeams = 1, numberOfObservers = 0, 
       detail: singles ? `A room of your own × ${amount(fees.singleRoomFee)}` : 'None requested: you share a room with another volunteer',
       amount: singles * fees.singleRoomFee,
     },
+  ] : kind === 'jury' ? [
+    // One person, and an observer if they bring one.
+    {
+      key: 'observers', label: 'Observer', quantity: observers, unit: observerRate,
+      detail: !observers ? 'None: you are coming on your own' : observerRate === null ? 'Rate to be confirmed' : `${plural(observers, 'observer', 'observers')} × ${amount(observerRate)}`,
+      amount: !observers ? 0 : observerRate === null ? null : observers * observerRate,
+    },
+    {
+      key: 'singleRooms', label: singles > 1 ? 'Single rooms' : 'Single room', quantity: singles, unit: fees.singleRoomFee,
+      detail: singles ? `${plural(singles, 'single room', 'single rooms')} × ${amount(fees.singleRoomFee)}` : 'None requested: you share a twin room',
+      amount: singles * fees.singleRoomFee,
+    },
   ] : [
     // quantity and unit let the invoice word each item ("2 observers (2 × 600.00 USD)").
     ...rates.slice(0, teams).map((unit, i) => ({

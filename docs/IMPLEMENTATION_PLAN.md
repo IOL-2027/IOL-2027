@@ -25,7 +25,7 @@ Owners follow the source document's §11: **Web/Dev** (อาม, ภีม์),
 | Milestone | Source target | Status | Notes |
 | --- | --- | --- | --- |
 | Coming Soon page | July 2026 | ✅ | Superseded by the full public site |
-| Limited site | September 2026 | ✅ | Live at https://iol2027.web.app |
+| Limited site | September 2026 | ✅ | Live; the address is https://iol2027.ioling.org from launch |
 | Registration data fields designed | Before October 2026 | 🟡 | Schema exists (`server/schema.sql`); needs Finance and LOC sign-off on fields |
 | Registration concept done | October 2026 | ✅ | Working prototype on https://iol2027-dev.web.app: login, roles, portal saving to the database |
 | Full site (all pages) | December 2026 | ⬜ | See §2 |
@@ -47,7 +47,7 @@ Owners follow the source document's §11: **Web/Dev** (อาม, ภีม์),
 
 ## 2. Public website
 
-Source §3. Hosted on Firebase Hosting (`main` → https://iol2027.web.app, `development` → https://iol2027-dev.web.app). Until registration opens, the public site is built with `VITE_REGISTRATION_OPEN=false`, which hides the registration portal; changes reach `main` through the `prelaunch` branch (README → Hosting).
+Source §3. Hosted on Firebase Hosting (`main` → https://iol2027.ioling.org, `development` → https://iol2027-dev.web.app). Until registration opens, the public site is built with `VITE_REGISTRATION_OPEN=false`, which hides the registration portal; changes reach `main` through the `prelaunch` branch (README → Hosting).
 
 | Page | Source phase | Status | Next action |
 | --- | --- | --- | --- |
@@ -209,7 +209,7 @@ Source §8.
 | Printed badges with QR from a vendor | 🟡 | Source §12.1. The print file is ready (back office, Badges, 27 Oct 2026): one badge per page with 3 mm bleed, or four to an A4 sheet for the registration desk. Badges are marked printed, and a later change to a name, role, country or QR lists the badge under Needs reprint. Vendor and material (likely a PVC card in a plastic sleeve) with LOC. Print cut-off 1 July 2027 for now, editable there |
 | Badge design (lanyard badge, 10 cm × 14 cm, front and back) with each person’s QR | ✅ | 27 Oct 2026, from the brand colours and logo. 28 Oct 2026: the name band is coloured by group, after IOL 2025 in Taiwan: plum for contestants, teal for Team Leaders, terracotta for observers, gold for staff, guides, volunteers and guests; and a back with contacts (organisers, campus, hotel, hospital, in English and Thai) that registration admins edit in the back office, above Thailand’s emergency numbers. Badge name large, then the official name, the country (or assignment), and the role and team beside the QR. Long names get smaller or take two lines; Latin, Vietnamese, Cyrillic, Greek and Thai print. A name in a script without a font (Chinese, Japanese, Korean) falls back to the person's other name, and the back office warns |
 | QR codes with the IOL logo in the middle | ✅ | 27 Oct 2026: the flame from the logo on a white tile, at error-correction level H. Read in every simulated phone capture, down to under 2 pixels per QR square. Check with real phones on a printed sample before the print run |
-| Badges for staff, guides, volunteers and guests | ✅ | 27 Oct 2026: added in the back office (Badges, Staff and volunteers), one at a time or pasted from a spreadsheet, with a role and an assignment; their badges scan like everyone else's |
+| Badges for staff, guides, volunteers and guests | ✅ | 27 Oct 2026: added in the back office (Badges, Staff, guides and guests), one at a time or pasted from a spreadsheet, with a role and an assignment; their badges scan like everyone else's |
 | Rehearsal at the venue | ⬜ | Before event |
 
 ---

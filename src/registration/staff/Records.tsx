@@ -6,15 +6,15 @@ import { Done, FilterField, Note, PAGE_SIZE, Pager, Panel, Problem, TableWrap, e
 // In the order they are listed. Each file has one row per thing and plain values: dates as YYYY-MM-DD, times in
 // Bangkok time, yes or no, so it can be filtered, cleaned or charted as it is.
 const exportInfo: Record<string, { title: string; description: string }> = {
-  summary: { title: 'Summary by country', description: 'One row per country with numbers only: teams, observers, single rooms, people entered, statuses, amount due, badges and check-ins. No names. Good for charts.' },
+  summary: { title: 'Summary by country', description: 'One row per registration (each country, jury member and volunteer) with numbers only: teams, observers, single rooms, people entered, statuses, amount due, badges and check-ins. No names. Good for charts.' },
   people: { title: 'People, every detail', description: 'Everyone with every detail, including passports, health notes and status. Handle as confidential.' },
   people_status: { title: 'People and progress', description: 'Everyone’s name, country, team, role, registration stage, badge and first check-in. No personal details.' },
-  delegations: { title: 'Countries', description: 'One row per country: fee rate, national representative and contacts, counts, registration, payment and travel status, stay dates, room and welfare requests.' },
-  payments: { title: 'Payments', description: 'One row per payment: references, receipt numbers, amounts, fee rate and tier, and who reviewed it.' },
+  delegations: { title: 'Countries', description: 'One row per registration, jury members and volunteers included: fee rate, who registered and their contacts, counts, registration, payment and travel status, room and welfare requests.' },
+  payments: { title: 'Payments', description: 'One row per payment: who registered, references, receipt numbers, amounts, fee rate and tier, and who reviewed it.' },
   invoices: { title: 'Invoices', description: 'One row per invoice. A payment split between payers has a row for each payer and amount.' },
   travel: { title: 'Travel', description: 'Arrival and departure trips in date order, with how many people and who is on each.' },
   checkins: { title: 'Check-ins', description: 'Every badge scan: time, checkpoint, result, person and who scanned.' },
-  rooming: { title: 'Rooming', description: 'One row per person: gender for rooming, single room, under 20 or not, stay dates and their country’s room requests.' },
+  rooming: { title: 'Rooming', description: 'One row per person who needs a room: gender for rooming, single room, under 20 or not, arrival and departure dates, and their room requests.' },
   welfare: { title: 'Food, health and phones', description: 'One row per person: food, medical and accessibility notes, and their phone for the WhatsApp groups. No passport data.' },
   contest: { title: 'Contest overview', description: 'One row per team: the country, its registration and payment, the team contest language, the individual contest languages and how many contestants have accessibility requirements. For the Jury coordinator.' },
   jury: { title: 'Jury and observers', description: 'One row per person, jury members and their observers: names, email, phone, arrival and departure, and where the registration stands. For the Jury coordinator.' },
@@ -44,13 +44,16 @@ export function Exports() {
 
 type AuditEvent = {
   id: string; eventType: string; entityType: string; details: Record<string, unknown>; createdAt: string
-  actorName: string | null; actorEmail: string | null; actorRole: Role | null; countryTerritory: string | null
+  actorName: string | null; actorEmail: string | null; actorRole: Role | null
+  /** The country, or "Jury · Anna Novak"; and what it is, as a jury member or volunteer acting on their own is named so. */
+  registration: string | null
+  kind: 'country' | 'jury' | 'volunteer' | null
 }
 
 export const eventText: Record<string, string> = {
-  team_leader_account_created: 'Created the country’s account', delegation_updated: 'Changed the registration', invoice_saved: 'Saved invoice details',
+  team_leader_account_created: 'Created the account', delegation_updated: 'Changed the registration', invoice_saved: 'Saved invoice details',
   team_updated: 'Changed a team', member_added: 'Added a person', member_updated: 'Changed a person', member_removed: 'Removed a person',
-  travel_saved: 'Saved a trip', travel_removed: 'Removed a trip', payment_proof_uploaded: 'Uploaded proof of payment', payment_approved: 'Approved a payment', payment_rejected: 'Returned a proof',
+  lives_in_thailand_saved: 'Said whether someone lives in Thailand', travel_saved: 'Saved a trip', travel_removed: 'Removed a trip', payment_proof_uploaded: 'Uploaded proof of payment', payment_approved: 'Approved a payment', payment_rejected: 'Returned a proof',
   registration_submitted: 'Submitted the registration', guardian_consent_uploaded: 'Uploaded a consent form', badge_issued: 'Issued a badge',
   invite_created: 'Created an invitation code', invite_sent: 'Sent an invitation', invite_revoked: 'Revoked an invitation code', invite_reactivated: 'Reactivated an invitation code',
   invite_updated: 'Changed an invitation contact', export_downloaded: 'Downloaded an export', settings_updated: 'Changed settings', role_changed: 'Changed a role',
@@ -72,7 +75,11 @@ export const eventText: Record<string, string> = {
 /** Who did it. Badges and the change to the regular rate happen by themselves, and server/set-staff-password.js has nobody's name on it. */
 export const actorText = (e: { eventType: string; actorName: string | null }) => e.actorName ?? (['badges_issued', 'fee_tier_changed', 'staff_password_changed'].includes(e.eventType) ? 'The system' : 'Account since removed')
 
-const settingName: Record<string, string> = { fees: 'Fees', guardianConsent: 'Guardian consent policy', invoice: 'Invoice and bank account', badges: 'Badge print cut-off' }
+const settingName: Record<string, string> = { fees: 'Fees', guardianConsent: 'Guardian consent policy', invoice: 'Invoice and bank account', badges: 'Badge print cut-off', badgeBack: 'Back of the badge', event: 'Dates and notices' }
+
+const countWord: Record<string, [string, string]> = {
+  badges_print_file: ['badge', 'badges'], badges_marked_printed: ['badge', 'badges'], event_staff_added: ['person', 'people'], volunteer_applications_downloaded: ['application', 'applications'],
+}
 
 function summary(event: AuditEvent) {
   const d = event.details ?? {}
@@ -86,6 +93,11 @@ function summary(event: AuditEvent) {
   if (event.eventType === 'invite_sent') return d.emailSent ? 'Email sent' : 'Recorded; email switched off'
   if (event.eventType.startsWith('site_p') || event.eventType === 'photos_downloaded') return [d.name, d.page && `${human(String(d.page))}${d.count ? '' : ' page'}`, d.count && `${d.count} ${d.count === 1 ? 'photo' : 'photos'}`].filter(Boolean).join(', ')
   if (d.originalFilename) return String(d.originalFilename)
+  // Whose badge, which slide or picture, and how many at once.
+  const named = d.name ?? d.title ?? d.caption
+  if (named) return String(named)
+  const [one, many] = countWord[event.eventType] ?? []
+  if (one && typeof d.count === 'number') return `${d.count} ${d.count === 1 ? one : many}`
   return ''
 }
 
@@ -113,15 +125,15 @@ export function Activity() {
       <Problem message={error} />
       {data && (data.events.length === 0 ? <Note>Nothing recorded yet.</Note> : (
         <TableWrap label="Activity log">
-          <thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">What</th><th scope="col">Country</th><th scope="col">Detail</th></tr></thead>
+          <thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">What</th><th scope="col">Registration</th><th scope="col">Detail</th></tr></thead>
           <tbody>{data.events.map((e) => {
-            const role = e.actorRole && roleBeside(e.actorName, e.actorRole)
+            const role = e.actorRole === 'team_leader' && e.kind === 'jury' ? 'Jury member' : e.actorRole === 'team_leader' && e.kind === 'volunteer' ? 'Volunteer' : e.actorRole && roleBeside(e.actorName, e.actorRole)
             return (
               <tr key={e.id}>
                 <td className="reg-nowrap">{when(e.createdAt)}</td>
                 <td>{e.actorName ?? <span className="reg-muted">{actorText(e)}</span>}{role && <small>{role}</small>}</td>
                 <td>{eventText[e.eventType] ?? human(e.eventType)}</td>
-                <td>{e.countryTerritory ?? '—'}</td>
+                <td>{e.registration ?? '—'}</td>
                 <td>{summary(e) || '—'}</td>
               </tr>
             )
@@ -143,7 +155,9 @@ const purposeText: Record<string, string> = {
   invite_code: 'Invitation code', payment_proof_received: 'Proof received', finance_proof_alert: 'Proof alert to Finance',
   payment_confirmed: 'Payment confirmed', payment_proof_returned: 'Proof returned', registration_submitted: 'Registration submitted, with invoice',
   badges_issued: 'Badges', badges_updated: 'Badge update', daily_summary: 'Daily summary',
-  volunteer_application: 'Volunteer application received',
+  volunteer_application: 'Volunteer application received', pickup_schedule: 'Airport pickup details',
+  consent_forms: 'Consent forms to sign', consent_forms_again: 'Consent forms to sign, changed',
+  reminder_early_bird: 'Reminder: early bird payment', reminder_registration_end: 'Reminder: payment', reminder_languages: 'Reminder: contest languages', reminder_people: 'Reminder: people', reminder_travel: 'Reminder: flights',
 }
 const statusText: Record<string, string> = { queued: 'Queued', sending: 'Sending', sent: 'Sent', retrying: 'Trying again', failed: 'Failed', skipped: 'Skipped' }
 
@@ -159,7 +173,7 @@ export function EmailLog() {
     try {
       const { delivery } = await api<{ delivery: EmailRow }>(`/api/admin/email-deliveries/${row.id}/retry`, { method: 'POST' })
       if (delivery.status === 'sent') setDone(`Sent to ${delivery.recipientEmail}.`)
-      else setProblem(`Not sent: ${delivery.errorMessage ?? 'unknown error'}.${delivery.status === 'retrying' ? ` It will be tried again ${when(delivery.nextAttemptAt)}.` : ''}`)
+      else setProblem(`Not sent: ${(delivery.errorMessage ?? 'unknown error').replace(/\.+$/, '')}.${delivery.status === 'retrying' ? ` It will be tried again ${when(delivery.nextAttemptAt)}.` : ''}`)
       reload()
     } catch (e) {
       setProblem(errorText(e))
@@ -168,7 +182,7 @@ export function EmailLog() {
     }
   }
   return (
-    <Panel id="email" title="Email log" intro="Every email the system tried to send, newest first. When sending fails, the emails that go out on their own (payment, registration, badges, the daily summary) are tried again for about a day and a half, then marked Failed with Try again. Codes and invitations are not: whoever sent them sees the error. Skipped is a test address (.test or @iol2027.web.app); Queued means email is switched off on this server.">
+    <Panel id="email" title="Email log" intro="Every email the system tried to send, newest first. When sending fails, the emails that go out on their own (payment, registration, badges, the daily summary) are tried again for about a day and a half, then marked Failed with Try again. Codes and invitations are not: whoever sent them sees the error. Skipped is an address with no mailbox (a test address, or a shared account that signs in with a username); Queued means email is switched off on this server.">
       <div className="reg-filter-bar">
         <FilterField id="email-show" label="Show">
           <select id="email-show" className="reg-control reg-control-compact" value={show} onChange={(e) => { setShow(e.target.value); setOffset(0) }}>

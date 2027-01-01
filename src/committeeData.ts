@@ -180,7 +180,7 @@ export const committees: Committee[] = [
     ],
   },
   {
-    number: "5", nameTh: "คณะอนุกรรมฝ่ายพิธีการรับเสด็จ", nameEn: "Royal Ceremony",
+    number: "5", nameTh: "คณะอนุกรรมการฝ่ายพิธีการรับเสด็จ", nameEn: "Royal Ceremony",
     groups: [
       { heading: "คณะที่ปรึกษา", members: [
         { name: "รองศาสตราจารย์เย็นใจ สมวิเชียร", role: "ที่ปรึกษา" },

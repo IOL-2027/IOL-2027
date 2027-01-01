@@ -27,7 +27,7 @@ from docx.shared import Cm, Pt, RGBColor
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]
-SITE = 'https://iol2027.web.app'
+SITE = 'https://iol2027.ioling.org'
 FONT = 'Calibri'
 PLUM, NIGHT, INK, GREY, RED, LINE = '681F7A', '1D0929', '2E2833', '5D565F', 'B5473C', 'D9D2DC'
 WIDTH = 16.6          # the column of text, in cm

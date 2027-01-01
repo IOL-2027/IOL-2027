@@ -134,7 +134,7 @@ export const personFieldGroups: { legend: string; note?: string; labels: string[
 
 export const sections: Section[] = [
   { id: 'start', title: 'Before you begin', required: false, intro: 'Registration happens in stages. To start, you only need to know how many people are coming; names and travel can follow.' },
-  { id: 'setup', title: 'Team and observers', required: true, intro: 'Who registers your country and whether you lead a team, how many teams are coming, whether each brings an observer, and who would like a single room. This sets your fees.' },
+  { id: 'setup', title: 'Team and observers', required: true, intro: 'Who registers your country, how many teams are coming, whether each brings an observer, whether you lead a team yourself, and who would like a single room. This sets your fees.' },
   { id: 'payment', title: 'Payment', required: true, intro: 'Your invoice details are kept once saved, so you can transfer later and come back to upload the proof.' },
   { id: 'teams', title: 'Teams', required: true, intro: 'Each team needs its team contest language. Contestants are assigned to a team on their own record in People.', records: { noun: 'team', plural: 'teams' } },
   { id: 'people', title: 'People', required: true, intro: 'Everyone coming with your delegation. Add the Team Leaders, contestants and observers you registered in Team and observers, then press Save changes to save them all. You can fill this in over several sittings.', records: { noun: 'person', plural: 'people' } },

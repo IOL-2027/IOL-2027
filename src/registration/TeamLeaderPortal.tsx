@@ -33,11 +33,11 @@ const heroCopy: Record<Door, { title: ReactNode; lede: string }> = {
 const personalCopy: Record<'jury' | 'volunteer', { title: ReactNode; lede: string }> = {
   jury: {
     title: <>Register for the <em>IOL&nbsp;2027 jury.</em></>,
-    lede: 'Each invited jury member registers on their own, with the code from their invitation: your details, your travel and a consent form. Bringing an observer or asking for a single room has a fee.',
+    lede: 'Each invited jury member registers on their own, with the code from their invitation: your details, your room, your travel and a consent form. Bringing an observer or asking for a single room has a fee.',
   },
   volunteer: {
     title: <>Register as an <em>IOL&nbsp;2027 volunteer.</em></>,
-    lede: 'Each selected volunteer registers on their own, with the code from their invitation: your details and a consent form, and your flights only if you fly in.',
+    lede: 'Each selected volunteer registers on their own, with the code from their invitation: your details, your room, your travel and a consent form. There is nothing to pay unless you ask for a single room.',
   },
 }
 
@@ -101,7 +101,7 @@ function personalGuide(kind: 'jury' | 'volunteer'): GuideItem[] {
     {
       icon: ClipboardList, title: 'Have these ready',
       list: ['The invitation code from your email', 'Your own email address', 'Your passport (or Thai ID card) details, and a photo of yourself'],
-      body: jury ? 'Flights can follow once they are booked.' : 'Flights only if you fly in.',
+      body: 'Flights can follow once they are booked. If you live in Thailand, you only say so.',
       links: [{ href: jury ? '/docs/jury' : '/docs/volunteers', label: 'Step-by-step guide', external: true }],
     },
     {
@@ -175,6 +175,8 @@ export default function TeamLeaderPortal({ door = 'team' }: { door?: Door }) {
     setState({ status: 'ready', user: null })
   }, [])
 
+  // The name given in the registration, so "Signed in as" says it from the moment it is saved.
+  const named = useCallback((fullName: string) => setState((now) => (now.status === 'ready' && now.user && now.user.fullName !== fullName ? { ...now, user: { ...now.user, fullName } } : now)), [])
   const user = state.status === 'ready' ? state.user : null
   const session = <SessionBar user={user} onSignOut={signOut} />
 
@@ -191,7 +193,7 @@ export default function TeamLeaderPortal({ door = 'team' }: { door?: Door }) {
     return (
       <div className="reg-page">
         {user.delegationId
-          ? <Workspace delegationId={user.delegationId} onSessionEnd={sessionEnded} session={session} />
+          ? <Workspace delegationId={user.delegationId} onSessionEnd={sessionEnded} onName={named} session={session} />
           : <>
             <PageHead title="Your registration" session={session} />
             <div className="reg-shell wrap"><div className="reg-panel"><Alert>This account is not linked to a delegation. Please contact the organisers.</Alert></div></div>
