@@ -29,7 +29,7 @@ function parseLines(text: string) {
   })
 }
 
-function StaffForm({ categories, onAdded }: { categories: string[]; onAdded: (message: string) => void }) {
+function StaffForm({ categories, onStart, onAdded }: { categories: string[]; onStart: () => void; onAdded: (message: string) => void }) {
   const [mode, setMode] = useState<'one' | 'many'>('one')
   const [formError, setFormError] = useState('')
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
@@ -40,7 +40,7 @@ function StaffForm({ categories, onAdded }: { categories: string[]; onAdded: (me
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     const value = (name: string) => String(form.get(name) ?? '').trim()
-    setFormError(''); setFieldErrors({})
+    setFormError(''); setFieldErrors({}); onStart()
     const people = mode === 'one'
       ? [{ fullName: value('fullName'), badgeName: value('badgeName'), category: value('category'), assignment: value('assignment') }]
       : parseLines(value('lines'))
@@ -61,6 +61,7 @@ function StaffForm({ categories, onAdded }: { categories: string[]; onAdded: (me
   return (
     <form ref={formRef} className="reg-staff-form" onSubmit={add} noValidate>
       <h3 className="reg-staff-subhead">Add staff, guides, volunteers and special guests</h3>
+      <p className="reg-hint">Only people who do not register in the portal. A volunteer or jury member who registered already has a badge under “Registered”.</p>
       <div className="reg-switch reg-switch-small" role="group" aria-label="Add people">
         <button type="button" aria-pressed={mode === 'one'} className={mode === 'one' ? 'active' : undefined} onClick={() => setMode('one')}>One person</button>
         <button type="button" aria-pressed={mode === 'many'} className={mode === 'many' ? 'active' : undefined} onClick={() => setMode('many')}>Paste a list</button>
@@ -194,6 +195,8 @@ export default function Badges() {
     try { setDone(await work()); reload() } catch (e) { setActionError(errorText(e)) }
   }
   const finished = (message: string) => { setDone(message); setEditing(''); reload() }
+  // Someone just added is not printed yet: show that list, or they would seem to be missing.
+  const added = (message: string) => { setState('not_printed'); setPlace(''); setSearch(''); finished(message) }
 
   const ofKind = (data?.badges ?? []).filter((b) => b.kind === kind)
   const places = [...new Set(ofKind.map((b) => b.place).filter((p): p is string => Boolean(p)))].sort()
@@ -212,7 +215,7 @@ export default function Badges() {
   })
   const newQr = (b: Badge) => act(async () => {
     await api(`/api/admin/badges/${b.id}/new-qr`, { method: 'POST' })
-    return `${b.name} has a new QR. The old badge no longer scans; print this one again.${b.kind === 'member' ? ' The national representative gets the new badge by email at 8:00 Bangkok time.' : ''}`
+    return `${b.name} has a new QR. The old badge no longer scans; print this one again.${b.kind !== 'member' ? '' : b.place ? ' The national representative gets the new badge by email at 8:00 Bangkok time.' : ' The new badge goes out by email at 8:00 Bangkok time.'}`
   })
   const remove = (b: Badge) => act(async () => {
     await api(`/api/admin/event-staff/${b.holderId}`, { method: 'DELETE' })
@@ -224,17 +227,17 @@ export default function Badges() {
       <Problem message={error} />
       {data && <>
         <div className="reg-switch reg-switch-small" role="group" aria-label="Whose badges">
-          {([['member', 'Delegations'], ['staff', 'Staff and volunteers']] as const).map(([value, label]) => (
+          {([['member', 'Registered'], ['staff', 'Staff, guides and guests']] as const).map(([value, label]) => (
             <button key={value} type="button" aria-pressed={kind === value} className={kind === value ? 'active' : undefined}
               onClick={() => { setKind(value); setPlace(''); setEditing(''); setConfirming('') }}>{label} ({data.badges.filter((b) => b.kind === value).length})</button>
           ))}
         </div>
 
         {kind === 'member' && waiting.length > 0 && <Note>
-          {waiting.reduce((n, w) => n + w.people, 0)} more people get a badge once their country’s registration is settled (submitted, paid and everyone’s travel entered): {waiting.map((w) => `${w.country} (${w.people})`).join(', ')}.
+          {waiting.reduce((n, w) => n + w.people, 0)} more people get a badge once their registration is settled (submitted, paid and everyone’s travel entered): {waiting.map((w) => `${w.country} (${w.people})`).join(', ')}.
         </Note>}
-        {kind === 'member' && <p className="reg-hint">Each national representative is emailed their country’s badges as PDFs when the registration is settled, and again at 8:00 Bangkok time the next morning whenever a name, team or QR changes.</p>}
-        {kind === 'staff' && <StaffForm categories={data.categories} onAdded={finished} />}
+        {kind === 'member' && <p className="reg-hint">Countries, jury members and volunteers who registered in the portal. Each national representative is emailed their country’s badges as PDFs when the registration is settled, and each jury member and volunteer their own. A new one goes out at 8:00 Bangkok time the next morning whenever a name, team or QR changes.</p>}
+        {kind === 'staff' && <StaffForm categories={data.categories} onStart={() => setDone('')} onAdded={added} />}
 
         <div className="reg-filter-bar">
           <div className="reg-filter" role="group" aria-label="Show badges">
@@ -257,14 +260,14 @@ export default function Badges() {
           {printable.length ? <>
             <a className="reg-btn reg-btn-primary" href={`/api/admin/badges/print?${query}&layout=shop`}><FileDown size={18} aria-hidden="true" />Print file for the print shop ({printable.length})</a>
             <a className="reg-btn reg-btn-secondary" href={`/api/admin/badges/print?${query}&layout=a4`}><FileDown size={18} aria-hidden="true" />A4 sheets, 4 per page</a>
-            {state !== 'printed' && <button type="button" className="reg-btn-link" onClick={() => void markPrinted()}><Check size={16} aria-hidden="true" />Mark these {printable.length} as printed</button>}
+            {state !== 'printed' && <button type="button" className="reg-btn-link" onClick={() => void markPrinted()}><Check size={16} aria-hidden="true" />{printable.length === 1 ? 'Mark this one as printed' : `Mark these ${printable.length} as printed`}</button>}
           </> : rows.length > 0 && <p className="reg-muted">No badges to print with these filters.</p>}
         </div>
         <p className="reg-hint">The print shop file has one page per side: each badge’s front, then its back, 10 × 14 cm with 3 mm bleed, to print double-sided. The A4 file has a sheet of backs after each sheet of fronts; print it double-sided, flipping on the long edge. Check the file, send it, then mark the badges as printed.</p>
 
         <Problem message={actionError} />
         <Done message={done} />
-        {rows.length === 0 ? <Note>{ofKind.length ? 'No badges match these filters.' : kind === 'member' ? 'No delegation has finished registering yet, so there are no badges.' : 'Nobody added yet.'}</Note> : (
+        {rows.length === 0 ? <Note>{ofKind.length ? 'No badges match these filters.' : kind === 'member' ? 'Nobody has finished registering yet, so there are no badges.' : 'Nobody added yet.'}</Note> : (
           <TableWrap label="Badges">
             <thead><tr><th scope="col">Badge</th><th scope="col">{placeLabel}</th><th scope="col">Role</th><th scope="col">Print</th><th scope="col"><span className="reg-visually-hidden">Actions</span></th></tr></thead>
             <tbody>{rows.flatMap((b) => {

@@ -132,6 +132,24 @@ export function requireRole(...roles) {
   }
 }
 
+/**
+ * The address kept for an account that signs in with a username. It can never exist (.invalid is reserved for that), so
+ * nothing is ever sent to it, and it never stands in the way of a real mailbox at the website's own address.
+ */
+export const STAFF_DOMAIN = 'staff.iol2027.invalid'
+
+/**
+ * The address of the account someone signs in to. The organising team's shared accounts have a username ("finance");
+ * the longer names they had before ("finance@iol2027.web.app"), and the same at the website's own address, still work.
+ * Wrong passwords therefore count against the one account, however its name was written.
+ */
+export async function signInAddress(db, typed) {
+  const name = typed.match(/^([a-z0-9._-]{1,60})(?:@iol2027(?:-dev)?\.web\.app|@iol2027\.ioling\.org)?$/)?.[1]
+  if (!name) return typed
+  const { rows } = await db.query('SELECT lower(email) AS email FROM accounts WHERE lower(username) = $1', [name])
+  return rows[0]?.email ?? typed
+}
+
 export async function loginBlocked(db, email) {
   const { rows } = await db.query(
     `SELECT count(*)::int AS failures FROM login_attempts

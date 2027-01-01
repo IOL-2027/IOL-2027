@@ -31,6 +31,7 @@ npm run build && npm run preview    # the website and the portal at /portal (dis
 - `/people/problem-committee` — shows the Jury page (the jury and the Problem Committee are the same people)
 - `/news` — chronological announcements
 - `/registration` — how to register, who can register, key dates, working languages, and the button to the registration portal
+- `/docs` (also `/help`) — guides for the people who take part: `/docs/national-representatives`, `/docs/jury`, `/docs/volunteers`, and questions and answers at `/docs/faq` (also `/faq`). The staff's guides are not on the website
 - `/registration/team-leader`, `/registration/check-in` — old addresses; they forward to the portal (or show `/registration` before it opens)
 
 Registration portal routes (all under `/portal`, served by `portal/index.html`; each needs an account):
@@ -65,12 +66,12 @@ Mandarin Hotel Bangkok images come from the hotel's official website.
 
 | Site | URL | Deploys from |
 | --- | --- | --- |
-| Public website (`prod` target) | https://iol2027.web.app | push to `main` |
+| Public website (`prod` target) | https://iol2027.ioling.org (Firebase's own name for the same site, https://iol2027.web.app, keeps working) | push to `main` |
 | Development website (`dev` target) | https://iol2027-dev.web.app, portal at https://iol2027-dev.web.app/portal | push to `development` (not indexed by search engines). Its `/api/**` goes to the test API on Cloud Run (`iol2027-api`) |
 | Old portal address (`portal` target) | https://iol2027-portal.web.app | redirects to the development site's `/portal` since 30 Oct 2026; deployed by hand (`firebase deploy --only hosting:portal`), not by the workflows |
 | Pull request previews | posted as a PR comment | every PR (public website only), expires after 7 days |
 
-Custom domains: the IOL Board, which manages `ioling.org`, adds the DNS records Firebase gives for each name (one A and one TXT record per name), for example `iol2027.ioling.org`. The portal is part of the website (`/portal`), so one name is enough. Until then the `web.app` addresses are used; `PORTAL_URL` on the API says where links in emails point.
+Custom domain: the website's address is `iol2027.ioling.org`. It is already added to the Firebase site `iol2027`, and its ownership is confirmed. One DNS change is left for whoever manages `ioling.org` (the IOL Board, at Porkbun): for the host `iol2027`, remove the forward to `pixie.porkbun.com` and add a CNAME to `iol2027.web.app`. Firebase then makes the certificate by itself, which can take up to a day. The portal is part of the website (`/portal`), so one name is enough. Until then the name forwards to ioling.org and https://iol2027.web.app opens this site. Once the name works, set `PORTAL_URL=https://iol2027.ioling.org/portal` on the API, which says where links in emails point.
 
 ### Branches until registration opens (18 January 2027)
 
@@ -86,6 +87,20 @@ development  ──merge──▶  prelaunch  ──PR──▶  main (public si
 - To see the public website locally: `VITE_REGISTRATION_OPEN=false VITE_SHOW_PLACEHOLDER_PAGES=false npm run build && npm run preview`.
 - The Sponsors page, its menu links and the sponsor block on the home page appear by themselves on 1 March 2027, Bangkok time, on every site; nothing has to be deployed on the day. To show them on another day, change `sponsorsFrom` in `src/launch.ts` and deploy.
 - When registration opens (or a placeholder section is ready): delete its `VITE_...` line from `firebase-hosting-merge.yml` and from `firebase-hosting-pull-request.yml`, then merge as usual. To publish one placeholder section while the others wait, take it out of `placeholderSections` in `src/App.tsx` instead.
+
+## Guides and FAQ
+
+The pages under `/docs` are written in `src/guides/*.md`; `src/guides/parse.ts` explains the few marks they use. To change a text, edit the file and deploy. Every button name in bold is the name in the portal, so change it in the guide too when a button or a date changes.
+
+The Word version for national representatives is built from the same file:
+
+```bash
+python scripts/guide-docx.py national-representatives IOL2027-national-representative-guide.docx --pdf
+```
+
+It needs `python-docx` and Pillow, and Word on Windows (with `pywin32`) to work out the page numbers; look through the PDF before sending the document. Word documents and PDFs are not committed.
+
+The pictures in `public/assets/guides` are screenshots of the portal with a made-up country, taken on a private copy of the database, never with real people's data: two pixels for each one shown, 814 wide for most pages, numbers in `#b5473c`. Save them as WebP (lossless with 256 colours is the smallest and sharpest) and write their sizes in `src/guides/pictures.json`. A few lines under each picture say what the numbers point at.
 
 ## Useful Thai audio
 

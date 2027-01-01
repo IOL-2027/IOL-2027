@@ -79,7 +79,8 @@ export function unprintable(text) {
 function wrap(doc, text, width, max, spacing) {
   const fits = (line) => doc.widthOfString(line, { characterSpacing: spacing }) <= width
   const lines = []
-  for (const word of text.split(/\s+/).filter(Boolean)) {
+  // A postcode at the end stays on the line of its city: "Bangkok 10330".
+  for (const word of text.split(/\s+(?!\d{5}$)/).filter(Boolean)) {
     const joined = lines.length ? `${lines[lines.length - 1]} ${word}` : word
     if (lines.length && fits(joined)) lines[lines.length - 1] = joined
     else if (fits(word) && lines.length < max) lines.push(word)

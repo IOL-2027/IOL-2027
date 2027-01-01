@@ -6,6 +6,7 @@ import { api, type EventInfo } from '../api'
 import { Alert } from '../ui'
 import { changedOnly, Done, FilterField, Note, Panel, Problem, TableWrap, day, errorText, useLoad, when } from './common'
 
+const reminderLabel: Record<string, string> = { reminder_early_bird: 'Early bird payment', reminder_registration_end: 'Payment', reminder_people: 'People', reminder_travel: 'Flights', reminder_languages: 'Contest languages' }
 const kindLabel: Record<string, string> = { country: 'Country', jury: 'Jury', volunteer: 'Volunteer' }
 
 type Incomplete = {
@@ -39,7 +40,7 @@ export function IncompletePanel({ onOpen }: { onOpen?: (id: string) => void }) {
               </th>
               <td>{r.missing.length ? <ul className="reg-cell-list">{r.missing.slice(0, 6).map((m) => <li key={m}>{m}</li>)}{r.missing.length > 6 && <li>and {r.missing.length - 6} more</li>}</ul> : 'Ready to submit'}</td>
               <td>{when(r.updatedAt)}<small>Started {day(r.createdAt)}</small></td>
-              <td>{r.lastReminder ? <>{r.lastReminder.purpose.replace('reminder_', '').replace(/_/g, ' ')}<small>{when(r.lastReminder.sentAt)}</small></> : <span className="reg-muted">None yet</span>}</td>
+              <td>{r.lastReminder ? <>{reminderLabel[r.lastReminder.purpose] ?? r.lastReminder.purpose.replace('reminder_', '').replace(/_/g, ' ')}<small>{when(r.lastReminder.sentAt)}</small></> : <span className="reg-muted">None yet</span>}</td>
             </tr>
           ))}</tbody>
         </TableWrap>
@@ -51,6 +52,8 @@ export function IncompletePanel({ onOpen }: { onOpen?: (id: string) => void }) {
 type Trip = {
   id: string; direction: string; transport: 'organisers' | 'own'; travelPoint: string | null; flightServiceNumber: string | null; localDate: string | null; localTime: string | null
   locPickupTime: string | null; locTransportGroup: string | null; locMeetingPointNote: string | null; delegationId: string; countryTerritory: string; people: string[]; pickupEmailedAt: string | null
+  /** The flight was changed after this pickup was planned. */
+  planOutdated?: boolean
 }
 
 /**
@@ -59,7 +62,7 @@ type Trip = {
  */
 export function TransportPanel({ canEdit }: { canEdit: boolean }) {
   const [direction, setDirection] = useState<'arrival' | 'departure'>('arrival')
-  const { data, error, reload } = useLoad<{ trips: Trip[] }>(`/api/admin/transport?direction=${direction}`)
+  const { data, error, reload } = useLoad<{ trips: Trip[]; residents?: { name: string; kind: string; role: string }[] }>(`/api/admin/transport?direction=${direction}`)
   const [done, setDone] = useState('')
   const [actionError, setActionError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -79,7 +82,8 @@ export function TransportPanel({ canEdit }: { canEdit: boolean }) {
   const sendAll = async () => {
     // It goes straight to national representatives, so it asks first (review of 27 Nov 2026).
     const waiting = new Set((data?.trips ?? []).filter((t) => t.transport !== 'own' && (t.locPickupTime || t.locTransportGroup) && !t.pickupEmailedAt).map((t) => t.delegationId)).size
-    if (!window.confirm(`Email pickup details now?${waiting ? ` ${waiting} ${waiting === 1 ? 'registration has' : 'registrations have'} ${direction === 'arrival' ? 'arrival' : 'departure'} pickups not emailed yet.` : ''} Every registration whose pickup plan changed since its last email gets one, straight away.`)) return
+    const changed = (data?.trips ?? []).filter((t) => t.transport !== 'own' && t.planOutdated).length
+    if (!window.confirm(`Email pickup details now?${waiting ? ` ${waiting} ${waiting === 1 ? 'registration has' : 'registrations have'} ${direction === 'arrival' ? 'arrival' : 'departure'} pickups not emailed yet.` : ''} Every registration whose pickup plan changed since its last email gets one, straight away.${changed ? ` ${changed} ${changed === 1 ? 'trip has' : 'trips have'} a flight changed since it was planned: the email says its time follows, until you check and save it.` : ''}`)) return
     setBusy(true); setActionError(''); setDone('')
     try {
       const result = await api<{ sent: number }>('/api/admin/transport/send', { method: 'POST' })
@@ -100,6 +104,7 @@ export function TransportPanel({ canEdit }: { canEdit: boolean }) {
   // Everyone making their own way, listed apart so the transport team knows who is not on a bus (meeting of 24 Nov 2026).
   const ownWay = own ? [] : (data?.trips ?? []).filter((t) => t.transport === 'own')
   const ownPeople = ownWay.reduce((n, t) => n + t.people.length, 0)
+  const residents = data?.residents ?? []
   return (
     <Panel id="transport" title="Transport" intro={`Everyone’s flights, by day and time, for planning airport pickups and drop-offs (Suvarnabhumi and Don Mueang only). ${canEdit ? 'Set each trip’s pickup time and bus, then email everyone their pickup details.' : 'The Registration team sets the pickup times and buses.'}`}
       actions={canEdit ? <button type="button" className="reg-btn reg-btn-primary" disabled={busy} onClick={sendAll}><Send size={16} aria-hidden="true" />{busy ? 'Sending…' : 'Email pickup details'}</button> : undefined}>
@@ -128,7 +133,7 @@ export function TransportPanel({ canEdit }: { canEdit: boolean }) {
                   <th scope="row">{t.transport === 'own' ? 'Own way' : t.flightServiceNumber ?? '—'}<small>{t.travelPoint ?? ''}</small></th>
                   <td>{t.countryTerritory}{t.pickupEmailedAt && <small>Emailed {when(t.pickupEmailedAt)}</small>}</td>
                   <td>{t.people.length}<small>{t.people.join(', ')}</small></td>
-                  <td>{t.transport === 'own' ? <span className="reg-muted">Making their own way</span> : canEdit ? (
+                  <td>{t.transport !== 'own' && t.planOutdated && <span className="reg-chip is-attention reg-plan-changed">Flight changed since this was planned{canEdit ? ': check it, then save' : ''}</span>}{t.transport === 'own' ? <span className="reg-muted">Making their own way</span> : canEdit ? (
                     <form className="reg-inline-form" onSubmit={(e) => save(t, e)}>
                       <label className="reg-visually-hidden" htmlFor={`tp-time-${t.id}`}>Pickup time</label>
                       <input id={`tp-time-${t.id}`} name="time" type="time" className="reg-control reg-control-compact" defaultValue={t.locPickupTime?.slice(0, 5) ?? ''} />
@@ -155,7 +160,7 @@ export function TransportPanel({ canEdit }: { canEdit: boolean }) {
               const count = b.trips.reduce((n, t) => n + t.people.length, 0)
               return (
                 <tr key={`${b.date}-${b.name}`}>
-                  <th scope="row">Bus {b.name}</th>
+                  <th scope="row" className="reg-bus-name">Bus {b.name}</th>
                   <td>{b.date ? day(b.date) : '—'}<small>{b.times.size ? [...b.times].sort().join(', ') : 'No pickup time yet'}</small></td>
                   <td><strong>{count}</strong></td>
                   <td>{b.trips.map((t) => <small key={t.id}>{t.countryTerritory}{t.flightServiceNumber ? ` (${t.flightServiceNumber})` : ''}: {t.people.join(', ')}</small>)}</td>
@@ -172,9 +177,16 @@ export function TransportPanel({ canEdit }: { canEdit: boolean }) {
           <TableWrap label={`People making their own way, ${direction === 'arrival' ? 'arriving' : 'leaving'}`}>
             <thead><tr><th scope="col">Date</th><th scope="col">Registration</th><th scope="col">People</th></tr></thead>
             <tbody>{ownWay.map((t) => (
-              <tr key={t.id}><td>{t.localDate ? day(t.localDate) : '—'}{t.localTime && <small>{t.localTime.slice(0, 5)}</small>}</td><th scope="row">{t.countryTerritory}</th><td>{t.people.length}<small>{t.people.join(', ')}</small></td></tr>
+              <tr key={t.id}><td className="reg-nowrap">{t.localDate ? day(t.localDate) : '—'}{t.localTime && <small>{t.localTime.slice(0, 5)}</small>}</td><th scope="row">{t.countryTerritory}</th><td>{t.people.length}<small>{t.people.join(', ')}</small></td></tr>
             ))}</tbody>
           </TableWrap>
+        </div>
+      )}
+      {residents.length > 0 && (
+        <div>
+          <h3 className="reg-staff-subhead">Living in Thailand ({residents.length} {residents.length === 1 ? 'person' : 'people'})</h3>
+          <p className="reg-hint">No flights and no pickup: they travel to the hotel and back home by themselves.</p>
+          <p>{residents.map((r) => `${r.name} (${r.role === 'observer' ? 'observer' : (kindLabel[r.kind] ?? r.kind).toLowerCase()})`).join(', ')}</p>
         </div>
       )}
     </Panel>
@@ -212,11 +224,11 @@ export function EventSettingsPanel({ canEdit }: { canEdit: boolean }) {
     <Panel id="event" title="Dates and notices" intro="Shown beside the steps of every registration. Contest languages lock 10 weeks before the Olympiad; the other dates and the pickup times are placeholders until the organisers confirm them.">
       <Problem message={error} />
       {ev && (
-        <form onSubmit={save} noValidate key={JSON.stringify(ev)}>
+        <form className="reg-event-form" onSubmit={save} noValidate key={JSON.stringify(ev)}>
           <div className="reg-grid">
             {dateField('languageLock', 'Contest languages lock after', 'Team and individual contest languages can change until the end of this day.')}
-            {dateField('peopleDeadline', 'People details due', 'Shown beside People; a reminder goes out a week before.')}
-            {dateField('travelDeadline', 'Flights can change until', 'After this day only the organisers can change a flight.')}
+            {dateField('peopleDeadline', 'People details can change until', 'After this day only the organisers can change them. A reminder goes out a week before.')}
+            {dateField('travelDeadline', 'Flights can change until', 'After this day only the organisers can change a flight. A reminder goes out a week before.')}
             {dateField('hotelFirstNight', 'First hotel night provided', 'The organisers provide rooms from this night…')}
             {dateField('hotelLastNight', 'Last hotel night provided', '…to this night. Other nights are the participants’ own.')}
           </div>
@@ -228,7 +240,7 @@ export function EventSettingsPanel({ canEdit }: { canEdit: boolean }) {
           <div className="reg-field reg-field-wide">
             <label htmlFor="ev-dress">Royal reception: dress code and protocol</label>
             <p className="reg-hint" id="ev-dress-hint">Shown on Submit, where everyone ticks that they have read it. Each line is a paragraph; start a line with “- ” for a list.</p>
-            <textarea id="ev-dress" name="dressCode" className="reg-control" rows={5} defaultValue={ev.dressCode} disabled={!canEdit} aria-describedby="ev-dress-hint" />
+            <textarea id="ev-dress" name="dressCode" className="reg-control" rows={8} defaultValue={ev.dressCode} disabled={!canEdit} aria-describedby="ev-dress-hint" />
           </div>
           {canEdit && <>
             <Alert>{saveError}</Alert>

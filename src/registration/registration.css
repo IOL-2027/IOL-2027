@@ -172,6 +172,7 @@
 .reg-control:hover { border-color: var(--ink); }
 .reg-control:focus { outline: none; border-color: var(--reg-focus); box-shadow: 0 0 0 3px var(--reg-focus-glow); }
 .reg-control:disabled { border-style: dashed; background: var(--reg-tint); color: var(--reg-muted); cursor: not-allowed; }
+.reg-control::placeholder { color: var(--reg-muted); opacity: .85; } /* the same grey in every browser; Safari’s own is too faint to read */
 .reg-control-compact { min-height: var(--reg-control-sm); margin-top: 0; padding: 4px 8px; font-size: var(--reg-fs-sm); }
 .has-error .reg-control { border-color: var(--reg-error); }
 /* A required answer still empty on someone already saved (the user, 22 Dec 2026): a red outline and the word. */
@@ -532,6 +533,9 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-staff-form { margin: 0 0 28px; padding: 24px; border: 1px solid var(--reg-border); border-radius: var(--reg-radius); background: var(--reg-field-bg); }
 .reg-staff-form .reg-staff-subhead { margin-top: 0 !important; }
 .reg-staff-form > .reg-field { margin-top: 4px; }
+.reg-event-form > .reg-field { margin-top: 24px; }
+.reg-staff-form > .reg-hint + .reg-switch { margin-top: 16px; }
+.reg-bus-name { min-width: 72px; }
 .reg-staff-form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 24px; }
 .reg-staff-form .reg-section-error { margin-top: 16px; }
 .reg-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -552,6 +556,7 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-row-actions { display: flex; flex-wrap: wrap; gap: 0 16px; }
 .reg-row-actions .reg-btn-link { min-height: 36px; font-size: var(--reg-fs-sm); white-space: nowrap; }
 .reg-inline-form { display: grid; gap: 8px; min-width: 200px; }
+.reg-plan-changed { margin-bottom: 8px; }
 .reg-inline-form .reg-btn-link { min-height: 32px; font-size: var(--reg-fs-sm); }
 .reg-attn-text { color: var(--reg-attn-text); }
 
@@ -834,7 +839,7 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-step h3, .reg-step h4 { margin: 0; font-size: var(--reg-fs-lg); font-weight: 700; letter-spacing: -.01em; }
 .reg-step-note { margin: 0 0 16px; }
 .reg-cards { display: grid; gap: 16px; }
-.reg-step > .reg-card + .reg-card, .reg-step > .reg-card + .reg-cards, .reg-step > .reg-cards + .reg-card, .reg-step > .reg-fold + .reg-card, .reg-step > .reg-fold + .reg-cards { margin-top: 16px; }
+.reg-step > .reg-card + .reg-card, .reg-step > .reg-card + .reg-cards, .reg-step > .reg-cards + .reg-card, .reg-step > .reg-fold + .reg-card, .reg-step > .reg-fold + .reg-cards, .reg-step > .reg-card + .reg-fold { margin-top: 16px; }
 .reg-card { min-width: 0; margin: 0; padding: clamp(20px, 2.6vw, 32px); border: 1px solid var(--reg-border); border-radius: var(--reg-radius-lg); background: var(--reg-surface); }
 .reg-card-head { display: flex; align-items: flex-start; gap: 16px 16px; margin-bottom: 24px; }
 .reg-card-head:last-child { margin-bottom: 0; }
@@ -849,8 +854,11 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-card-lead { margin: 0 0 16px !important; }
 .reg-card-lead svg { vertical-align: -2px; }
 .reg-files.reg-proof-files { margin-bottom: 24px; }
+.reg-files-said { display: flex; margin: 0; }
+.reg-files-said:not(:empty) { margin: -8px 0 20px; }
 .reg-proof-files .reg-btn-remove { min-height: 40px; padding: 0 4px; font-size: var(--reg-fs-sm); }
 .reg-card-foot { margin: 16px 0 0; }
+.reg-card-foot a { color: var(--plum); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .reg-card-empty { margin: 0; font-size: var(--reg-fs-md); }
 .reg-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-top: 24px; }
 .reg-card > .reg-facts { margin: 0; }
@@ -1025,12 +1033,9 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-cell-list { margin: 0; padding-left: 16px; font-size: var(--reg-fs-sm); line-height: 1.45; }
 
 /* Meeting of 24 Nov 2026 ------------------------------------------------------------------------ */
-/* Main contact comes first on Team and observers, kept short so the teams below are in view: the three facts on one row,
-   then your name beside the question whether you are also a Team Leader. */
+/* Main contact comes first on Team and observers, kept short so the teams below are in view: the three facts on one
+   row, then your name. Whether you lead a team is asked after the teams (the user, 1 Jan 2027). */
 #setup-delegation .reg-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 0 8px; }
-.reg-main-contact { align-items: start; }
-.reg-main-contact > fieldset { grid-column: auto; }
-.reg-main-contact > fieldset legend { font-size: var(--reg-fs-md); font-weight: 700; }
 @media (max-width: 720px) {
   #setup-delegation .reg-facts { grid-template-columns: 1fr; }
 }
@@ -1107,6 +1112,7 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-review-table th, .reg-review-table td { padding: 8px 12px 8px 0; border-top: 1px solid var(--reg-border); text-align: left; vertical-align: top; }
 .reg-review-table thead th { border-top: 0; padding-top: 0; font-size: var(--reg-fs-sm); font-weight: 600; color: var(--reg-muted); }
 .reg-review-table tbody th { font-weight: 700; }
+.reg-review-table .is-when { white-space: nowrap; }
 .reg-review-trips + .reg-review-trips { margin-top: 16px; }
 .reg-review-trips h4 { margin: 0 0 8px; font-size: var(--reg-fs-md); }
 .reg-review-empty { margin: 0; font-size: var(--reg-fs-md); }
@@ -1166,6 +1172,15 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 /* Ticking people on a trip in one go. */
 /* A click anywhere in a date or time box opens the calendar or clock (PortalApp.tsx). */
 .reg-control[type="date"], .reg-control[type="time"] { cursor: pointer; }
+/* Safari draws no calendar or clock in these boxes, and on an iPhone an empty one shows nothing at all and a filled one centres
+   its text. There they get the icon that the other browsers draw, and the text starts at the left, as in every other box. */
+.reg-control::-webkit-date-and-time-value { min-height: 1.4em; text-align: left; }
+@supports (hanging-punctuation: first) { /* only Safari knows this property */
+  .reg-control:is([type="date"], [type="time"]):not(:disabled) { padding-right: 44px; background-repeat: no-repeat; background-position: right 14px center; background-size: 18px; }
+  .reg-control[type="date"]:not(:disabled) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%235d565f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='18' rx='2'/%3E%3Cpath d='M3 10h18M8 2v4M16 2v4'/%3E%3C/svg%3E"); }
+  .reg-control[type="time"]:not(:disabled) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%235d565f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7v5l3 2'/%3E%3C/svg%3E"); }
+  .reg-control-compact:is([type="date"], [type="time"]):not(:disabled) { padding-right: 26px; background-position: right 8px center; background-size: 14px; }
+}
 .reg-tick-tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }
 .reg-tick-tools .reg-btn { gap: 8px; }
 /* Hand-offs (29 Nov 2026): what happens when a step goes outside the portal, who has the ball, and the emails sent. */
@@ -1251,6 +1266,53 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
   .reg-content-slides > li > img { width: 100%; }
   .reg-content-actions { grid-column: 1; }
 }
+/* The website's Jury and Volunteers pages, and the photos in the lists of those who signed up (1 Jan 2027). Photos keep
+   the 4:5 shape people upload them in. */
+.reg-person-photo { flex: none; display: grid; place-items: center; width: 48px; height: 60px; object-fit: cover; border-radius: var(--reg-radius-xs); background: var(--reg-tint-strong); color: var(--reg-plum-text); font-size: var(--reg-fs-md); font-weight: 700; }
+.reg-person-photo.is-large { width: 160px; height: 200px; border-radius: var(--reg-radius); font-size: var(--reg-fs-sm); font-weight: 600; color: var(--reg-muted); }
+.reg-person-name { display: flex; align-items: flex-start; gap: 12px; }
+.reg-photo-cell { display: grid; justify-items: start; gap: 6px; min-width: 176px; }
+.reg-photo-cell .reg-btn-link { min-height: 32px; font-size: var(--reg-fs-sm); }
+.reg-people-ready { margin: 0 0 24px; padding: 20px 24px; border-radius: var(--reg-radius); background: var(--reg-tint); }
+.reg-people-ready h3 { margin: 0; font-size: var(--reg-fs-lg); }
+.reg-people-ready ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px 24px; margin: 16px 0; padding: 0; list-style: none; }
+.reg-people-ready li { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.reg-people-ready li strong { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.reg-people-ready li .reg-btn { flex: none; }
+.reg-people-ready > :last-child { margin-bottom: 0; }
+.reg-status-line:not(:empty) + .reg-people-ready { margin-top: 12px; }
+.reg-people-ready > .reg-btn + .reg-hint { margin-top: 12px; }
+.reg-content-people > li { grid-template-columns: 96px minmax(0, 1fr); }
+.reg-content-people > li > .reg-person-photo { width: 96px; height: 120px; aspect-ratio: auto; grid-row: span 2; border-radius: var(--reg-radius); font-size: var(--reg-fs-xl); }
+.reg-content-people > li.is-hidden > .reg-person-photo { opacity: .45; }
+.reg-content-slide-text .reg-people-about { white-space: pre-line; color: var(--reg-muted); }
+.reg-content-slide-text .reg-people-blocked { color: var(--reg-attn-text); font-weight: 600; }
+.reg-people-form-note { margin: 0 0 20px; max-width: 70ch; }
+.reg-people-photo { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 20px 24px; margin-top: 24px; }
+.reg-people-photo .reg-content-picture-actions { margin-top: 12px; }
+.reg-page-text { max-width: 76ch; }
+.reg-page-text h3 { margin: 24px 0 8px; font-size: var(--reg-fs-lg); }
+.reg-page-text p, .reg-page-text li { font-size: var(--reg-fs-md); line-height: 1.6; overflow-wrap: anywhere; }
+.reg-page-text p { margin: 0 0 12px; }
+.reg-page-text ul { margin: 0 0 12px; padding-left: 20px; }
+.reg-page-text a { color: var(--plum); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.reg-page-text-form > .reg-hint { margin: 24px 0 0; max-width: 80ch; }
+.reg-page-section { min-width: 0; margin: 20px 0 0; padding: 20px; border: 1px solid var(--reg-border); border-radius: var(--reg-radius); }
+.reg-page-section > legend { padding: 0 8px; margin-left: -8px; font-size: var(--reg-fs-sm); font-weight: 700; }
+.reg-page-section > .reg-field + .reg-field, .reg-page-section > .reg-grid { margin-top: 20px; }
+.reg-page-section > .reg-content-actions { margin-top: 20px; }
+.reg-page-add { margin-top: 20px; }
+@media (max-width: 640px) {
+  .reg-people-ready { padding: 16px; }
+  .reg-people-ready ul { grid-template-columns: minmax(0, 1fr); }
+  .reg-people-ready li { flex-wrap: wrap; }
+  .reg-people-ready li strong { flex-basis: 150px; }
+  .reg-content-people > li { grid-template-columns: 72px minmax(0, 1fr); }
+  .reg-content-people > li > .reg-person-photo { width: 72px; height: 90px; grid-row: auto; }
+  .reg-content-people .reg-content-actions { grid-column: 1 / -1; }
+  .reg-people-photo { grid-template-columns: minmax(0, 1fr); }
+  .reg-page-section { padding: 16px; }
+}
 /* Deadlines stand out a little more (meeting of 1 Dec 2026): the dates in the step list, under each step's heading,
    in "How registration works" and in the key dates at the foot of the home page. Still dates, not days left. */
 .reg-rail-text .reg-rail-deadline { display: flex; align-items: flex-start; gap: 4px; color: var(--reg-muted); font-weight: 400; }
@@ -1291,6 +1353,12 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 .reg-proof-date { margin-bottom: 16px; }
 .reg-proof-date .reg-control { max-width: 240px; }
 .reg-check + .reg-grid { margin-top: 24px; }
+/* One thing under another in a card keeps its distance (1 Jan 2027): a field under a note, a row of fields under a
+   field, the photo box under the last section of the form. */
+.reg-card > .reg-hint + .reg-field { margin-top: 16px; }
+.reg-card > .reg-field + .reg-grid { margin-top: 24px; }
+.reg-fieldset + .reg-photo { margin-top: 32px; padding-top: 24px; border-top: 1px solid var(--reg-border); }
+.reg-link-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; }
 /* A display or badge name that copies the official name until its box is ticked (meeting of 22 Dec 2026). */
 .reg-field .reg-control[readonly] { background: var(--reg-tint-strong); color: var(--reg-muted); border-style: dashed; cursor: default; }
 .reg-field > label.reg-follow-tick { display: flex; align-items: center; gap: 10px; min-height: 36px; margin: 4px 0 0; font-size: var(--reg-fs-sm); font-weight: 500; line-height: 1.3; cursor: pointer; }
@@ -1416,10 +1484,62 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 /* The Jury coordinator's Contest page (IOL Board, 21 Dec 2026): contestants and their languages, one per line, with any
    accessibility requirement in the attention colour so it stands out in a long table. */
 /* The Jury page's phones (WhatsApp) and emails, underlined as links. */
+.reg-contact { min-width: 184px; }
 .reg-contact a { text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+/* The jury and the volunteers, with a photo and its buttons: six columns that fit on a small laptop. */
+.reg-table-wrap:is([aria-label^='Jury'], [aria-label^='Volunteers ']) :is(th, td) { padding-inline: 12px; }
+.reg-table-wrap:is([aria-label^='Jury'], [aria-label^='Volunteers ']) .reg-contact { min-width: 160px; }
 .reg-about { max-width: 46ch; }
-.reg-about summary { cursor: pointer; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.reg-about summary { white-space: nowrap; cursor: pointer; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .reg-about p { margin: 6px 0 0; white-space: pre-line; overflow-wrap: anywhere; }
 .reg-contest-people { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .reg-table small.reg-contest-access { color: var(--reg-attn-text); font-weight: 700; }
 .reg-staff-downloads { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+
+/* One person (the user, 1 Jan 2027): a jury member or a volunteer has no list beside the form, so the form has the whole
+   card. Where there are two things to fill in, an arrival and a departure or the jury member and their observer, two
+   large buttons above it choose which, each saying where it stands. */
+.reg-records.is-single { display: block; }
+.reg-records.is-single .reg-record-editor { display: block; padding: 0; border: 0; }
+.reg-records.is-single > .reg-aside { margin: 0 0 16px; }
+/* The wide form uses its width: long answers two to a row, and the nationality beside the date of birth, which has the
+   row to itself with a Thai ID card, when the nationality is not asked. */
+.reg-records.is-single .reg-thai-id .reg-hide-thai + .reg-field-half { grid-column: 1 / -1; }
+@media (min-width: 761px) {
+  .reg-records.is-single .reg-radios:not(.is-inline), .reg-radios.is-two { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: none; }
+  .reg-records.is-single .reg-facts > div:nth-child(3):last-child { grid-column: 1 / -1; }
+}
+/* The nationality's list lines up with the date of birth beside it, whose hint may run to two lines. */
+@media (min-width: 641px) {
+  .reg-records.is-single .reg-field-half > .reg-nationality { margin-top: auto; }
+  .reg-records.is-single .reg-field-half > :has(+ .reg-nationality) { margin-bottom: 8px; }
+}
+.reg-record-tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 45%), 1fr)); gap: 8px; margin-bottom: 24px; }
+.reg-record-tab { display: flex; align-items: flex-start; gap: 12px; min-width: 0; padding: 14px 16px; border: 1px solid var(--reg-border); border-radius: var(--reg-radius); background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; transition: background-color var(--reg-fast) ease, border-color var(--reg-fast) ease; }
+.reg-record-tab:hover { background: var(--reg-tint); }
+.reg-record-tab:focus-visible { outline: 3px solid var(--reg-focus); outline-offset: 2px; }
+.reg-record-tab.is-current { border-color: var(--plum); background: var(--reg-plum-tint); box-shadow: inset 0 0 0 1px var(--plum); }
+.reg-record-tab > svg { flex: none; margin-top: 1px; color: var(--reg-muted); }
+.reg-record-tab.is-current > svg { color: var(--plum); }
+.reg-record-tab-text { display: grid; gap: 2px; min-width: 0; }
+.reg-record-tab-text strong { font-size: var(--reg-fs-md); line-height: 1.4; }
+.reg-record-tab-text > span { font-size: var(--reg-fs-sm); overflow-wrap: anywhere; }
+.reg-record-tab-text small { display: flex; align-items: center; gap: 6px; font-size: var(--reg-fs-sm); line-height: 1.4; color: var(--reg-muted); }
+.reg-record-tab-text small svg { flex: none; }
+.reg-record-tab.is-complete small { color: var(--reg-ok-text); font-weight: 600; }
+.reg-record-tab:is(.is-attention, .is-unsaved) small { color: var(--reg-attn-text); font-weight: 600; }
+.reg-tab-note { margin: -8px 0 24px; max-width: 76ch; }
+.reg-editor-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 24px; margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--reg-border); }
+.reg-editor-foot .reg-btn-remove:only-child { margin-left: auto; }
+/* Their review: one list about themselves, and a second one beside it about the observer they bring. */
+.reg-review-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.reg-review-two .reg-review-rows > div { grid-template-columns: 1fr; }
+.reg-review-rows dd { overflow-wrap: anywhere; }
+.reg-review-rows dd.is-gap { color: var(--reg-attn-text); }
+@media (max-width: 760px) { .reg-review-two { grid-template-columns: 1fr; } }
+/* Their consent form: the download, then the signed form, one under the other. */
+.reg-consent-own { display: grid; gap: 20px; }
+.reg-consent-own > p:first-child { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0; }
+.reg-consent-own > p:first-child small { font-size: var(--reg-fs-sm); color: var(--reg-muted); }
+/* The fields of a form, closed together once their date has passed. */
+.reg-closable { display: contents; border: 0; padding: 0; margin: 0; min-width: 0; }

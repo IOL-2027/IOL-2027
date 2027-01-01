@@ -4,9 +4,10 @@
 // with the name and country, by email once People is complete and here to download. The national representative
 // uploads each signed form on that person's row, beside its download, so whose forms are missing shows at a glance
 // (testers' feedback, 14 Dec 2026), or all of them in one file; then ticks for each person whether they consent. The
-// organisers go by the ticks and keep the files as the record.
+// organisers go by the ticks and keep the files as the record. Someone registering only themselves has one form and one
+// answer, so they see those rather than a table of one row (1 Jan 2027).
 import type { FormEvent } from 'react'
-import { Check, Download, FileText, Mail, Upload } from 'lucide-react'
+import { Check, CircleAlert, Download, FileText, Mail, Upload } from 'lucide-react'
 import type { DelegationData, Member } from './api'
 import { adultRoles, isOwnLeader, isSelf, roleToLabel, tellApart } from './live'
 import { mail } from './portalData'
@@ -68,8 +69,10 @@ export function ConsentStep({ data, busy, country, error, onUpload, onRemove, on
   }
   const formName = (m: Member) => {
     const f = consentForm(m)
-    return f === 'adult' ? 'Form A: signs it themselves' : f === 'under20' ? 'Form B: a parent or guardian signs' : 'Date of birth needed in People'
+    return f === 'adult' ? (isMe(m) ? 'Form A: you sign it yourself' : 'Form A: signs it themselves') : f === 'under20' ? 'Form B: a parent or guardian signs' : `Date of birth needed in ${country ? 'People' : 'Your details'}`
   }
+  const me = self ? people[0] : undefined
+  const myFile = files[0]
 
   return (
     <form onSubmit={submit} noValidate data-dirty-key="consent">
@@ -83,7 +86,7 @@ export function ConsentStep({ data, busy, country, error, onUpload, onRemove, on
         )}
         <Card id="consent-forms" number={1} done={self ? files.length > 0 : people.length > 0 && (withForm === people.length || combined.length > 0)} title={self ? 'Your form: download, sign, upload' : 'Each person’s form: download, sign, upload'}
           intro={self
-            ? 'The form covers the photos, videos and personal data of IOL 2027. Your name is already filled in: type the rest in on a computer or tablet, or print it, sign it and take a photo. Then upload it beside the download.'
+            ? 'The form covers the photos, videos and personal data of IOL 2027. Your name is already filled in: type the rest in on a computer or tablet, or print it, sign it and take a photo. Then upload it here.'
             : `Each form covers the photos, videos and personal data of IOL 2027, with the person’s name and country already filled in.${guardian ? ' Anyone under 20 on 21 July 2027 needs a parent or guardian to sign.' : ''} The forms can be typed in on a computer or tablet, or printed, signed and photographed. Upload each signed form on the same row, so you can see whose are still missing.`}>
           <p className="reg-consent-status">
             <Mail size={18} aria-hidden="true" />
@@ -92,8 +95,36 @@ export function ConsentStep({ data, busy, country, error, onUpload, onRemove, on
               : <>We email {self ? 'your form' : 'everyone’s forms'} to {d.teamLeaderEmail} once {self ? 'your details are' : 'everyone’s details are'} complete in {self ? 'Your details' : 'People'}. You can download {self ? 'it' : 'them'} here meanwhile.</>}</span>
             <button type="button" className="reg-btn-link" disabled={busy} onClick={onEmail}>{d.consentFormsEmailedAt ? 'Email again' : 'Email now'}</button>
           </p>
+          {me && (
+            <div className="reg-consent-own">
+              {consentForm(me)
+                ? <p><a className="reg-btn reg-btn-secondary" href={`/api/registration/members/${me.id}/consent-form`} download><Download size={18} aria-hidden="true" />Download your form</a><small>{formName(me)}</small></p>
+                : <p className="reg-aside reg-aside-warn"><CircleAlert size={18} aria-hidden="true" /><span>Your form is ready once your date of birth is in Your details.</span></p>}
+              {files.length > 0 && (
+                <ul className="reg-files" aria-label="Your signed form">
+                  {files.map((file) => (
+                    <li key={file.id}>
+                      <FileText size={20} aria-hidden="true" />
+                      <span><strong>{file.originalFilename}</strong>Uploaded {dayOf(file.createdAt)}</span>
+                      <button type="button" className="reg-btn-link reg-btn-remove" disabled={busy} onClick={() => onRemove(file.id)}>Remove<span className="reg-visually-hidden"> {file.originalFilename}</span></button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div className="reg-field reg-field-wide">
+                <span className="reg-label-text" id="consent-own-label">{myFile ? 'Another page, or a new copy' : 'Your signed form'}</span>
+                <p className="reg-hint" id="consent-own-hint">PDF, JPG, PNG, WEBP or HEIC, up to 10 MB.</p>
+                <label className={`reg-dropzone${myFile ? ' is-filled' : ''}`}>
+                  <input type="file" accept={ACCEPT} disabled={busy} aria-labelledby="consent-own-label" aria-describedby="consent-own-hint"
+                    onChange={(e) => { const chosen = e.target.files?.[0]; if (chosen) onUpload([chosen], me.id); e.target.value = '' }} />
+                  {myFile ? <><Check size={22} strokeWidth={2.6} aria-hidden="true" /><span><strong>{busy ? 'Uploading…' : 'Signed form uploaded'}</strong>Choose a file to add another.</span></>
+                    : <><Upload size={22} aria-hidden="true" /><span><strong>{busy ? 'Uploading…' : 'Choose your signed form'}</strong><span className="reg-drag-hint">or drag it here</span></span></>}
+                </label>
+              </div>
+            </div>
+          )}
           {!self && <p className="reg-consent-count" role="status">Signed forms uploaded for {withForm} of {people.length} {people.length === 1 ? 'person' : 'people'}{combined.length ? `, and ${combined.length === 1 ? 'one file' : `${combined.length} files`} with several forms below` : ''}.</p>}
-          <ul className="reg-consent-people">
+          {!self && <ul className="reg-consent-people">
             {people.map((m) => {
               const file = fileOf(m)
               return (
@@ -113,7 +144,7 @@ export function ConsentStep({ data, busy, country, error, onUpload, onRemove, on
                 </li>
               )
             })}
-          </ul>
+          </ul>}
           {!self && people.filter((m) => consentForm(m)).length > 1 && (
             <p className="reg-card-actions"><a className="reg-btn reg-btn-secondary reg-btn-small" href={`/api/registration/delegations/${d.id}/consent-forms.zip`} download><Download size={16} aria-hidden="true" />Download all forms (ZIP)</a></p>
           )}
@@ -160,20 +191,28 @@ export function ConsentStep({ data, busy, country, error, onUpload, onRemove, on
               </ul>
             )}
             {/* What a "no" means at the event (meeting of 17 Dec 2026). */}
-            <p>{self ? 'If you do not consent, your badge has' : 'Anyone who does not consent has'} a red strip along the bottom of {self ? 'it' : 'their badge'} (and along the top of the back), so our photographers know to leave {self ? 'you' : 'them'} out.</p>
+            <p>{self ? 'If you do not consent, you can step out of group photos, and your badge has' : 'Anyone who does not consent has'} a red strip along the bottom of {self ? 'it' : 'their badge'} (and along the top of the back), so our photographers know to leave {self ? 'you' : 'them'} out.</p>
           </div>
+          {me ? (
+            <div className="reg-radios is-two" role="radiogroup" aria-label="Your answer">
+              {([['yes', 'I consent', true], ['no', 'I do not consent', false]] as const).map(([value, label, answer]) => (
+                <label key={value} className="reg-check"><input type="radio" name={`consent-${me.id}`} value={value} defaultChecked={me.photoConsent === answer} /><span>{label}</span></label>
+              ))}
+            </div>
+          ) : (
           <table className="reg-consent-table">
-            <thead><tr><th scope="col">Participant</th><th scope="col">{self ? 'I consent' : 'Consents'}</th><th scope="col">{self ? 'I do not consent' : 'Does not consent'}</th></tr></thead>
+            <thead><tr><th scope="col">Participant</th><th scope="col">Consents</th><th scope="col">Does not consent</th></tr></thead>
             <tbody>
               {people.map((m) => (
                 <tr key={m.id}>
                   <th scope="row">{tellApart(m, data)}{isMe(m) && ' (yourself)'}<small>{roleToLabel[m.role]}</small></th>
-                  <td><label className="reg-consent-choice"><input type="radio" name={`consent-${m.id}`} value="yes" defaultChecked={m.photoConsent === true} /><span className="reg-visually-hidden">{tellApart(m, data)}: {self || isMe(m) ? 'I consent' : 'Consents'}</span></label></td>
-                  <td><label className="reg-consent-choice"><input type="radio" name={`consent-${m.id}`} value="no" defaultChecked={m.photoConsent === false} /><span className="reg-visually-hidden">{tellApart(m, data)}: {self || isMe(m) ? 'I do not consent' : 'Does not consent'}</span></label></td>
+                  <td><label className="reg-consent-choice"><input type="radio" name={`consent-${m.id}`} value="yes" defaultChecked={m.photoConsent === true} /><span className="reg-visually-hidden">{tellApart(m, data)}: {isMe(m) ? 'I consent' : 'Consents'}</span></label></td>
+                  <td><label className="reg-consent-choice"><input type="radio" name={`consent-${m.id}`} value="no" defaultChecked={m.photoConsent === false} /><span className="reg-visually-hidden">{tellApart(m, data)}: {isMe(m) ? 'I do not consent' : 'Does not consent'}</span></label></td>
                 </tr>
               ))}
             </tbody>
           </table>
+          )}
         </Card>
       </div>
       <div className="reg-panel-actions">

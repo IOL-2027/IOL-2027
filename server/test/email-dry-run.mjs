@@ -70,7 +70,7 @@ for (const d of [country, jury, volunteer]) {
   const made = await badges(d, people)
   add(`${k}-07-badges`, d.team_leader_email, buildBadgesEmail({ ...ctx, people: made.map((b) => ({ ...b.content, transfers })), printCutoff: '2027-07-07', cutoffPassed: false, portalUrl }), made.map((b) => b.file))
   add(`${k}-08-pickup`, d.team_leader_email, buildPickupEmail({ ...ctx, trips: [{ direction: 'arrival', date: '21 July 2027', flight: 'TG 661', pickupTime: '10:30', group: 'A2', meeting: 'Gate 3', people: people.map((m) => m.display_name).join(', ') }], url: `${portalUrl}/?step=travel` }))
-  add(`${k}-09-reminder`, d.team_leader_email, buildReminderEmail({ ...ctx, title: 'People closes soon', lead: 'People’s details are due by', deadline: '31 May 2027', items: ['Ann Alpha: passport number'], buttonLabel: 'Continue your registration', url: `${portalUrl}/?step=people` }))
+  add(`${k}-09-reminder`, d.team_leader_email, buildReminderEmail({ ...ctx, ...(k === 'country' ? { title: 'People closes soon', lead: 'People’s details are due by' } : { title: 'Your details are due soon', lead: 'Please complete Your details by' }), deadline: '31 May 2027', items: [k === 'country' ? 'Ann Alpha: passport number' : 'Passport number'], buttonLabel: 'Continue your registration', url: `${portalUrl}/?step=people` }))
 }
 add('staff-invite', 'contact@example.org', buildInviteEmail({ countryTerritory: 'Reviewland', organisation: 'Reviewland Linguistics Olympiad', code: 'IOL2027-REV-0001', portalUrl }))
 add('staff-account-setup', 'staff@example.org', buildPasswordCodeEmail({ fullName: 'Sam Staff', code: '731204', setup: true, portalUrl, email: 'staff@example.org' }))

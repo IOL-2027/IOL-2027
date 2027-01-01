@@ -2,6 +2,8 @@ import { Fragment, lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowRight, ArrowUpRight, Building2, Bus, Camera, Car, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Compass, ExternalLink, Footprints, Hotel, Landmark, Languages, Mail, MapPin, Maximize2, Menu, Pause, PenTool, PlaneLanding, PlaneTakeoff, Play, Scale, Search, Sparkles, Stamp, Trophy, User, Users, Volume2, X } from 'lucide-react'
 import { confirmedSponsors, event, feeTable, homeBaseRoute, schedule, venues, type ScheduleVenue } from './siteData'
 import { dayAlbums, type VenueAlbumId } from './galleryAlbums'
+import type { DocsPageId } from './guides/Docs'
+import { initials, PageProse, peoplePages, type PageText, type PeoplePageId, type SitePerson } from './peoplePages'
 import { committeeHeading, committees, royalPatron } from './committeeData'
 import thaiPhrases from './thaiPhrases.json'
 import { placeholderPagesShown, portalUrl, registrationOpen, sponsorsShown } from './launch'
@@ -10,6 +12,8 @@ import { GrowthChart, HostMap } from './AboutVisuals'
 
 // Only the Volunteers page needs the form and its list of countries.
 const VolunteerForm = lazy(() => import('./VolunteerForm'))
+// The guides and the questions and answers bring their own text and pictures.
+const Docs = lazy(() => import('./guides/Docs'))
 
 // overview names the parent page as the first link in its dropdown: many people only hover a menu heading and never
 // click it, so the heading's own page has to be in the list too.
@@ -33,6 +37,7 @@ const navigation: NavItem[] = [
     { label: 'How to register', href: '/registration/how-to-register' },
     { label: 'Fees & deadlines', href: '/registration/fees-deadlines' },
     { label: 'Visa & invitation letters', href: '/registration/visas' },
+    { label: 'Guides & FAQ', href: '/docs' },
     ...(registrationOpen ? [{ label: 'Registration portal', href: portalUrl }] : []),
   ] },
   { label: 'Event guide', href: '/event-guide', overview: 'Event guide overview', children: [
@@ -95,7 +100,9 @@ function Header() {
   // While the menu is open the page behind it stays still, so a fast swipe in the menu can't scroll it into view.
   useEffect(() => {
     document.documentElement.classList.toggle('menu-open', open)
-    return () => document.documentElement.classList.remove('menu-open')
+    const close = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    if (open) window.addEventListener('keydown', close)
+    return () => { document.documentElement.classList.remove('menu-open'); window.removeEventListener('keydown', close) }
   }, [open])
   return <>
     <header className="topbar">
@@ -105,7 +112,7 @@ function Header() {
       </nav>
       <button className="menu-button" onClick={() => setOpen(!open)} aria-label="Toggle menu" aria-expanded={open} aria-controls="mobile-navigation">{open ? <X /> : <Menu />}</button>
     </header>
-    <div id="mobile-navigation" className={`mobile-menu ${open ? 'open' : ''}`}>
+    <div id="mobile-navigation" className={`mobile-menu ${open ? 'open' : ''}`} inert={!open}>
       {navigation.map((item, index) => item.children ? <div className="mobile-nav-group" key={item.href} style={{ '--i': index } as React.CSSProperties}><NavLink item={item} className="mobile-parent" /><div>{item.children.map((child) => <a key={child.href} href={child.href}>{child.label}</a>)}</div></div> : <NavLink key={item.href} item={item} />)}
     </div>
   </>
@@ -154,7 +161,7 @@ function NewsCarousel() {
   const item = newsItems[Math.min(active, newsItems.length - 1)]
   return <section className="news-carousel" aria-label="IOL 2027 news">
     {active > 0 && <button className="carousel-arrow carousel-arrow-left" type="button" onClick={() => setActive(active - 1)} aria-label="Previous news"><ChevronLeft /></button>}
-    <div className="news-slide" key={item.title}><div className="news-image"><img src={item.image} alt="IOL 2027 news placeholder" /></div><div className="news-copy"><h2>{item.title}</h2>{(item.tag || item.date) && <p className="news-when">{[item.tag, item.date].filter(Boolean).join(', ')}</p>}{item.body && <p>{item.body}</p>}{item.link && <a className="news-link" href={item.link.href} {...(/^https?:/.test(item.link.href) ? { target: '_blank', rel: 'noreferrer' } : {})}>{item.link.label} <ArrowRight size={16} aria-hidden="true" /></a>}{newsItems.length > 1 && <div className="news-controls">{newsItems.map((news, index) => <button key={index} className={index === active ? 'active' : ''} onClick={() => setActive(index)} aria-label={`Show news item ${index + 1}`} />)}</div>}</div></div>
+    <div className="news-slide" key={item.title}><div className="news-image"><img src={item.image} alt="" /></div><div className="news-copy"><h2>{item.title}</h2>{(item.tag || item.date) && <p className="news-when">{[item.tag, item.date].filter(Boolean).join(', ')}</p>}{item.body && <p>{item.body}</p>}{item.link && <a className="news-link" href={item.link.href} {...(/^https?:/.test(item.link.href) ? { target: '_blank', rel: 'noreferrer' } : {})}>{item.link.label} <ArrowRight size={16} aria-hidden="true" /></a>}{newsItems.length > 1 && <div className="news-controls">{newsItems.map((news, index) => <button key={index} className={index === active ? 'active' : ''} onClick={() => setActive(index)} aria-label={`Show news item ${index + 1}`} />)}</div>}</div></div>
     {active < newsItems.length - 1 && <button className="carousel-arrow carousel-arrow-right" type="button" onClick={() => setActive(active + 1)} aria-label="Next news"><ChevronRight /></button>}
   </section>
 }
@@ -377,13 +384,13 @@ function ThaiLanguage() {
     audio.addEventListener('error', stop)
     audio.play().catch(stop)
   }
-  return <><PageIntro title="Useful Thai for your stay" body="A few words and phrases to help you get around, order food, say hello, and enjoy your time in Thailand." /><section className="thai-intro wrap"><div><h2 className="mixed-heading">Speak gently. <em>Listen closely.</em></h2></div><div className="prose"><p>Thai is a tonal language: the same syllable can mean different things depending on its pitch, so listening matters as much as reading. Press a listen button to hear each phrase, then try it yourself.</p><p>Each phrase shows a broad IPA transcription with tone marks, followed by a plain reading for everyday use. The transcriptions were generated with a Thai grapheme-to-phoneme tool and reviewed by hand.</p><p>Men commonly end polite sentences with <strong>ครับ (khráp)</strong>; women commonly use <strong>ค่ะ (khâ)</strong>. Where both forms are shown, each is spoken by a matching male or female voice.</p><details className="ipa-key"><summary>How to read the transcription</summary><dl><dt><span className="phrase-ipa">ʰ</span></dt><dd>Aspirated — a puff of air follows the consonant (<span className="phrase-ipa">kʰ</span>, <span className="phrase-ipa">pʰ</span>, <span className="phrase-ipa">tʰ</span>, <span className="phrase-ipa">tɕʰ</span>)</dd><dt><span className="phrase-ipa">ː</span></dt><dd>Long vowel — held roughly twice as long as a short vowel</dd><dt><span className="phrase-ipa">tɕ / tɕʰ</span></dt><dd>Thai ช/จ — like the "j" in <em>judge</em> (unaspirated) or "ch" in <em>cheese</em> (aspirated)</dd><dt><span className="phrase-ipa">ŋ</span></dt><dd>"ng" as in <em>sing</em> — can begin a syllable in Thai</dd><dt><span className="phrase-ipa">ʔ</span></dt><dd>Glottal stop — a brief catch in the throat, like the pause in <em>uh-oh</em></dd><dt><span className="phrase-ipa">â à á ǎ</span></dt><dd>Tone marks: falling · low · high · rising — unmarked syllables are mid tone</dd></dl></details><div className="phrase-speed"><span>Playback speed</span><div role="group" aria-label="Playback speed"><button type="button" className={slow ? undefined : 'active'} aria-pressed={!slow} onClick={() => setSlow(false)}>Normal</button><button type="button" className={slow ? 'active' : undefined} aria-pressed={slow} onClick={() => setSlow(true)}>Slow</button></div></div></div></section><section className="phrase-grid wrap">{thaiPhrases.map((phrase) => <article key={phrase.thai}><h2 lang="th">{phrase.thai.split(' / ').map((form, index, forms) => <Fragment key={form}>{index > 0 && ' '}<span className="phrase-form">{form}{index < forms.length - 1 && '\u00a0/'}</span></Fragment>)}</h2><p className="phrase-ipa">{phrase.forms.map((form) => `/${form.ipa}/`).join('  ·  ')}</p><p className="phrase-reading">{phrase.reading}</p><p>{phrase.meaning}</p><div className="phrase-audio">{phrase.forms.map((form) => <button type="button" key={form.audio} className={playing === form.audio ? 'playing' : undefined} aria-pressed={playing === form.audio} onClick={() => play(form.audio)} aria-label={`Play ${form.speech}${slow ? ', slowly' : ''}`}><Volume2 size={18} />{form.label}</button>)}</div></article>)}</section></>
+  return <><PageIntro title="Useful Thai for your stay" body="A few words and phrases to help you get around, order food, say hello, and enjoy your time in Thailand." /><section className="thai-intro wrap"><div><h2 className="mixed-heading">Speak gently. <em>Listen closely.</em></h2></div><div className="prose"><p>Thai is a tonal language: the same syllable can mean different things depending on its pitch, so listening matters as much as reading. Press a listen button to hear each phrase, then try it yourself.</p><p>Each phrase shows a broad IPA transcription with tone marks, followed by a plain reading for everyday use. The transcriptions were generated with a Thai grapheme-to-phoneme tool and reviewed by hand.</p><p>Men commonly end polite sentences with <strong>ครับ (khráp)</strong>; women commonly use <strong>ค่ะ (khâ)</strong>. Where both forms are shown, each is spoken by a matching male or female voice.</p><details className="ipa-key"><summary>How to read the transcription</summary><dl><dt><span className="phrase-ipa">ʰ</span></dt><dd>Aspirated — a puff of air follows the consonant (<span className="phrase-ipa">kʰ</span>, <span className="phrase-ipa">pʰ</span>, <span className="phrase-ipa">tʰ</span>, <span className="phrase-ipa">tɕʰ</span>)</dd><dt><span className="phrase-ipa">ː</span></dt><dd>Long vowel — held roughly twice as long as a short vowel</dd><dt><span className="phrase-ipa">tɕ / tɕʰ</span></dt><dd>Thai ช/จ — like the "j" in <em>judge</em> (unaspirated) or "ch" in <em>cheese</em> (aspirated)</dd><dt><span className="phrase-ipa">ŋ</span></dt><dd>"ng" as in <em>sing</em> — can begin a syllable in Thai</dd><dt><span className="phrase-ipa">ʔ</span></dt><dd>Glottal stop — a brief catch in the throat, like the pause in <em>uh-oh</em></dd><dt><span className="phrase-ipa">â à á ǎ</span></dt><dd>Tone marks: falling · low · high · rising — unmarked syllables are mid tone</dd></dl></details><div className="phrase-speed"><span>Playback speed</span><div role="group" aria-label="Playback speed"><button type="button" className={slow ? undefined : 'active'} aria-pressed={!slow} onClick={() => setSlow(false)}>Normal</button><button type="button" className={slow ? 'active' : undefined} aria-pressed={slow} onClick={() => setSlow(true)}>Slow</button></div></div></div></section><section className="phrase-grid wrap">{thaiPhrases.map((phrase) => <article key={phrase.thai}><h2 lang="th">{phrase.thai.split(' / ').map((form, index, forms) => <Fragment key={form}>{index > 0 && ' '}<span className="phrase-form">{form}{index < forms.length - 1 && '\u00a0/'}</span></Fragment>)}</h2><p className="phrase-ipa">{phrase.forms.map((form) => `/${form.ipa}/`).join('  ·  ')}</p><p className="phrase-reading">{phrase.reading}</p><p>{phrase.meaning}</p><div className="phrase-audio">{phrase.forms.map((form) => <button type="button" key={form.audio} className={playing === form.audio ? 'playing' : undefined} aria-pressed={playing === form.audio} onClick={() => play(form.audio)} aria-label={`${form.label}: play ${form.speech}${slow ? ', slowly' : ''}`}><Volume2 size={18} />{form.label}</button>)}</div></article>)}</section></>
 }
 
 const mapsSearchUrl = (query: string) => `https://www.google.com/maps/search/?api=1&query=${query}`
 
 function MapsLink({ query, name }: { query: string; name: string }) {
-  return <a className="maps-chip" href={mapsSearchUrl(query)} target="_blank" rel="noreferrer" aria-label={`Open ${name} in Google Maps`}><MapPin size={15} />Open in Google Maps<ArrowUpRight size={15} /></a>
+  return <a className="maps-chip" href={mapsSearchUrl(query)} target="_blank" rel="noreferrer" aria-label={`Open in Google Maps: ${name}`}><MapPin size={15} />Open in Google Maps<ArrowUpRight size={15} /></a>
 }
 
 function RoutePanel() {
@@ -631,7 +638,7 @@ function Registration() {
       <p>Contestants read the problems and answer in a working language of their choice.</p>
       <a className="text-link" href="https://ioling.org/upcoming/" target="_blank" rel="noreferrer">IOL 2027 dates on ioling.org <ExternalLink size={14} /></a>
     </div></section>
-    <SectionLinks links={[{ href: '/registration/how-to-register', label: 'How to register', detail: 'Every step of the registration flow.' }, { href: '/registration/fees-deadlines', label: 'Fees & deadlines', detail: 'The fee table, registration periods and how payment works.' }, { href: '/registration/visas', label: 'Visa & invitation letters', detail: 'Check the requirements for your country.' }]} />
+    <SectionLinks links={[{ href: '/registration/how-to-register', label: 'How to register', detail: 'Every step of the registration flow.' }, { href: '/registration/fees-deadlines', label: 'Fees & deadlines', detail: 'The fee table, registration periods and how payment works.' }, { href: '/registration/visas', label: 'Visa & invitation letters', detail: 'Check the requirements for your country.' }, { href: '/docs', label: 'Guides & FAQ', detail: 'Step-by-step guides with pictures, and answers to common questions.' }]} />
     <section className="contact-panel wrap"><div><h2>Questions about registration?</h2><a className="contact-email" href="mailto:iol2027.th@gmail.com">iol2027.th@gmail.com</a></div><div className="prose"><p>Please include your country or territory in the subject line so your message reaches the registration team.</p></div></section>
   </>
 }
@@ -688,7 +695,7 @@ const registrationJourney: { phase: string; steps: { title: string; detail: stri
 function RegistrationHow() {
   const firstStep = registrationJourney.map((_, index) => registrationJourney.slice(0, index).reduce((total, phase) => total + phase.steps.length, 1))
   return <><PageIntro title="Registering your country, step by step." body="One national representative registers the whole country, from the invitation code and payment to each person’s details and travel. Everything saved in the portal is kept, so it can be done over several sittings." />
-    <section className="how-ready wrap"><div><h2>Have these ready before you start.</h2></div><ul>{registrationReady.map((item) => <li key={item}><Check size={18} aria-hidden="true" />{item}</li>)}</ul></section>
+    <section className="how-ready wrap"><div><h2>Have these ready before you start.</h2><a className="text-link" href="/docs/national-representatives">The full guide, with pictures of each step <ArrowRight size={16} /></a></div><ul>{registrationReady.map((item) => <li key={item}><Check size={18} aria-hidden="true" />{item}</li>)}</ul></section>
     <section className="how-journey wrap">{registrationJourney.map((phase, index) => <div className="how-phase" key={phase.phase}><h2>{phase.phase}</h2>
       <ol start={firstStep[index]}>{phase.steps.map((step, stepIndex) => <li key={step.title}><span className="how-step-number" aria-hidden="true">{firstStep[index] + stepIndex}</span><div>
         <h3>{step.title}</h3>{step.tag && <p className="how-step-tag">{step.tag}</p>}<p>{step.detail}</p>
@@ -1146,32 +1153,51 @@ function CommitteeRoster() {
   </section>
 }
 
-// The jury and the IOL Problem Committee are the same people, so the site has a Jury page only (IOL Board, 16 Nov 2026).
-function PeopleSubpage({ kind }: { kind: 'committee' | 'jury' | 'volunteers' }) {
-  if (kind === 'committee') return <><PageIntro title="Committee" body="The approved committee roster and role descriptions for IOL 2027." /><CommitteeRoster /></>
-  if (kind === 'jury') return <><PageIntro title="Jury" body="The international jury writes the problems, edits multiple language versions, and marks the problems for both the individual and team contests." />
-    <section className="two-col wrap"><div><h2>Drawn from the IOL Problem Committee.</h2></div><div className="prose">
-      <p>The IOL 2027 jury is selected from the members of the IOL Problem Committee, listed on ioling.org.</p>
-      <p>Each jury member’s photo and role will appear on this page closer to the Olympiad.</p>
-      <OutLink href="https://ioling.org/pc/">The IOL Problem Committee</OutLink>
-    </div></section>
-    <section className="two-col wrap"><div><h2>Each jury member registers on their own.</h2></div><div className="prose">
-      <p>Invited jury members receive an invitation code by email from iol2027.th@gmail.com, and use it to register in the IOL 2027 registration portal: their own details and photo, their flights once booked, and a signed consent form about photos, videos and personal data.</p>
-      <p>The organisers provide the hotel from the night of 21 July to the night of 27 July, and airport pick-up at Suvarnabhumi (BKK) and Don Mueang (DMK) on 21 July, with drop-off on 28 July. Bringing an observer or asking for a single room has a fee.</p>
-      <p>Details are due by 31 May 2027, and flights by 30 June 2027. No code yet? Write to <a className="inline-link" href="mailto:iol2027.th@gmail.com">iol2027.th@gmail.com</a>.</p>
-    </div></section></>
-  return <><PageIntro title="Volunteers" body="Volunteers welcome every team, guide them around Bangkok and help the Olympiad run day to day." />
-    <section className="two-col wrap"><div><h2>Interested in volunteering?</h2></div><div className="prose">
-      <p>Fill in the <a className="inline-link" href="#apply">application form</a> below and tell us a little about yourself. Volunteers are selected from the applications.</p>
-      <p>We look for volunteers who have:</p>
-      <ul>
-        <li>a good command of English;</li>
-        <li>familiarity with the IOL and its activities;</li>
-        <li>the maturity and sense of responsibility to assist Team Leaders and support contestants.</li>
-      </ul>
-      <p>Volunteers must be 20 or over on 21 July 2027, the arrival day. Priority goes to those based in Thailand, or otherwise available locally during the event. Selected volunteers receive an invitation code to register in the registration portal.</p>
-    </div></section>
-    <section className="two-col wrap vol-apply" id="apply"><div><h2>Apply to volunteer.</h2></div><Suspense fallback={<p className="vol-hint vol-loading">Loading the form…</p>}><VolunteerForm /></Suspense></section></>
+/** The people staff have put on the Jury or Volunteers page, and the page's text if they changed it; nobody and null while loading. */
+function usePeoplePage(page: PeoplePageId) {
+  const [content, setContent] = useState<{ people: SitePerson[]; text: PageText | null; loaded: boolean }>({ people: [], text: null, loaded: false })
+  useEffect(() => {
+    let live = true
+    // If it cannot be read, the page still has its built-in text.
+    const done = (body: { people?: SitePerson[]; text?: PageText | null }) => { if (live) setContent({ people: body.people ?? [], text: body.text ?? null, loaded: true }) }
+    fetch(`/api/site/people/${page}`).then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status))))).then(done).catch(() => done({}))
+    return () => { live = false }
+  }, [page])
+  return content
+}
+
+function PeopleGrid({ heading, people }: { heading: string; people: SitePerson[] }) {
+  return <section className="people-shown wrap" aria-labelledby="people-shown-title">
+    <h2 id="people-shown-title">{heading}</h2>
+    <ul className="people-grid">{people.map((person) => <li key={person.id}>
+      {person.photoUrl ? <img src={person.photoUrl} alt={`Photo of ${person.name}`} width={800} height={1000} loading="lazy" decoding="async" /> : <span className="people-no-photo" aria-hidden="true">{initials(person.name)}</span>}
+      <h3>{person.name}</h3>
+      {(person.role || person.country) && <p className="people-role">{[person.role, person.country].filter(Boolean).join(', ')}</p>}
+      {person.about && <p className="people-about">{person.about}</p>}
+    </li>)}</ul>
+  </section>
+}
+
+// The Jury and Volunteers pages: whoever staff have added in the back office (1 Jan 2027), then the page's text. The jury
+// and the IOL Problem Committee are the same people, so the site has a Jury page only (IOL Board, 16 Nov 2026).
+function PeoplePage({ page }: { page: PeoplePageId }) {
+  const { title, heading, nobodyYet, builtIn } = peoplePages[page]
+  const { people, text, loaded } = usePeoplePage(page)
+  const { intro, sections } = text ?? builtIn
+  return <div className="people-page" aria-busy={!loaded}><PageIntro title={title} body={intro} />
+    {people.length > 0 && <PeopleGrid heading={heading} people={people} />}
+    {sections.map((section, i) => <section key={`${i}-${section.heading}`} className="two-col wrap"><div><h2>{section.heading}</h2></div><div className="prose">
+      <PageProse text={section.body} />
+      {i === 0 && nobodyYet && !people.length && <p>{nobodyYet}</p>}
+      {section.linkUrl && (/^https?:/.test(section.linkUrl) ? <OutLink href={section.linkUrl}>{section.linkLabel || 'Read more'}</OutLink>
+        : <a className="text-link" href={section.linkUrl}>{section.linkLabel || 'Read more'} <ArrowRight size={15} /></a>)}
+    </div></section>)}
+    {page === 'volunteers' && <section className="two-col wrap vol-apply" id="apply"><div><h2>Apply to volunteer.</h2></div><Suspense fallback={<p className="vol-hint vol-loading">Loading the form…</p>}><VolunteerForm /></Suspense></section>}
+  </div>
+}
+
+function CommitteePage() {
+  return <><PageIntro title="Committee" body="The approved committee roster and role descriptions for IOL 2027." /><CommitteeRoster /></>
 }
 
 function Contact() {
@@ -1185,6 +1211,10 @@ function Privacy() {
 function ExternalResultsRedirect() {
   useEffect(() => { window.location.replace('https://ioling.org/results/by_year/') }, [])
   return <PageIntro title="Opening the official IOL results archive." body="If the archive does not open automatically, use the Results link in the navigation." />
+}
+
+function DocsPage({ page }: { page?: DocsPageId }) {
+  return <Suspense fallback={<div className="docs-loading" />}><Docs page={page} /></Suspense>
 }
 
 function NotFound() {
@@ -1217,11 +1247,20 @@ function App() {
     '/logistics': <EventGuide />, '/logistics/accommodation': <Accommodation />, '/logistics/transportation': <Transportation />, '/logistics/important-dates': <ImportantDates />, '/logistics/guidebook': <Guidebook />,
     '/explore': <Thailand />, '/explore/excursions': <Thailand />, '/explore/culture': <Thailand />, '/explore/city-guide': <Thailand />,
     '/gallery': <Gallery />, '/media': <Gallery />, '/media/gallery': <Gallery />, '/media/press': <Contact />, '/news': <Home />,
-    '/people': <People />, '/people/committee': <PeopleSubpage kind="committee" />, '/people/jury': <PeopleSubpage kind="jury" />, '/people/problem-committee': <PeopleSubpage kind="jury" />, '/people/volunteers': <PeopleSubpage kind="volunteers" />,
+    '/docs': <DocsPage />, '/docs/national-representatives': <DocsPage page="national-representatives" />, '/docs/jury': <DocsPage page="jury" />, '/docs/volunteers': <DocsPage page="volunteers" />, '/docs/faq': <DocsPage page="faq" />, '/help': <DocsPage />, '/faq': <DocsPage page="faq" />,
+    '/people': <People />, '/people/committee': <CommitteePage />, '/people/jury': <PeoplePage page="jury" />, '/people/problem-committee': <PeoplePage page="jury" />, '/people/volunteers': <PeoplePage page="volunteers" />,
     '/results': <ExternalResultsRedirect />, '/results/individual': <ExternalResultsRedirect />, '/results/team': <ExternalResultsRedirect />,
     '/contact': <Contact />, '/privacy': <Privacy />,
   }
-  return <div className="app"><Header /><main>{(!hidden && pages[path]) || <NotFound />}</main><Footer /></div>
+  const shown = !hidden && pages[path]
+  const found = Boolean(shown)
+  // The browser tab and bookmarks name the page: its menu label, or its heading where it is not in the menu. The guides name themselves.
+  useEffect(() => {
+    if (path === '/' || /^\/(docs|help|faq)/.test(path)) return
+    const name = found ? navigation.flatMap((item) => [item, ...(item.children ?? [])]).find((item) => item.href === path)?.label ?? document.querySelector('h1')?.textContent?.replace(/\.$/, '') : 'Page not found'
+    if (name) document.title = `${name} · IOL 2027`
+  }, [path, found])
+  return <div className="app"><Header /><main>{shown || <NotFound />}</main><Footer /></div>
 }
 
 export default App

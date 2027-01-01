@@ -37,6 +37,9 @@ const ACCOUNT_REASON = 'This message was sent to you because someone asked for a
 const reasonFor = (kind = 'country') => (kind === 'jury' ? 'This message was sent to you because you are registering for IOL 2027 as a member of the jury.'
   : kind === 'volunteer' ? 'This message was sent to you because you are registering for IOL 2027 as a volunteer.' : TEAM_LEADER_REASON)
 
+/** What a jury member or volunteer registers as, where a country's emails name the delegation. */
+const ownRole = (kind) => (kind === 'jury' ? 'Jury member' : 'Volunteer')
+
 function layout(previewText, bodyHtml, reason = TEAM_LEADER_REASON) {
   return `<!DOCTYPE html>
 <html lang="en">
@@ -158,10 +161,10 @@ export function buildProofReceivedEmail({ countryTerritory, fullName, paymentRef
   const body = `
     ${h1('Payment proof received')}
     ${p(`Hi ${esc(fullName || 'there')},`)}
-    ${p(`We have received your proof of payment for the IOL 2027 registration of <strong style="color:${C.ink}">${esc(countryTerritory)}</strong>.
+    ${p(`We have received your proof of payment for ${country ? `the IOL 2027 registration of <strong style="color:${C.ink}">${esc(countryTerritory)}</strong>` : 'your IOL 2027 registration'}.
          Your payment is being verified against the bank statement, typically within 5 business days. Please note that international bank transfers may require additional processing time before the funds are received. You will be emailed once the payment is confirmed.`)}
     ${infoTable([
-      ['Delegation', countryTerritory],
+      country ? ['Delegation', countryTerritory] : ['Registering as', ownRole(kind)],
       ['Payment reference', paymentReference],
       ['Amount declared', amountDue ? `${Number(amountDue).toLocaleString()} ${currency || 'USD'}` : 'Not specified'],
       ['Invoices requested', String(invoiceCount || 1)],
@@ -169,22 +172,23 @@ export function buildProofReceivedEmail({ countryTerritory, fullName, paymentRef
     ])}
     ${notice(country ? '<strong>You do not need to wait.</strong> People is open now, so you can add everyone’s details while the payment is being verified.' : '<strong>You do not need to wait.</strong> Carry on with the other steps while the payment is being verified.')}
     ${peopleUrl ? button('Continue your registration', peopleUrl) : ''}
-    ${p(`${country ? 'Team and observers' : 'Name and room'} and the invoice details are now locked, because they set the amount you paid. To change them, reply to this email.`, SMALL)}
+    ${p(`${country ? 'Team and observers' : kind === 'jury' ? 'Your room, whether you bring an observer,' : 'Your room'} and the invoice details are now locked, because they set the amount you paid. To change them, reply to this email.`, SMALL)}
     ${p(`If you have questions about your payment, reply to this email with your payment reference.`, SMALL)}
   `
   return { subject, html: layout(preview, body, reasonFor(kind)) }
 }
 
 export function buildProofReturnedEmail({ countryTerritory, fullName, paymentReference, note, paymentUrl, kind = 'country' }) {
+  const country = kind === 'country'
   const subject = 'Please upload a new proof of payment — IOL 2027'
-  const preview = `The proof of payment for ${countryTerritory} could not be matched. Please upload a new one.`
+  const preview = `${country ? `The proof of payment for ${countryTerritory}` : 'Your proof of payment'} could not be matched. Please upload a new one.`
   const body = `
     ${h1('Please upload a new proof of payment')}
     ${p(`Hi ${esc(fullName || 'there')},`)}
-    ${p(`Your proof of payment for <strong style="color:${C.ink}">${esc(countryTerritory)}</strong> could not be matched against the bank statement, so it has been returned.`)}
+    ${p(`Your proof of payment ${country ? `for <strong style="color:${C.ink}">${esc(countryTerritory)}</strong> ` : ''}could not be matched against the bank statement, so it has been returned.`)}
     ${notice(`<strong>Note:</strong> ${esc(note)}`, C.orange)}
     ${infoTable([
-      ['Delegation', countryTerritory],
+      country ? ['Delegation', countryTerritory] : ['Registering as', ownRole(kind)],
       ['Payment reference', paymentReference],
     ])}
     ${p('Add the missing or corrected files in the Payment step, and remove any that were wrong. Everything else you have entered is kept, and you can carry on with the other steps meanwhile.')}
@@ -194,12 +198,12 @@ export function buildProofReturnedEmail({ countryTerritory, fullName, paymentRef
   return { subject, html: layout(preview, body, reasonFor(kind)) }
 }
 
-export function buildFinanceAlertEmail({ countryTerritory, paymentReference, amountDue, currency, proofFilename, delegationId }) {
+export function buildFinanceAlertEmail({ countryTerritory, paymentReference, amountDue, currency, proofFilename, delegationId, kind = 'country' }) {
   const subject = `[IOL 2027 Finance] Proof received — ${countryTerritory} · ${paymentReference}`
   const preview = `New payment proof uploaded for ${countryTerritory}.`
   const body = `
     ${h1('New payment proof')}
-    ${p(`A national representative has uploaded a proof of payment and is awaiting Finance review.`)}
+    ${p(`A ${kind === 'country' ? 'national representative' : kind === 'jury' ? 'jury member' : 'volunteer'} has uploaded a proof of payment, and it is waiting for Finance to review it.`)}
     ${infoTable([
       ['Delegation', countryTerritory],
       ['Payment reference', paymentReference],
@@ -207,40 +211,50 @@ export function buildFinanceAlertEmail({ countryTerritory, paymentReference, amo
       ['Files uploaded', proofFilename || '—'],
       ['Delegation ID', delegationId],
     ])}
-    ${notice(`Use the admin dashboard to confirm or reject this payment. Confirming will automatically send a confirmation email to the national representative.`, C.orange)}
+    ${notice(`Use the admin dashboard to confirm or reject this payment. Confirming will automatically send them a confirmation email.`, C.orange)}
   `
   return { subject, html: layout(preview, body, ORGANISER_REASON) }
 }
 
-export function buildPaymentConfirmedEmail({ countryTerritory, fullName, paymentReference, amountPaid, currency, receiptNumber, travelUrl, paymentUrl, kind = 'country' }) {
+/** `travelComplete` and `submitted` decide what comes next: the flights, submitting, or nothing more. */
+export function buildPaymentConfirmedEmail({ countryTerritory, fullName, paymentReference, amountPaid, currency, receiptNumber, travelUrl, paymentUrl, kind = 'country', travelComplete = false, submitted = false }) {
+  const country = kind === 'country'
   const subject = 'Payment confirmed — IOL 2027 registration'
-  const preview = `Your payment for ${countryTerritory} is confirmed. Next, add everyone's flights.`
+  const preview = `Your payment ${country ? `for ${countryTerritory} ` : ''}is confirmed.${travelComplete ? '' : country ? ' Next, add everyone’s flights.' : ' Next, add your travel.'}`
+  const next = !travelComplete
+    ? (country
+      ? '<strong>Next: add your flights.</strong> Enter each person’s arrival and departure, with flight number, date and time, in the Travel step. Once your registration is submitted and everyone’s travel is in, we will email you everyone’s badges.'
+      : '<strong>Next: your travel.</strong> Enter your arrival and departure in the Travel step, or say there that you live in Thailand. Once your registration is submitted and your travel is in, we will email you your badge.')
+    : submitted ? `<strong>Everything is in.</strong> ${country ? 'Everyone’s badges follow' : 'Your badge follows'} in a separate email.`
+    : `<strong>Next: submit your registration.</strong> Once it is submitted, we will email you ${country ? 'everyone’s badges' : 'your badge'}.`
   const body = `
     ${h1('Payment confirmed')}
     ${p(`Hi ${esc(fullName || 'there')},`)}
-    ${p(`Your payment for <strong style="color:${C.ink}">${esc(countryTerritory)}</strong> has been verified and confirmed. Thank you.`)}
+    ${p(`Your payment ${country ? `for <strong style="color:${C.ink}">${esc(countryTerritory)}</strong> ` : ''}has been verified and confirmed. Thank you.`)}
     ${infoTable([
-      ['Delegation', countryTerritory],
+      country ? ['Delegation', countryTerritory] : ['Registering as', ownRole(kind)],
       ['Payment reference', paymentReference],
       ['Amount confirmed', amountPaid ? `${Number(amountPaid).toLocaleString()} ${currency || 'USD'}` : '—'],
       ...(receiptNumber ? [['Receipt number', receiptNumber]] : []),
     ])}
-    ${notice(kind === 'country' ? '<strong>Next: add your flights.</strong> Enter each person’s arrival and departure, with flight number, date and time, in the Travel step. Once your registration is submitted and everyone’s travel is in, we will email you everyone’s badges.' : '<strong>Next: add your flights.</strong> Enter your arrival and departure in the Travel step. Once your registration is submitted and your travel is in, we will email you your badge.')}
-    ${button('Add flight details', travelUrl)}
+    ${notice(next)}
+    ${travelComplete ? button('See where everything stands', travelUrl.replace('step=travel', 'step=submit')) : button(country ? 'Add flight details' : 'Go to Travel', travelUrl)}
     ${p(`Your e-receipt is in the Payment step of the registration portal: <a href="${paymentUrl}" style="color:${C.ink}">download the receipt</a>.`, SMALL)}
   `
   return { subject, html: layout(preview, body, reasonFor(kind)) }
 }
 
-export function buildRegistrationSubmittedEmail({ countryTerritory, fullName, numberOfTeams, numberOfObservers, paymentConfirmed, travelComplete, travelUrl, kind = 'country', owes = true, peopleDeadline, travelDeadline }) {
+export function buildRegistrationSubmittedEmail({ countryTerritory, fullName, numberOfTeams, numberOfObservers, paymentConfirmed, travelComplete, travelUrl, kind = 'country', owes = true, peopleDeadline, travelDeadline, peopleClosed = false, travelClosed = false }) {
   const country = kind === 'country'
+  const [theDetails, theTravel] = country ? ['people’s details', 'flights'] : ['your details', 'your travel']
+  const organisers = `<a href="mailto:iol2027.th@gmail.com" style="color:${C.ink}">iol2027.th@gmail.com</a>`
   const subject = 'Registration submitted — IOL 2027'
   const preview = country ? `The registration for ${countryTerritory} has been submitted. Your invoice is attached.` : `Your IOL 2027 registration has been submitted.${owes ? ' Your invoice is attached.' : ''}`
   const paid = paymentConfirmed || !owes
   const settled = paid && travelComplete
   const next = [
     !paid && 'Your transfer is being verified. You will be emailed once the payment is confirmed.',
-    !travelComplete && (country ? 'Add each person’s arrival and departure in the Travel step.' : 'Add your arrival and departure in the Travel step.'),
+    !travelComplete && (country ? 'Add each person’s arrival and departure in the Travel step.' : 'Add your arrival and departure in the Travel step, or say there that you live in Thailand.'),
     settled
       ? (country ? 'Everything is in. Everyone’s badges follow in a separate email.' : 'Everything is in. Your badge follows in a separate email.')
       : (country ? 'Once the payment is confirmed and everyone’s travel is in, we will email you everyone’s badges.' : `Once ${owes ? 'the payment is confirmed and ' : ''}your travel is in, we will email you your badge.`),
@@ -252,16 +266,18 @@ export function buildRegistrationSubmittedEmail({ countryTerritory, fullName, nu
       ? `The registration for <strong style="color:${C.ink}">${esc(countryTerritory)}</strong> at IOL 2027 has been submitted. Your invoice is attached to this email as a PDF.`
       : `Your registration for IOL 2027 has been submitted.${owes ? ' Your invoice is attached to this email as a PDF.' : ''}`)}
     ${infoTable([
-      ...(country ? [['Delegation', countryTerritory], ['Teams', String(numberOfTeams || 1)]] : [['Registering as', kind === 'jury' ? 'Jury member' : 'Volunteer']]),
+      ...(country ? [['Delegation', countryTerritory], ['Teams', String(numberOfTeams || 1)]] : [['Registering as', ownRole(kind)]]),
       ...(country || numberOfObservers ? [['Observers', String(numberOfObservers || 0)]] : []),
       ['Registration', 'Submitted'],
       ...(owes ? [['Payment', paymentConfirmed ? 'Confirmed' : 'Being verified']] : []),
     ])}
     ${notice(`<strong>What happens next</strong><ul style="margin:8px 0 0;padding-left:20px">${next.map((item) => `<li style="margin:4px 0">${item}</li>`).join('')}</ul>`, settled ? C.jade : C.orange)}
-    ${travelComplete ? button('See where everything stands', travelUrl.replace('step=travel', 'step=submit')) : button('Add flight details', travelUrl)}
-    ${p(peopleDeadline && travelDeadline
-      ? `You can still change ${country ? 'people’s details' : 'your details'} in the registration portal until ${longDate(peopleDeadline)}, and flights until ${longDate(travelDeadline)}.`
-      : 'You can still update people and travel in the registration portal.', SMALL)}
+    ${travelComplete ? button('See where everything stands', travelUrl.replace('step=travel', 'step=submit')) : button(country ? 'Add flight details' : 'Go to Travel', travelUrl)}
+    ${p(travelClosed ? `To change ${theDetails} or ${theTravel} now, please write to ${organisers}.`
+      : peopleClosed ? `You can still change ${theTravel} in the registration portal until ${longDate(travelDeadline)}. To change ${theDetails} now, please write to ${organisers}.`
+      : peopleDeadline && travelDeadline
+      ? `You can still change ${theDetails} in the registration portal until ${longDate(peopleDeadline)}, and ${theTravel} until ${longDate(travelDeadline)}.`
+      : `You can still update ${country ? 'people' : 'your details'} and travel in the registration portal.`, SMALL)}
   `
   return { subject, html: layout(preview, body, reasonFor(kind)) }
 }
@@ -283,18 +299,21 @@ const changeText = {
 /**
  * Every person's badge, attached to the email as a PDF. `people` is what each badge says ({ name, fullName, role,
  * detail, change, skippedName }). An `update` follows a change since the last email: `change` marks each badge that
- * is new or different, and `removed` names the people no longer in the delegation.
+ * is new or different, and `removed` names the people no longer in the delegation. A jury member or volunteer alone
+ * (`one`) is written to about their own badge.
  */
 export function buildBadgesEmail({ countryTerritory, fullName, people, removed = [], update = false, printCutoff, cutoffPassed, portalUrl, kind = 'country' }) {
   const country = kind === 'country'
+  const one = !country && people.length === 1
   const subject = !country ? (update ? 'Your badge has changed — IOL 2027' : 'Your IOL 2027 badge: please check the name')
     : update ? `Badge update for ${countryTerritory} — IOL 2027` : `Badges for ${countryTerritory}: please check the names — IOL 2027`
-  const preview = update
-    ? `The badges for ${countryTerritory} have changed. Every badge is attached again.`
-    : `${people.length} badges for ${countryTerritory}, attached as PDFs. Please check the names${cutoffPassed ? '' : ` by ${longDate(printCutoff)}`}.`
+  const checkBy = cutoffPassed ? '' : ` by ${longDate(printCutoff)}`
+  const preview = one ? `${update ? 'Your badge has changed. The new one is' : 'Your badge is'} attached as a PDF. Please check the name${checkBy}.`
+    : update ? `The badges ${country ? `for ${countryTerritory} ` : ''}have changed. Every badge is attached again.`
+    : `${people.length} badges${country ? ` for ${countryTerritory}` : ''}, attached as PDFs. Please check the names${checkBy}.`
   const changes = [
     ...people.filter((person) => person.change).map((person) => changeText[person.change](esc(person.name))),
-    ...removed.map((name) => `${esc(name)} is no longer in the delegation, so their badge no longer scans`),
+    ...removed.map((name) => `${esc(name)} is no longer in the ${country ? 'delegation' : 'registration'}, so their badge no longer scans`),
   ]
   const rows = people.map((person, i) => {
     const rule = i < people.length - 1 ? `border-bottom:1px solid ${C.line};` : ''
@@ -308,22 +327,24 @@ export function buildBadgesEmail({ countryTerritory, fullName, people, removed =
   }).join('')
   const cutoff = cutoffPassed
     ? `The print cut-off (${longDate(printCutoff)}) has passed, so a change made now is printed at the registration desk when you arrive.`
-    : `<strong>Please check every name by ${longDate(printCutoff)}.</strong> That is the last day for changes to go to the print shop. Anything changed later is printed at the registration desk when you arrive.`
+    : `<strong>Please check ${one ? 'the' : 'every'} name by ${longDate(printCutoff)}.</strong> That is the last day for changes to go to the print shop. Anything changed later is printed at the registration desk when you arrive.`
   const body = `
-    ${h1(update ? 'Your badges have changed' : 'Your badges are ready')}
+    ${h1(one ? (update ? 'Your badge has changed' : 'Your badge is ready') : update ? 'Your badges have changed' : 'Your badges are ready')}
     ${p(`Hi ${esc(fullName || 'there')},`)}
-    ${update
+    ${one && update ? p('Your badge has changed since our last email. The new one is attached, so please use it in place of the earlier one.')
+      : update && !country ? p('The badges have changed since our last email. Every badge is attached again, so this email replaces the earlier one.')
+      : update
       ? p(`The badges for <strong style="color:${C.ink}">${esc(countryTerritory)}</strong> have changed since our last email. Every badge is attached again, so this email replaces the earlier one.`)
       : country ? p(`Everything for <strong style="color:${C.ink}">${esc(countryTerritory)}</strong> is in: the registration is submitted, the payment is confirmed and everyone’s travel is added. Each person’s badge is attached as a PDF, exactly as it will be printed.`)
-      : p(`Everything is in for your IOL 2027 registration. ${people.length === 1 ? 'Your badge is' : 'Each badge is'} attached as a PDF, exactly as it will be printed.`)}
+      : p(`Everything is in for your IOL 2027 registration. ${one ? 'Your badge is' : 'Each badge is'} attached as a PDF, exactly as it will be printed.`)}
     ${changes.length ? notice(`<strong>What changed</strong><ul style="margin:8px 0 0;padding-left:20px">${changes.map((line) => `<li style="margin:4px 0">${line}</li>`).join('')}</ul>`) : ''}
     ${notice(cutoff, C.orange)}
     <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="border:1px solid ${C.line};border-radius:8px;border-collapse:separate;margin:24px 0">
       <tbody>${rows}</tbody>
     </table>
-    ${notice('Each badge has a personal QR code. Staff scan it at the arrival desk and at event checkpoints. Forward each person their own PDF, with their transfers listed above: the code scans from a phone screen as well as from the printed badge you collect in Bangkok.')}
+    ${notice(`${one ? 'Your' : 'Each'} badge has a personal QR code. Staff scan it at the arrival desk and at event checkpoints. ${one ? 'The code' : `Forward ${country ? 'each person' : 'your observer'} their own PDF, with their transfers listed above: the code`} scans from a phone screen as well as from the printed badge you collect in Bangkok.`)}
     ${people.some((person) => (person.transfers ?? []).some((line) => /to follow/i.test(line))) ? p('Any pickup times still to come will be emailed separately, as soon as the transport team plans the buses.', SMALL) : ''}
-    ${p(`To correct a name, change it in the People step of the <a href="${portalUrl}/?step=people" style="color:${C.ink}">registration portal</a>, or reply to this email. Changes reach you the next morning, with every badge attached again.`, SMALL)}
+    ${p(`To correct ${one ? 'the' : 'a'} name, change it in ${country ? 'the People step' : 'Your details'} ${country ? 'of' : 'in'} the <a href="${portalUrl}/?step=people" style="color:${C.ink}">registration portal</a>, or reply to this email. Changes reach you the next morning, with ${one ? 'the new badge attached' : 'every badge attached again'}.`, SMALL)}
   `
   return { subject, html: layout(preview, body, reasonFor(kind)) }
 }
@@ -380,7 +401,9 @@ export function buildPasswordCodeEmail({ fullName, code, setup, portalUrl, email
   return { subject, html: layout(preview, body, setup ? ORGANISER_REASON : ACCOUNT_REASON) }
 }
 
+/** The invitation, with the guide that shows every step (approved by the user, 1 Jan 2027). */
 export function buildInviteEmail({ countryTerritory, organisation, code, portalUrl }) {
+  const guideUrl = `${portalUrl.replace(/\/portal\/?$/, '')}/docs/national-representatives`
   const subject = `Your IOL 2027 registration invitation — ${countryTerritory}`
   const preview = `Your invitation code for ${countryTerritory} is ${code}.`
   const body = `
@@ -389,6 +412,7 @@ export function buildInviteEmail({ countryTerritory, organisation, code, portalU
     ${p('Use this code once to create your country’s registration account. It links the account to your country and its team allowance.')}
     ${infoTable([['Country or territory', countryTerritory], ['Invitation code', code]])}
     ${button('Create the account', `${portalUrl}/?invite=${encodeURIComponent(code)}`)}
+    ${p(`The <a href="${guideUrl}" style="color:${C.ink}">guide for national representatives</a> shows every step with pictures, and what to have ready before you start.`)}
     ${notice('Registration happens in stages: team numbers and payment first, then people, travel once flights are booked, the signed consent forms, and finally submitting. Everything saved is kept, so it can be done over several sittings.')}
     ${p('Please do not forward this code outside your national organisation. If you are not the right contact, reply to this email.', SMALL)}
   `
@@ -412,7 +436,7 @@ export function buildVolunteerApplicationEmail({ fullName, email, phone, country
 }
 
 /**
- * A reminder before something closes (IOL Board, 16 Nov 2026): the early bird rate, the last day of registration,
+ * A reminder before something closes (IOL Board, 16 Nov 2026): the early bird rate, the last day to pay,
  * People, travel or the contest languages. `items` lists what is still missing, in plain words.
  */
 export function buildReminderEmail({ fullName, countryTerritory, title, lead, deadline, items = [], buttonLabel, url, kind = 'country' }) {
@@ -422,7 +446,7 @@ export function buildReminderEmail({ fullName, countryTerritory, title, lead, de
     ${h1(esc(title))}
     ${p(`Hi ${esc(fullName || 'there')},`)}
     ${p(`${esc(lead)} <strong style="color:${C.ink}">${esc(deadline)}</strong>.`)}
-    ${items.length ? `${p('Still to do for ' + esc(countryTerritory) + ':')}<ul style="margin:0 0 16px;padding-left:20px;font-size:15px;line-height:1.6;color:${C.ink}">${items.slice(0, 15).map((item) => `<li>${esc(item)}</li>`).join('')}${items.length > 15 ? `<li>and ${items.length - 15} more</li>` : ''}</ul>` : ''}
+    ${items.length ? `${p(kind === 'country' ? `Still to do for ${esc(countryTerritory)}:` : 'Still to do:')}<ul style="margin:0 0 16px;padding-left:20px;font-size:15px;line-height:1.6;color:${C.ink}">${items.slice(0, 15).map((item) => `<li>${esc(item)}</li>`).join('')}${items.length > 15 ? `<li>and ${items.length - 15} more</li>` : ''}</ul>` : ''}
     ${button(buttonLabel, url)}
     ${p('If you have already done this, thank you: there is nothing more to do. Questions? Reply to this email.', SMALL)}
   `
@@ -436,21 +460,21 @@ export function buildReminderEmail({ fullName, countryTerritory, title, lead, de
  * someone's form needs one (IOL Board, 26 Dec 2026).
  */
 export function buildConsentFormsEmail({ fullName, countryTerritory, people, url, again = false, kind = 'country' }) {
-  const subject = `Consent forms to sign — IOL 2027`
   const self = kind !== 'country' && people.length === 1
+  const subject = `Consent ${self ? 'form' : 'forms'} to sign — IOL 2027`
   const guardian = people.some((person) => person.form === 'under20')
-  const preview = self ? 'Your consent form, attached.' : `${people.length} consent ${people.length === 1 ? 'form' : 'forms'} for ${countryTerritory}, attached.`
+  const preview = self ? 'Your consent form, attached.' : `${people.length} consent ${people.length === 1 ? 'form' : 'forms'}${kind === 'country' ? ` for ${countryTerritory}` : ''}, attached.`
   const rows = people.map((person) => `<li>${esc(person.name)}: ${person.form === 'under20' ? 'Form B, signed by a parent or guardian' : 'Form A, signed by themselves'}</li>`).join('')
   const body = `
-    ${h1('Consent forms to sign')}
+    ${h1(`Consent ${self ? 'form' : 'forms'} to sign`)}
     ${p(`Hi ${esc(fullName || 'there')},`)}
     ${self ? `${p(`${again ? 'Here again is' : 'Here is'} your consent form, with your name already filled in. It covers the photos, videos and personal data of IOL 2027.`)}
     ${p('Please sign it yourself. The form can be filled in on a computer or tablet, or printed, signed by hand and photographed.')}
-    ${p('Then upload the signed form in the portal and tick whether you consent. The registration can be submitted once it is in.')}` : `${p(`${again ? 'Here again are' : 'Here are'} the consent forms for <strong style="color:${C.ink}">${esc(countryTerritory)}</strong>, one for each person, with their name and country already filled in. They cover the photos, videos and personal data of IOL 2027.`)}
+    ${p('Then upload the signed form in the portal and tick whether you consent. The registration can be submitted once it is in.')}` : `${p(`${again ? 'Here again are' : 'Here are'} the consent forms for ${kind === 'country' ? `<strong style="color:${C.ink}">${esc(countryTerritory)}</strong>, one for each person, with their name and country already filled in` : 'you and your observer, with your names already filled in'}. They cover the photos, videos and personal data of IOL 2027.`)}
     <ul style="margin:0 0 16px;padding-left:20px;font-size:15px;line-height:1.6;color:${C.ink}">${rows}</ul>
     ${p(`Please pass each form on to be signed.${guardian ? ' Anyone under 20 on 21 July 2027 needs a parent or guardian to sign.' : ''} The forms can be filled in on a computer or tablet, or printed, signed by hand and photographed.`)}
     ${p('Then upload the signed forms in the portal, as one file or several, and tick for each person whether they consent. The registration can be submitted once they are in.')}`}
-    ${button('Go to Consent forms', url)}
+    ${button(self ? 'Go to Consent form' : 'Go to Consent forms', url)}
     ${p('Questions? Reply to this email.', SMALL)}
   `
   return { subject, html: layout(preview, body, reasonFor(kind)) }
@@ -459,7 +483,8 @@ export function buildConsentFormsEmail({ fullName, countryTerritory, people, url
 /** Each arrival and departure with its pickup time, bus group and meeting point, from the transport team. */
 export function buildPickupEmail({ fullName, countryTerritory, trips, url, kind = 'country' }) {
   const subject = `Your airport pickup and drop-off — IOL 2027`
-  const preview = `Pickup and drop-off times for ${countryTerritory}.`
+  const country = kind === 'country'
+  const preview = `${country ? '' : 'Your '}${country ? 'Pickup' : 'pickup'} and drop-off times${country ? ` for ${countryTerritory}` : ''}.`
   const rows = trips.map((t) => `
     <tr><td style="padding:10px 0;border-top:1px solid ${C.line};font-size:15px;line-height:1.5;color:${C.ink}">
       <strong>${t.direction === 'arrival' ? 'Arrival' : 'Departure'} · ${esc(t.date)}${t.flight ? ` · ${esc(t.flight)}` : ''}</strong><br>
@@ -469,7 +494,7 @@ export function buildPickupEmail({ fullName, countryTerritory, trips, url, kind 
   const body = `
     ${h1('Your airport pickup and drop-off')}
     ${p(`Hi ${esc(fullName || 'there')},`)}
-    ${p(`Here are the transfers the transport team has planned for <strong style="color:${C.ink}">${esc(countryTerritory)}</strong>. Please pass them on to everyone travelling.`)}
+    ${p(`Here are the transfers the transport team has planned for ${country ? `<strong style="color:${C.ink}">${esc(countryTerritory)}</strong>. Please pass them on to everyone travelling` : 'you'}.`)}
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 18px">${rows}</table>
     ${notice('If a flight changes, update it in the portal before the travel deadline, or reply to this email.')}
     ${button('See your travel', url)}
@@ -487,8 +512,8 @@ export function emailProvider() {
 }
 
 // Addresses that can never receive mail: the domains RFC 2606 reserves for testing, and the website's own
-// iol2027.web.app / iol2027-dev.web.app, which have no mailboxes (the staff test accounts use them). Sending to
-// them would only bounce back into the organisers' inbox, so they are recorded and skipped.
+// iol2027.web.app / iol2027-dev.web.app, which have no mailboxes. The organising team's shared accounts, which sign in
+// with a username, have an address ending in .invalid. Sending to them would only bounce back into the organisers' inbox, so they are recorded and skipped.
 const isTestAddress = (address) => /\.(test|example|invalid|localhost)$|@iol2027(-dev)?\.web\.app$/i.test(address.trim())
 
 let gmailTransport

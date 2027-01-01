@@ -1,7 +1,7 @@
 // The staff back office: a section list on the left, one section at a time on the right, opening on a home page
 // with what is waiting and quick actions. Each role sees only its sections; the API enforces the same rules (docs/ROLES.md).
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
-import { BarChart3, Banknote, Bus, CalendarClock, CreditCard, Download, GalleryHorizontal, Gavel, Globe2, HandHeart, HeartPulse, History, House, IdCardLanyard, Images, Inbox, Languages, ListTodo, Mail, QrCode, ShieldCheck, UserCog, Users } from 'lucide-react'
+import { BarChart3, Banknote, Bus, CalendarClock, CreditCard, Download, FileUser, GalleryHorizontal, Gavel, Globe2, HandHeart, HeartPulse, History, House, IdCardLanyard, Images, Inbox, Languages, ListTodo, Mail, PanelsTopLeft, QrCode, UserCog, Users } from 'lucide-react'
 import { portalPath } from '../launch'
 import { roleLabel, type Role, type User } from './api'
 import Workspace from './Workspace'
@@ -10,14 +10,15 @@ import Accounts from './staff/Accounts'
 import Applications from './staff/Applications'
 import Badges from './staff/Badges'
 import Contest from './staff/Contest'
-import Jury from './staff/Jury'
 import { GalleryPanel, SlidesPanel } from './staff/Content'
 import Home from './staff/Home'
 import Invites from './staff/Invites'
 import Overview from './staff/Overview'
 import Payments from './staff/Payments'
+import PeoplePageEditor, { type PagePerson } from './staff/PeoplePages'
 import { Countries, People, Welfare } from './staff/People'
 import { Activity, EmailLog, Exports } from './staff/Records'
+import SignedUp from './staff/SignedUp'
 import { FeeSettingsPanel, InvoiceSettingsPanel } from './staff/Settings'
 import { EventSettingsPanel, IncompletePanel, TransportPanel } from './staff/Planning'
 import { Panel, Problem, human, useLoad } from './staff/common'
@@ -61,8 +62,9 @@ const sectionDefs: SectionDef[] = [
   { id: 'contest', label: 'Contest', group: 'Registration', icon: Languages, roles: ['jury_coordinator', 'registration_admin'] },
   // The jury and their observers, for the Jury coordinator too (meeting of 22 Dec 2026).
   { id: 'jury', label: 'Jury', group: 'Registration', icon: Gavel, roles: ['jury_coordinator', 'registration_admin'] },
-  // The website's volunteer form (meeting of 24 Dec 2026).
-  { id: 'applications', label: 'Volunteer applications', group: 'Registration', icon: HandHeart, roles: ['registration_admin'] },
+  // Those who signed up with the volunteers' code (1 Jan 2027), and the website's volunteer form (meeting of 24 Dec 2026).
+  { id: 'volunteers', label: 'Volunteers', group: 'Registration', icon: HandHeart, roles: ['registration_admin'] },
+  { id: 'applications', label: 'Volunteer applications', group: 'Registration', icon: FileUser, roles: ['registration_admin'] },
   { id: 'invites', label: 'Invitation codes', group: 'Registration', icon: Mail, roles: ['registration_admin'] },
   { id: 'badges', label: 'Badges', group: 'Registration', icon: IdCardLanyard, roles: ['registration_admin'] },
   { id: 'welfare', label: 'Welfare', group: 'Registration', icon: HeartPulse, roles: ['welfare_staff'] },
@@ -71,6 +73,9 @@ const sectionDefs: SectionDef[] = [
   { id: 'fees', label: 'Fees and invoice', group: 'Finance', icon: Banknote, roles: ['finance_admin', 'registration_admin'] },
   { id: 'slides', label: 'Homepage slides', group: 'Website', icon: GalleryHorizontal, roles: ['content_editor'] },
   { id: 'gallery', label: 'Gallery', group: 'Website', icon: Images, roles: ['content_editor'] },
+  // The website's pages of people, filled from the registrations (1 Jan 2027).
+  { id: 'jury-page', label: 'Jury page', group: 'Website', icon: PanelsTopLeft, roles: ['content_editor', 'registration_admin', 'jury_coordinator'] },
+  { id: 'volunteers-page', label: 'Volunteers page', group: 'Website', icon: PanelsTopLeft, roles: ['content_editor', 'registration_admin'] },
   { id: 'exports', label: 'Exports', group: 'Records', icon: Download, roles: ['registration_admin', 'finance_admin', 'checkin_staff', 'welfare_staff', 'viewer', 'content_editor', 'jury_coordinator'] },
   { id: 'activity', label: 'Activity log', group: 'Records', icon: History, roles: ['registration_admin'] },
   { id: 'email', label: 'Email log', group: 'Records', icon: Inbox, roles: ['registration_admin'] },
@@ -108,6 +113,8 @@ export default function StaffHome({ user, onSessionEnd, session }: { user: User;
   const [active, setActive] = useState(() => (visible.some((s) => s.id === readHash()) ? readHash() : visible[0]?.id))
   const [navOpen, setNavOpen] = useState(false)
   const [openDelegation, setOpenDelegation] = useState<string | null>(null)
+  // Whom the Jury page or Volunteers page opens for, from the button beside their name in the lists.
+  const [pagePerson, setPagePerson] = useState<PagePerson | null>(null)
   const topRef = useRef<HTMLDivElement>(null)
   const mounted = useRef(false)
 
@@ -142,10 +149,10 @@ export default function StaffHome({ user, onSessionEnd, session }: { user: User;
     return <Workspace delegationId={openDelegation} onSessionEnd={onSessionEnd} session={session} staff={{ roleLabel: roleLabel[role], onBack: () => { setOpenDelegation(null); window.scrollTo({ top: 0 }) } }} />
   }
 
-  const go = (id: string) => { setActive(id); setNavOpen(false) }
+  const go = (id: string, person: PagePerson | null = null) => { setPagePerson(person); setActive(id); setNavOpen(false) }
   const panels: Record<string, () => ReactNode> = {
-    home: () => <Home role={role} sections={visible.map((s) => s.id)} onGo={go} />,
-    overview: () => <Overview onGo={visible.some((s) => s.id === 'payments') ? go : undefined} />,
+    home: () => <Home role={role} sections={visible.map((s) => s.id)} onGo={(id) => go(id)} />,
+    overview: () => <Overview onGo={visible.some((s) => s.id === 'payments') ? (id) => go(id) : undefined} />,
     countries: () => <Countries onOpen={openCountry} />,
     people: () => <People onOpen={openCountry} />,
     incomplete: () => <IncompletePanel onOpen={openCountry} />,
@@ -159,10 +166,13 @@ export default function StaffHome({ user, onSessionEnd, session }: { user: User;
     payments: () => <Payments canReview={role === 'finance_admin' || isSuper} />,
     fees: () => <><FeeSettingsPanel canEdit={role === 'finance_admin' || isSuper} /><InvoiceSettingsPanel canEdit={role === 'finance_admin' || isSuper} /></>,
     contest: () => <Contest />,
-    jury: () => <Jury />,
+    jury: () => <SignedUp kind="jury" onOpen={openCountry} onWebsite={(person) => go('jury-page', person)} />,
+    volunteers: () => <SignedUp kind="volunteers" onOpen={openCountry} onWebsite={(person) => go('volunteers-page', person)} />,
     exports: () => <Exports />,
     slides: () => <SlidesPanel />,
     gallery: () => <GalleryPanel />,
+    'jury-page': () => <PeoplePageEditor page="jury" start={pagePerson} />,
+    'volunteers-page': () => <PeoplePageEditor page="volunteers" start={pagePerson} />,
     activity: () => <Activity />,
     email: () => <EmailLog />,
     accounts: () => <Accounts me={user} />,

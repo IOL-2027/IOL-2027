@@ -67,18 +67,23 @@ function SignIn({ onSignedIn, onForgot, notice, staff }: { onSignedIn: (user: Us
       <p className="reg-lede">{staff ? 'For the IOL 2027 organising team.' : 'Started already? Sign in with the email you used. Everything you saved is still there.'}</p>
       {notice && <p className="reg-aside"><Info size={18} aria-hidden="true" />{notice}</p>}
       {error && <Alert>{error}</Alert>}
-      <TextField name="email" label="Email address" type="email" autoComplete="email" required />
+      {/* The organising team's shared accounts have a username, such as finance, and no mailbox (1 Jan 2027). */}
+      {staff ? <TextField name="email" label="Username or email address" autoComplete="username" autoCapitalize="none" spellCheck={false} required />
+        : <TextField name="email" label="Email address" type="email" autoComplete="username" required />}
       <TextField name="password" label="Password" type="password" autoComplete="current-password" required />
       <div className="reg-account-actions">
         <button type="submit" className="reg-btn reg-btn-primary" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'} <ArrowRight size={18} aria-hidden="true" /></button>
         <button type="button" className="reg-btn-link" onClick={forgot}><KeyRound size={16} aria-hidden="true" />Forgot your password?</button>
       </div>
-      {staff && <p className="reg-reassure"><Info size={18} aria-hidden="true" /><span>New organiser account? Choose “Forgot your password?” and use the code from your setup email.</span></p>}
+      {staff && <p className="reg-reassure"><Info size={18} aria-hidden="true" /><span>New account with your own email address? Choose “Forgot your password?” and use the code from your setup email.</span></p>}
     </form>
   )
 }
 
-function ResetPassword({ initialEmail, onDone, onBack, haveCode = false }: { initialEmail: string; onDone: (user: User) => void; onBack: () => void; haveCode?: boolean }) {
+/** A shared staff account: a username on its own, or one of the long names these accounts had before 1 Jan 2027. */
+const sharedAccount = (typed: string) => /^[a-z]+$/i.test(typed) || /@(iol2027(-dev)?\.web\.app|iol2027\.ioling\.org)$/i.test(typed)
+
+function ResetPassword({ initialEmail, onDone, onBack, haveCode = false, staff = false }: { initialEmail: string; onDone: (user: User) => void; onBack: () => void; haveCode?: boolean; staff?: boolean }) {
   const [step, setStep] = useState<'email' | 'code'>(haveCode ? 'code' : 'email')
   const [email, setEmail] = useState(initialEmail)
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -99,7 +104,8 @@ function ResetPassword({ initialEmail, onDone, onBack, haveCode = false }: { ini
     const data = new FormData(event.currentTarget)
     const address = String(data.get('email') ?? '').trim()
     const found: Record<string, string> = {}
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) found.email = 'Enter the email address you sign in with.'
+    if (staff && sharedAccount(address)) found.email = `“${address}” is a shared account with no mailbox, so no code can be sent to it. Its password is in the document for that role.`
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) found.email = 'Enter the email address you sign in with.'
     if (step === 'code') {
       if (!/^\d{6}$/.test(String(data.get('code') ?? '').trim())) found.code = 'Enter the 6 digits from the email.'
       if (String(data.get('password') ?? '').length < 12) found.password = 'Use at least 12 characters.'
@@ -137,6 +143,7 @@ function ResetPassword({ initialEmail, onDone, onBack, haveCode = false }: { ini
         {step === 'email' ? <>
           <h2 ref={headingRef} tabIndex={-1}>Reset your password</h2>
           <p className="reg-lede">Enter the email address you sign in with. We will send you a 6-digit code so you can choose a new password.</p>
+          {staff && <p className="reg-aside"><Info size={18} aria-hidden="true" /><span>This is for accounts with an email address of your own. The shared accounts, such as finance, have no mailbox: their password is in the document for each role. If you do not have it, write to <a href="mailto:iol2027.th@gmail.com">iol2027.th@gmail.com</a>.</span></p>}
           <TextField name="email" label="Email address" type="email" autoComplete="email" defaultValue={email} error={errors.email} />
           <div className="reg-account-actions">
             <button type="submit" className="reg-btn reg-btn-primary" disabled={busy}>{busy ? 'Sending…' : 'Send a code'} <ArrowRight size={18} aria-hidden="true" /></button>
@@ -407,7 +414,7 @@ export function Entry({ onSignedIn, onCreated, notice, allowSignup = true, initi
       )}
       {mode === 'signin' && <SignIn staff={!allowSignup} onSignedIn={onSignedIn} notice={notice} onForgot={(email) => { setResetEmail(email); setMode('reset') }} />}
       {mode === 'signup' && <SignUp onCreated={onCreated} initialCode={initialCode} onKind={onKind} onSignIn={() => setMode('signin')} onForgot={() => { setResetEmail(''); setMode('reset') }} />}
-      {mode === 'reset' && <ResetPassword initialEmail={resetEmail} haveCode={Boolean(linkEmail) && resetEmail === linkEmail} onDone={onSignedIn} onBack={() => setMode('signin')} />}
+      {mode === 'reset' && <ResetPassword initialEmail={resetEmail} haveCode={Boolean(linkEmail) && resetEmail === linkEmail} staff={!allowSignup} onDone={onSignedIn} onBack={() => setMode('signin')} />}
     </div>
   )
 }

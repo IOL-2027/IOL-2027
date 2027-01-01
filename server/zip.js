@@ -2,6 +2,25 @@
 // forms needs no extra library. Node 22's zlib.crc32 gives the checksums.
 import zlib from 'node:zlib'
 
+// One download holds about this much: the website's host does not pass on very large files, and the server builds each
+// one in memory. More than that comes as part 1, part 2 and so on.
+const MAX_ZIP_BYTES = 22 * 1024 * 1024
+
+/** A name safe for a folder or file on Windows, macOS and Google Drive. */
+export const fileSafe = (text, max = 60) => String(text).replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max).replace(/[. ]+$/, '') || 'Unnamed'
+
+/** Things in groups small enough for one download each. `sizeOf` says how many bytes each adds. */
+export function inParts(things, sizeOf) {
+  const parts = []
+  let size = 0
+  for (const thing of things) {
+    const own = sizeOf(thing)
+    if (!parts.length || size + own > MAX_ZIP_BYTES) { parts.push([]); size = 0 }
+    parts[parts.length - 1].push(thing); size += own
+  }
+  return parts
+}
+
 /** files: [{ name, content: Buffer }] → Buffer of a .zip. Names are ASCII (the consent form file names are). */
 export function zipStore(files) {
   const locals = []

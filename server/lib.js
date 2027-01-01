@@ -75,7 +75,17 @@ export function optionalNumber(value) {
   return number
 }
 
+/**
+ * What a trip's pickup is planned for. Saved beside the plan (loc_planned_for), so a flight changed afterwards is seen
+ * and the old pickup time is not sent out as if it still fitted. `tr` is travel_records.
+ */
+export const TRIP_NOW = `concat_ws('|', tr.transport, tr.travel_point, tr.flight_service_number, tr.local_date, tr.local_time)`
+export const PLAN_OUTDATED = `(tr.loc_planned_for IS NOT NULL AND tr.loc_planned_for <> ${TRIP_NOW})`
+
 export const isEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
+/** Our own site has no mailboxes: a code sent to an address there never arrives, and staff names used to look like one (1 Jan 2027). */
+export const hasNoMailbox = (email) => /@(?:iol2027(?:-dev)?\.web\.app|iol2027\.ioling\.org|staff\.iol2027\.invalid)$/i.test(email)
+export const NO_MAILBOX = 'No email can reach that address. Use the address where you read your email.'
 export const hashToken = (token) => crypto.createHash('sha256').update(token).digest('hex')
 const toCamel = (value) => value.replace(/_([a-z])/g, (_match, char) => char.toUpperCase())
 export const camelizeRow = (row) => Object.fromEntries(Object.entries(row).map(([key, value]) => [toCamel(key), value]))
@@ -116,8 +126,10 @@ export const requiredMemberColumns = {
     ['tshirt_size', 'T-shirt size'], ['polo_size', 'polo shirt size']],
   contestant: [['team_id', 'team assignment'], ['exam_language', 'individual contest language'], ['contest_access_needs', 'contest accessibility requirements']],
   team_leader: [['team_id', 'team assignment'], ['mobile_whatsapp', 'phone (WhatsApp)'], ['room_type_preference', 'single room']],
-  observer: [['mobile_whatsapp', 'phone (WhatsApp)'], ['room_type_preference', 'single room']],
-  jury: [['mobile_whatsapp', 'phone (WhatsApp)'], ['room_type_preference', 'single room']],
+  // No single room here for an observer, a jury member or a volunteer: it is answered in a step of its own (Team and
+  // observers, or Room, which since 1 Jan 2027 comes after Your details), and submitting checks that step.
+  observer: [['mobile_whatsapp', 'phone (WhatsApp)']],
+  jury: [['mobile_whatsapp', 'phone (WhatsApp)']],
   volunteer: [['mobile_whatsapp', 'phone (WhatsApp)']],
 }
 

@@ -6,14 +6,14 @@
 //   - from 8:00 Bangkok time, once a day: emails each Team Leader whose badges changed since their last badge email,
 //     then sends the registration admins a summary of badges to print, if it differs from the last one;
 //   - and, in the week before each deadline, reminds each registration that still has something to do (once each):
-//     the early bird rate, the last day of registration, People, travel and the contest languages.
+//     the early bird rate, the last day to pay, People, travel and the contest languages.
 // Without JOBS_AUDIENCE and JOBS_INVOKER (local development) the endpoint answers 404; call runTick() instead.
 import { OAuth2Client } from 'google-auth-library'
 import { HttpError } from './auth.js'
 import { badgeCounts } from './badge-admin.js'
 import { bangkokDate, missingTravel, sendBadgesIfSettled } from './badges.js'
 import { buildReminderEmail, buildSummaryEmail, retryDueEmails, sendEmail } from './email.js'
-import { loadSettings } from './fees.js'
+import { delegationFees, loadSettings } from './fees.js'
 import { asyncHandler, portalUrl, query, requireDb } from './lib.js'
 
 const audience = process.env.JOBS_AUDIENCE
@@ -70,7 +70,8 @@ async function summary(now) {
        FROM email_deliveries`,
     ),
     loadSettings(requireDb()),
-    query(`SELECT id, email, full_name FROM accounts WHERE role IN ('registration_admin', 'super_admin') AND disabled_at IS NULL ORDER BY email`),
+    // Not the shared accounts, which sign in with a username and have no mailbox.
+    query(`SELECT id, email, full_name FROM accounts WHERE role IN ('registration_admin', 'super_admin') AND disabled_at IS NULL AND username IS NULL ORDER BY email`),
   ])
   const numbers = { ...counts, failedEmails: emails.rows[0].failed }
   const key = JSON.stringify(numbers)
@@ -104,18 +105,24 @@ async function reminders(now) {
   const delegations = (await query(`SELECT * FROM delegations WHERE registration_status <> 'cancelled' ORDER BY country_territory`)).rows
   const already = async (purpose, id) => (await query('SELECT 1 FROM email_deliveries WHERE purpose = $1 AND delegation_id = $2 LIMIT 1', [purpose, id])).rowCount > 0
   const paid = async (id) => (await query(`SELECT 1 FROM payments WHERE delegation_id = $1 AND status IN ('awaiting_review', 'approved') LIMIT 1`, [id])).rowCount > 0
+  // `self`: how it is put to a jury member or volunteer, who registers only themselves.
   const rules = [
     { key: 'reminder_early_bird', deadline: fees.earlyBirdEnds, title: 'The early bird rate ends soon', lead: 'To keep the early bird rate, transfer the fees by', step: 'payment',
       // Countries only: the early bird rate is for team fees, so it means nothing to jury members and volunteers (IOL Board, 21 Dec 2026).
       items: async (d) => (d.kind === 'country' && !(await paid(d.id)) ? ['Transfer the fees and upload the bank’s proof of transfer'] : []) },
-    { key: 'reminder_registration_end', deadline: fees.registrationEnds, title: 'Registration closes soon', lead: 'Please finish and submit your registration by', step: 'submit',
-      items: async (d) => (d.registration_status === 'draft' ? (await missingFor(d.id)).missing : []) },
+    // The last day to pay, and nothing more (decided on 1 Dec 2026): people can follow until 31 May and flights until
+    // 30 June, so a registration cannot be submitted by then. A jury member or volunteer pays only for an observer or a
+    // single room.
+    { key: 'reminder_registration_end', deadline: fees.registrationEnds, title: 'Payment is due soon', lead: 'Please transfer the fees by', step: 'payment',
+      items: async (d) => ((d.kind === 'country' || delegationFees(fees, d).total > 0) && !(await paid(d.id)) ? ['Transfer the fees and upload the bank’s proof of transfer'] : []) },
     { key: 'reminder_people', deadline: event.peopleDeadline, title: 'Everyone’s details are due soon', lead: 'Please complete everyone’s details in People by', step: 'people',
+      self: { title: 'Your details are due soon', lead: 'Please complete Your details by' },
       // Only what is entered in People: each person's gaps, Team Leaders and contestants per team, observers. Travel,
       // consent forms, team languages and the invoice have their own steps (release check, 29 Nov 2026).
       items: async (d) => (await missingFor(d.id)).missing.filter((item) => item.includes(':') && !/^(Invoice|Travel|Consent forms|Team Leaders):/.test(item) && !/: team contest language missing$/.test(item)) },
     { key: 'reminder_travel', deadline: event.travelDeadline, title: 'Flight details are due soon', lead: 'Please add everyone’s arrival and departure in Travel by', step: 'travel',
-      items: async (d) => missingTravel(d.id) },
+      self: { title: 'Your travel is due soon', lead: 'Please add your arrival and departure in Travel, or say there that you live in Thailand, by' },
+      items: async (d) => missingTravel(d.id, { strict: true }) },
     { key: 'reminder_languages', deadline: event.languageLock, title: 'Contest languages lock soon', lead: 'Contest languages can be chosen and changed until', step: 'teams',
       items: async (d) => (d.kind !== 'country' ? [] : [
         ...(await query('SELECT name FROM teams WHERE delegation_id = $1 AND contest_language IS NULL ORDER BY code', [d.id])).rows.map((t) => `${t.name}: team contest language`),
@@ -128,8 +135,9 @@ async function reminders(now) {
       if (await already(rule.key, d.id)) continue
       const items = await rule.items(d).catch(logged(`${rule.key} for ${d.id}`))
       if (!Array.isArray(items) || !items.length) continue
+      const { title, lead } = (d.kind !== 'country' && rule.self) || rule
       const { subject, html } = buildReminderEmail({
-        fullName: d.national_representative_name, countryTerritory: d.country_territory, title: rule.title, lead: rule.lead, deadline: longDate(rule.deadline),
+        fullName: d.national_representative_name, countryTerritory: d.country_territory, title, lead, deadline: longDate(rule.deadline),
         items, buttonLabel: 'Continue your registration', url: `${portalUrl}/?step=${rule.step}`, kind: d.kind,
       })
       await sendEmail({ pool: requireDb(), to: d.team_leader_email, subject, html, purpose: rule.key, delegationId: d.id, retry: true }).catch(logged(rule.key))
