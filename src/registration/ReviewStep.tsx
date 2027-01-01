@@ -50,6 +50,8 @@ function PersonSummary({ member, data, title }: { member: Member; data: Delegati
   const volunteer = d.kind === 'volunteer'
   const roomAnswered = d.completedSteps.includes('setup')
   const noRoom = !observer && d.needsAccommodation === false
+  // Room locks with the proof of payment, or on submitting (SelfSetup): from then on only the organisers change it.
+  const roomLocked = d.registrationStatus !== 'draft' || data.payments.some((p) => ['awaiting_review', 'approved', 'rejected'].includes(p.status))
   const single = (observer ? d.singleRooms.observers : d.singleRooms.teamLeaders)[0]
   const first = longDate(event.hotelFirstNight)
   const nights = <>From the night of {first} to the night of {longDate(event.hotelLastNight)}. {volunteer ? `The organisers will email you about the nights before ${first}. Later nights are yours to book and pay for.` : `Other nights are ${observer ? 'theirs' : 'yours'} to book and pay for.`}</>
@@ -72,7 +74,7 @@ function PersonSummary({ member, data, title }: { member: Member; data: Delegati
       <h3 id={`review-${member.id}`}>{observer ? <Users size={18} aria-hidden="true" /> : <UserRound size={18} aria-hidden="true" />}{title}</h3>
       <dl className="reg-review-rows">
         {!roomAnswered ? <Row label="Hotel room" gap note="Answer it in Room.">Not answered yet</Row>
-          : noRoom ? <Row label="Hotel room" note="You said you do not need one. Change it in Room.">No hotel room needed</Row>
+          : noRoom ? <Row label="Hotel room" note={`You said you do not need one. ${roomLocked ? 'To change it, email the organisers.' : 'Change it in Room.'}`}>No hotel room needed</Row>
           : <Row label="Hotel room" note={nights}>{single ? `A single room, USD ${feeRules.singleRoomFee.toLocaleString('en-US')}` : volunteer ? 'A twin room, shared with another volunteer' : 'A shared twin room'}</Row>}
         <Row label="Food" gap={!diet.length} note={needs.length ? member.foodAllergyNotes?.trim() : undefined}>{needs.length ? needs.join(', ') : diet.length ? NO_DIET : 'Not answered yet'}</Row>
         <Row label="Medical or accessibility">{none(member.medicalAccessibilityNotes) ? 'None' : member.medicalAccessibilityNotes!.trim()}</Row>

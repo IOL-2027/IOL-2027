@@ -18,7 +18,7 @@ import { codesPdf } from './codes-pdf.js'
 import { photoDownloads, websiteEntries } from './people-pages.js'
 import { issuePasswordCode } from './codes.js'
 import {
-  asyncHandler, camelizeRow, camelizeRows, insertAudit, isEmail, missingMemberDetails, optionalString, query,
+  asyncHandler, camelizeRow, camelizeRows, hasNoMailbox, insertAudit, isEmail, missingMemberDetails, optionalString, query,
   requireDb, requiredString, portalUrl, withTransaction, PLAN_OUTDATED, TRIP_NOW,
 } from './lib.js'
 
@@ -921,6 +921,7 @@ export function registerAdminRoutes(app, { signedIn }) {
     const fullName = requiredString(req.body.fullName, 'Full name')
     const role = requiredString(req.body.role, 'Role')
     if (!isEmail(email)) throw new HttpError(400, 'Enter a valid email address.')
+    if (hasNoMailbox(email)) throw new HttpError(400, `${email} has no mailbox, so the code to set their password would never arrive. Use the email address this person reads, such as a Gmail address.`)
     if (!STAFF_ROLES.includes(role)) throw new HttpError(400, 'Choose a staff role. National representatives sign up with an invitation code.')
     const existing = await query('SELECT 1 FROM accounts WHERE lower(email) = $1', [email])
     if (existing.rowCount) throw new HttpError(409, 'An account with this email already exists.')
