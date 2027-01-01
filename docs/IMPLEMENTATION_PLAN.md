@@ -243,7 +243,7 @@ Source §9.1.
 | Secrets in Secret Manager | ✅ | |
 | Budget alert (THB 350 / month) | ✅ | |
 | Registration portal at `/portal` on the website | ✅ | 30 Oct 2026, at the professor's request (it had its own site, iol2027-portal.web.app, from 24 Oct; that address now redirects). Team Leaders at `/portal`, organisers at `/portal/staff`, scanner at `/portal/check-in`; every page needs an account. The public website's `/registration` is an information page with a button to the portal |
-| Custom domain `iol2027.ioling.org` | ⬜ | ⚠️ D4: Firebase gives one A and one TXT record; the IOL Board adds them. The portal is under `/portal`, so no second name is needed. The web.app addresses work until then |
+| Custom domain `iol2027.ioling.org` | ⬜ | ⚠️ D4: added to the Firebase site, ownership confirmed. Left to do at Porkbun (IOL Board): for the host `iol2027`, replace the forward to `pixie.porkbun.com` with a CNAME to `iol2027.web.app`. The portal is under `/portal`, so no second name is needed. The web.app addresses keep working |
 | Monitoring and uptime alerts | ⬜ | Sprint 4 |
 | Load test for deadline peaks (~60 countries, 300+ people) | ⬜ | Sprint 4 |
 
@@ -287,7 +287,7 @@ Source §9.2 and the question list's testing section.
 | D1 | Use the shared IOL registration system (regsy), not a custom build | Custom registration system | Team decision; the PRD still lists regsy as the default. **Committee should confirm.** |
 | D2 | Enter members, submit, then pay | Pay before entering members; proof upload unlocks People | Thanawat's flow after the board meeting. Confirm it with the board. |
 | D3 | Host for at least five years, then hand over to the faculty | After the event the site becomes a static archive; the database and API are deleted | Decided 9 Oct 2026 |
-| D4 | Give the IOL central team our server IP for DNS | Firebase Hosting provides DNS records (A and TXT), not a single server IP | Technical correction |
+| D4 | Give the IOL central team our server IP for DNS | Firebase Hosting has no single server IP: the name needs a CNAME to `iol2027.web.app` (see `README.md`) | Technical correction |
 | D5 | Central email such as contact@iol2027.ioling.org as the From address | Emails come from iol2027.th@gmail.com, sent through Gmail | Confirmed 16 Oct 2026: there is no IOL 2027 domain; Gmail only |
 | D6 | Team = 5 people for USD 1,000 | The organisers' fee table: USD 1,840 to 2,300 for the first team (previous host and early bird discounts), double for a second team; USD 600 per observer; USD 400 per single room | Fee table of 24 Dec 2026, which replaces the one signed 19 Aug 2026 |
 | D7 | Results entered in the admin with draft and publish | Results currently link to the IOL central archive | Decide before the event whether we host live results |

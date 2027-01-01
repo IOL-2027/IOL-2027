@@ -160,7 +160,7 @@ export function TransportPanel({ canEdit }: { canEdit: boolean }) {
               const count = b.trips.reduce((n, t) => n + t.people.length, 0)
               return (
                 <tr key={`${b.date}-${b.name}`}>
-                  <th scope="row">Bus {b.name}</th>
+                  <th scope="row" className="reg-bus-name">Bus {b.name}</th>
                   <td>{b.date ? day(b.date) : '—'}<small>{b.times.size ? [...b.times].sort().join(', ') : 'No pickup time yet'}</small></td>
                   <td><strong>{count}</strong></td>
                   <td>{b.trips.map((t) => <small key={t.id}>{t.countryTerritory}{t.flightServiceNumber ? ` (${t.flightServiceNumber})` : ''}: {t.people.join(', ')}</small>)}</td>
@@ -177,7 +177,7 @@ export function TransportPanel({ canEdit }: { canEdit: boolean }) {
           <TableWrap label={`People making their own way, ${direction === 'arrival' ? 'arriving' : 'leaving'}`}>
             <thead><tr><th scope="col">Date</th><th scope="col">Registration</th><th scope="col">People</th></tr></thead>
             <tbody>{ownWay.map((t) => (
-              <tr key={t.id}><td>{t.localDate ? day(t.localDate) : '—'}{t.localTime && <small>{t.localTime.slice(0, 5)}</small>}</td><th scope="row">{t.countryTerritory}</th><td>{t.people.length}<small>{t.people.join(', ')}</small></td></tr>
+              <tr key={t.id}><td className="reg-nowrap">{t.localDate ? day(t.localDate) : '—'}{t.localTime && <small>{t.localTime.slice(0, 5)}</small>}</td><th scope="row">{t.countryTerritory}</th><td>{t.people.length}<small>{t.people.join(', ')}</small></td></tr>
             ))}</tbody>
           </TableWrap>
         </div>
@@ -224,7 +224,7 @@ export function EventSettingsPanel({ canEdit }: { canEdit: boolean }) {
     <Panel id="event" title="Dates and notices" intro="Shown beside the steps of every registration. Contest languages lock 10 weeks before the Olympiad; the other dates and the pickup times are placeholders until the organisers confirm them.">
       <Problem message={error} />
       {ev && (
-        <form onSubmit={save} noValidate key={JSON.stringify(ev)}>
+        <form className="reg-event-form" onSubmit={save} noValidate key={JSON.stringify(ev)}>
           <div className="reg-grid">
             {dateField('languageLock', 'Contest languages lock after', 'Team and individual contest languages can change until the end of this day.')}
             {dateField('peopleDeadline', 'People details can change until', 'After this day only the organisers can change them. A reminder goes out a week before.')}
@@ -240,7 +240,7 @@ export function EventSettingsPanel({ canEdit }: { canEdit: boolean }) {
           <div className="reg-field reg-field-wide">
             <label htmlFor="ev-dress">Royal reception: dress code and protocol</label>
             <p className="reg-hint" id="ev-dress-hint">Shown on Submit, where everyone ticks that they have read it. Each line is a paragraph; start a line with “- ” for a list.</p>
-            <textarea id="ev-dress" name="dressCode" className="reg-control" rows={5} defaultValue={ev.dressCode} disabled={!canEdit} aria-describedby="ev-dress-hint" />
+            <textarea id="ev-dress" name="dressCode" className="reg-control" rows={8} defaultValue={ev.dressCode} disabled={!canEdit} aria-describedby="ev-dress-hint" />
           </div>
           {canEdit && <>
             <Alert>{saveError}</Alert>
