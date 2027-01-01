@@ -44,6 +44,13 @@ export async function removeUpload(storedPath) {
   await fs.rm(resolved, { force: true })
 }
 
+/** A whole stored upload in memory, to copy it or put it in a ZIP file. */
+export async function uploadBuffer(storedPath) {
+  const chunks = []
+  for await (const chunk of await readUpload(storedPath)) chunks.push(chunk)
+  return Buffer.concat(chunks)
+}
+
 /** Open a stored upload for reading. Only paths inside the configured bucket or upload folder are allowed. */
 export async function readUpload(storedPath) {
   if (storedPath.startsWith('gs://')) {

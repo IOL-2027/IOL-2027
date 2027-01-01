@@ -2,6 +2,7 @@ import { Fragment, lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowRight, ArrowUpRight, Building2, Bus, Camera, Car, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Compass, ExternalLink, Footprints, Hotel, Landmark, Languages, Mail, MapPin, Maximize2, Menu, Pause, PenTool, PlaneLanding, PlaneTakeoff, Play, Scale, Search, Sparkles, Stamp, Trophy, User, Users, Volume2, X } from 'lucide-react'
 import { confirmedSponsors, event, feeTable, homeBaseRoute, schedule, venues, type ScheduleVenue } from './siteData'
 import { dayAlbums, type VenueAlbumId } from './galleryAlbums'
+import { initials, PageProse, peoplePages, type PageText, type PeoplePageId, type SitePerson } from './peoplePages'
 import { committeeHeading, committees, royalPatron } from './committeeData'
 import thaiPhrases from './thaiPhrases.json'
 import { placeholderPagesShown, portalUrl, registrationOpen, sponsorsShown } from './launch'
@@ -1146,32 +1147,51 @@ function CommitteeRoster() {
   </section>
 }
 
-// The jury and the IOL Problem Committee are the same people, so the site has a Jury page only (IOL Board, 16 Nov 2026).
-function PeopleSubpage({ kind }: { kind: 'committee' | 'jury' | 'volunteers' }) {
-  if (kind === 'committee') return <><PageIntro title="Committee" body="The approved committee roster and role descriptions for IOL 2027." /><CommitteeRoster /></>
-  if (kind === 'jury') return <><PageIntro title="Jury" body="The international jury writes the problems, edits multiple language versions, and marks the problems for both the individual and team contests." />
-    <section className="two-col wrap"><div><h2>Drawn from the IOL Problem Committee.</h2></div><div className="prose">
-      <p>The IOL 2027 jury is selected from the members of the IOL Problem Committee, listed on ioling.org.</p>
-      <p>Each jury member’s photo and role will appear on this page closer to the Olympiad.</p>
-      <OutLink href="https://ioling.org/pc/">The IOL Problem Committee</OutLink>
-    </div></section>
-    <section className="two-col wrap"><div><h2>Each jury member registers on their own.</h2></div><div className="prose">
-      <p>Invited jury members receive an invitation code by email from iol2027.th@gmail.com, and use it to register in the IOL 2027 registration portal: their own details and photo, their flights once booked, and a signed consent form about photos, videos and personal data.</p>
-      <p>The organisers provide the hotel from the night of 21 July to the night of 27 July, and airport pick-up at Suvarnabhumi (BKK) and Don Mueang (DMK) on 21 July, with drop-off on 28 July. Bringing an observer or asking for a single room has a fee.</p>
-      <p>Details are due by 31 May 2027, and flights by 30 June 2027. No code yet? Write to <a className="inline-link" href="mailto:iol2027.th@gmail.com">iol2027.th@gmail.com</a>.</p>
-    </div></section></>
-  return <><PageIntro title="Volunteers" body="Volunteers welcome every team, guide them around Bangkok and help the Olympiad run day to day." />
-    <section className="two-col wrap"><div><h2>Interested in volunteering?</h2></div><div className="prose">
-      <p>Fill in the <a className="inline-link" href="#apply">application form</a> below and tell us a little about yourself. Volunteers are selected from the applications.</p>
-      <p>We look for volunteers who have:</p>
-      <ul>
-        <li>a good command of English;</li>
-        <li>familiarity with the IOL and its activities;</li>
-        <li>the maturity and sense of responsibility to assist Team Leaders and support contestants.</li>
-      </ul>
-      <p>Volunteers must be 20 or over on 21 July 2027, the arrival day. Priority goes to those based in Thailand, or otherwise available locally during the event. Selected volunteers receive an invitation code to register in the registration portal.</p>
-    </div></section>
-    <section className="two-col wrap vol-apply" id="apply"><div><h2>Apply to volunteer.</h2></div><Suspense fallback={<p className="vol-hint vol-loading">Loading the form…</p>}><VolunteerForm /></Suspense></section></>
+/** The people staff have put on the Jury or Volunteers page, and the page's text if they changed it; nobody and null while loading. */
+function usePeoplePage(page: PeoplePageId) {
+  const [content, setContent] = useState<{ people: SitePerson[]; text: PageText | null; loaded: boolean }>({ people: [], text: null, loaded: false })
+  useEffect(() => {
+    let live = true
+    // If it cannot be read, the page still has its built-in text.
+    const done = (body: { people?: SitePerson[]; text?: PageText | null }) => { if (live) setContent({ people: body.people ?? [], text: body.text ?? null, loaded: true }) }
+    fetch(`/api/site/people/${page}`).then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status))))).then(done).catch(() => done({}))
+    return () => { live = false }
+  }, [page])
+  return content
+}
+
+function PeopleGrid({ heading, people }: { heading: string; people: SitePerson[] }) {
+  return <section className="people-shown wrap" aria-labelledby="people-shown-title">
+    <h2 id="people-shown-title">{heading}</h2>
+    <ul className="people-grid">{people.map((person) => <li key={person.id}>
+      {person.photoUrl ? <img src={person.photoUrl} alt={`Photo of ${person.name}`} width={800} height={1000} loading="lazy" decoding="async" /> : <span className="people-no-photo" aria-hidden="true">{initials(person.name)}</span>}
+      <h3>{person.name}</h3>
+      {(person.role || person.country) && <p className="people-role">{[person.role, person.country].filter(Boolean).join(', ')}</p>}
+      {person.about && <p className="people-about">{person.about}</p>}
+    </li>)}</ul>
+  </section>
+}
+
+// The Jury and Volunteers pages: whoever staff have added in the back office (1 Jan 2027), then the page's text. The jury
+// and the IOL Problem Committee are the same people, so the site has a Jury page only (IOL Board, 16 Nov 2026).
+function PeoplePage({ page }: { page: PeoplePageId }) {
+  const { title, heading, nobodyYet, builtIn } = peoplePages[page]
+  const { people, text, loaded } = usePeoplePage(page)
+  const { intro, sections } = text ?? builtIn
+  return <div className="people-page" aria-busy={!loaded}><PageIntro title={title} body={intro} />
+    {people.length > 0 && <PeopleGrid heading={heading} people={people} />}
+    {sections.map((section, i) => <section key={`${i}-${section.heading}`} className="two-col wrap"><div><h2>{section.heading}</h2></div><div className="prose">
+      <PageProse text={section.body} />
+      {i === 0 && nobodyYet && !people.length && <p>{nobodyYet}</p>}
+      {section.linkUrl && (/^https?:/.test(section.linkUrl) ? <OutLink href={section.linkUrl}>{section.linkLabel || 'Read more'}</OutLink>
+        : <a className="text-link" href={section.linkUrl}>{section.linkLabel || 'Read more'} <ArrowRight size={15} /></a>)}
+    </div></section>)}
+    {page === 'volunteers' && <section className="two-col wrap vol-apply" id="apply"><div><h2>Apply to volunteer.</h2></div><Suspense fallback={<p className="vol-hint vol-loading">Loading the form…</p>}><VolunteerForm /></Suspense></section>}
+  </div>
+}
+
+function CommitteePage() {
+  return <><PageIntro title="Committee" body="The approved committee roster and role descriptions for IOL 2027." /><CommitteeRoster /></>
 }
 
 function Contact() {
@@ -1217,7 +1237,7 @@ function App() {
     '/logistics': <EventGuide />, '/logistics/accommodation': <Accommodation />, '/logistics/transportation': <Transportation />, '/logistics/important-dates': <ImportantDates />, '/logistics/guidebook': <Guidebook />,
     '/explore': <Thailand />, '/explore/excursions': <Thailand />, '/explore/culture': <Thailand />, '/explore/city-guide': <Thailand />,
     '/gallery': <Gallery />, '/media': <Gallery />, '/media/gallery': <Gallery />, '/media/press': <Contact />, '/news': <Home />,
-    '/people': <People />, '/people/committee': <PeopleSubpage kind="committee" />, '/people/jury': <PeopleSubpage kind="jury" />, '/people/problem-committee': <PeopleSubpage kind="jury" />, '/people/volunteers': <PeopleSubpage kind="volunteers" />,
+    '/people': <People />, '/people/committee': <CommitteePage />, '/people/jury': <PeoplePage page="jury" />, '/people/problem-committee': <PeoplePage page="jury" />, '/people/volunteers': <PeoplePage page="volunteers" />,
     '/results': <ExternalResultsRedirect />, '/results/individual': <ExternalResultsRedirect />, '/results/team': <ExternalResultsRedirect />,
     '/contact': <Contact />, '/privacy': <Privacy />,
   }

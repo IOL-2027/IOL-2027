@@ -12,13 +12,10 @@ import { cleanNationality, countryCode } from './identity.js'
 import { fontFor, registerFonts } from './invoice-pdf.js'
 import { ADULT_AGE, asyncHandler, camelizeRows, insertAudit, isEmail, query, requireDb, withTransaction } from './lib.js'
 import { cleanPhone, formatPhone } from './phone.js'
-import { readUpload, removeUpload, saveUpload } from './storage.js'
-import { zipStore } from './zip.js'
+import { readUpload, removeUpload, saveUpload, uploadBuffer } from './storage.js'
+import { fileSafe, inParts, zipStore } from './zip.js'
 
 const MAX_CV_BYTES = 10 * 1024 * 1024
-// One download holds about this much: the website's host does not pass on very large files, and the server builds each
-// one in memory. More than that comes as part 1, part 2 and so on.
-const MAX_ZIP_BYTES = 22 * 1024 * 1024
 // The form is open to anyone, and each application sends an email, so a sender, an address and the form as a whole each
 // have a limit per hour or day. They are far above what real applicants need.
 const PER_SENDER_HOUR = 10
@@ -94,9 +91,6 @@ function applicationPdf(a, cvFilename) {
   return done
 }
 
-/** A name safe for a folder or file on Windows, macOS and Google Drive. */
-const fileSafe = (text, max = 60) => String(text).replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max).replace(/[. ]+$/, '') || 'Applicant'
-
 const csvCell = (value) => {
   let text = String(value ?? '')
   // A cell starting with = + - @ would run as a formula when opened in a spreadsheet.
@@ -104,25 +98,10 @@ const csvCell = (value) => {
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }
 
-async function toBuffer(stream) {
-  const chunks = []
-  for await (const chunk of stream) chunks.push(chunk)
-  return Buffer.concat(chunks)
-}
-
 const listed = () => query('SELECT * FROM volunteer_applications WHERE replaced_at IS NULL ORDER BY number').then((result) => result.rows)
 
 /** The applications in groups small enough for one download each. */
-function parts(applications) {
-  const out = []
-  let size = 0
-  for (const a of applications) {
-    const own = a.cv_size + 60_000
-    if (!out.length || size + own > MAX_ZIP_BYTES) { out.push([]); size = 0 }
-    out[out.length - 1].push(a); size += own
-  }
-  return out
-}
+const parts = (applications) => inParts(applications, (a) => a.cv_size + 60_000)
 
 export function registerVolunteerRoutes(app, { signedIn }) {
   app.post('/api/volunteers/applications', cvUpload.single('cv'), asyncHandler(async (req, res) => {
@@ -200,7 +179,7 @@ export function registerVolunteerRoutes(app, { signedIn }) {
     // A file that cannot be read must not stop everyone else's download.
     const fetchFile = async (a, path, name) => {
       const folder = `${root}/${String(a.number).padStart(3, '0')} ${fileSafe(a.full_name)} (${fileSafe(a.country, 40)})`
-      try { return { name: `${folder}/${name}.pdf`, content: await toBuffer(await readUpload(path)) } } catch (error) {
+      try { return { name: `${folder}/${name}.pdf`, content: await uploadBuffer(path) } } catch (error) {
         console.error(`${name} of application ${a.number} could not be read`, error.message)
         return { name: `${folder}/${name} could not be read.txt`, content: Buffer.from('Ask the applicant to send the form again.\r\n') }
       }

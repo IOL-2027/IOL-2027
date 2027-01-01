@@ -64,6 +64,9 @@ export const eventText: Record<string, string> = {
   transport_planned: 'Set a pickup time and bus', pickup_schedule_sent: 'Emailed the pickup details',
   slide_added: 'Added a homepage slide', slide_changed: 'Changed a homepage slide', slide_removed: 'Removed a homepage slide', slides_reordered: 'Reordered the homepage slides',
   gallery_photo_added: 'Added a gallery photo', gallery_video_added: 'Added a gallery video', gallery_item_changed: 'Changed a gallery item', gallery_item_removed: 'Removed a gallery item',
+  site_person_added: 'Added a person to a website page', site_person_changed: 'Changed a person on a website page', site_person_removed: 'Removed a person from a website page',
+  site_people_reordered: 'Reordered the people on a website page', site_page_text_changed: 'Changed the text of a website page', site_page_text_reset: 'Went back to the original text of a website page',
+  photos_downloaded: 'Downloaded the jury’s or volunteers’ photos',
 }
 
 /** Who did it. Badges and the change to the regular rate happen by themselves, and server/set-staff-password.js has nobody's name on it. */
@@ -81,6 +84,7 @@ function summary(event: AuditEvent) {
   if (['role_changed', 'account_created', 'account_disabled', 'account_enabled', 'staff_password_changed'].includes(event.eventType)) return [d.account, d.role && (roleLabel[d.role as Role] ?? human(String(d.role)))].filter(Boolean).join(': ')
   if (event.eventType === 'invite_created') return String(d.country ?? '')
   if (event.eventType === 'invite_sent') return d.emailSent ? 'Email sent' : 'Recorded; email switched off'
+  if (event.eventType.startsWith('site_p') || event.eventType === 'photos_downloaded') return [d.name, d.page && `${human(String(d.page))}${d.count ? '' : ' page'}`, d.count && `${d.count} ${d.count === 1 ? 'photo' : 'photos'}`].filter(Boolean).join(', ')
   if (d.originalFilename) return String(d.originalFilename)
   return ''
 }

@@ -1702,7 +1702,9 @@ export default function Workspace({ delegationId, onSessionEnd, staff, session }
             <div className="reg-grid" key="fields">{group.fields.map((f) => control(f, f.label === 'People on this trip' ? tripTools : undefined))}</div>
           ))}
           {photoMember && (
-            <PhotoField key={photoFor(photoMember, data.attachments)?.id ?? 'none'} jury={photoMember.role === 'jury'} busy={busy} current={photoFor(photoMember, data.attachments)} onSave={(blob) => uploadPhoto(photoMember.id, blob)} />
+            <PhotoField key={photoFor(photoMember, data.attachments)?.id ?? 'none'} busy={busy} current={Boolean(photoFor(photoMember, data.attachments))}
+              hint={`For the ${photoMember.role === 'jury' ? 'Jury' : 'Volunteers'} page of the IOL 2027 website: a clear, recent photo of your face, like a passport photo. JPG, PNG or HEIC (iPhone). Then move and zoom it to fit the frame.`}
+              onSave={(blob) => uploadPhoto(photoMember.id, blob)} />
           )}
         </form>
       )}
