@@ -1,8 +1,8 @@
 // A jury member's or volunteer's photo (IOL Board, 16 Nov 2026): chosen as a JPG, PNG or HEIC (iPhone) file, then
 // moved and zoomed inside one frame, so everyone's photo comes out the same shape and size (4:5, 800 × 1000 pixels).
+// Staff use the same box for the people on the website's Jury and Volunteers pages (staff/PeoplePages.tsx).
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { Check, CircleAlert, Upload } from 'lucide-react'
-import type { Attachment } from './api'
 
 const FRAME = { w: 240, h: 300 }
 const OUT = { w: 800, h: 1000 }
@@ -30,8 +30,19 @@ async function loadImage(file: File): Promise<HTMLImageElement> {
   return image
 }
 
-/** `jury`: their photo goes on the website's Jury page, so the box says so. A volunteer's goes nowhere public. */
-export function PhotoField({ current, busy, jury, onSave }: { current?: Attachment; busy: boolean; jury?: boolean; onSave: (photo: Blob) => void }) {
+type PhotoFieldProps = {
+  /** There is a photo already, so the box offers to replace it. */
+  current?: boolean
+  busy: boolean
+  /** What the photo is for and how it should look, above the box. */
+  hint: string
+  /** The words of the box, where they differ from "Save photo" and "Photo saved". */
+  words?: { save: string; saved: string }
+  optional?: boolean
+  onSave: (photo: Blob) => void
+}
+
+export function PhotoField({ current, busy, hint, words = { save: 'Save photo', saved: 'Photo saved' }, optional, onSave }: PhotoFieldProps) {
   const [image, setImage] = useState<HTMLImageElement | null>(null)
   const [view, setView] = useState<View>({ x: 0, y: 0, zoom: 1 })
   const [error, setError] = useState('')
@@ -90,13 +101,13 @@ export function PhotoField({ current, busy, jury, onSave }: { current?: Attachme
 
   return (
     <div className={`reg-field reg-field-wide reg-photo${error ? ' has-error' : ''}`}>
-      <span className="reg-label-text" id="photo-label">Photo</span>
-      <p className="reg-hint" id="photo-hint">{jury ? 'For the Jury page of the IOL 2027 website: a' : 'A'} clear, recent photo of your face, like a passport photo. JPG, PNG or HEIC (iPhone). Then move and zoom it to fit the frame.</p>
+      <span className="reg-label-text" id="photo-label">Photo{optional && <span className="reg-optional"> (optional)</span>}</span>
+      <p className="reg-hint" id="photo-hint">{hint}</p>
       {error && <p className="reg-error" id="photo-error"><CircleAlert size={16} aria-hidden="true" />{error}</p>}
       {image ? (
         <div className="reg-photo-crop">
           <div className="reg-photo-frame" style={{ width: FRAME.w, height: FRAME.h }} tabIndex={0} role="img"
-            aria-label="Your photo in the frame. Drag it, or use the arrow keys, to move it." onPointerDown={down} onPointerMove={move}
+            aria-label="The photo in its frame. Drag it, or use the arrow keys, to move it." onPointerDown={down} onPointerMove={move}
             onPointerUp={() => { drag.current = null }} onPointerCancel={() => { drag.current = null }} onKeyDown={key}>
             <img src={image.src} alt="" draggable={false} style={{ width: size.w, height: size.h, transform: `translate(${view.x}px, ${view.y}px)` }} />
           </div>
@@ -104,7 +115,7 @@ export function PhotoField({ current, busy, jury, onSave }: { current?: Attachme
             <label htmlFor="photo-zoom">Zoom</label>
             <input id="photo-zoom" type="range" min={1} max={3} step={0.01} value={view.zoom} onChange={(e) => zoomTo(Number(e.target.value))} />
             <div className="reg-photo-actions">
-              <button type="button" className="reg-btn reg-btn-secondary" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save photo'}</button>
+              <button type="button" className="reg-btn reg-btn-secondary" disabled={busy} onClick={save}>{busy ? 'Saving…' : words.save}</button>
               <button type="button" className="reg-btn-link" onClick={() => setImage(null)}>Cancel</button>
             </div>
           </div>
@@ -115,7 +126,7 @@ export function PhotoField({ current, busy, jury, onSave }: { current?: Attachme
             aria-labelledby="photo-label" aria-describedby={`photo-hint${error ? ' photo-error' : ''}`}
             onChange={(e) => { const file = e.target.files?.[0]; if (file) choose(file); e.target.value = '' }} />
           {current
-            ? <><Check size={22} strokeWidth={2.6} aria-hidden="true" /><span><strong>Photo saved</strong>Choose another photo to replace it.</span></>
+            ? <><Check size={22} strokeWidth={2.6} aria-hidden="true" /><span><strong>{words.saved}</strong>Choose another photo to replace it.</span></>
             : <><Upload size={22} aria-hidden="true" /><span><strong>{reading ? 'Opening…' : 'Choose a photo'}</strong><span className="reg-drag-hint">or drag it here</span></span></>}
         </label>
       )}

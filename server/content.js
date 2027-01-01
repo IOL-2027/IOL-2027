@@ -16,7 +16,7 @@ export const GALLERY_ALBUMS = ['day-01', 'day-02', 'day-03', 'day-04', 'day-05',
 const MAX_EDGE = 2560
 const MIN_EDGE = 1000
 const THUMB_EDGE = 900
-const pictureUpload = multer({
+export const pictureUpload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 10 * 1024 * 1024, files: 2 },
   fileFilter: (_req, file, callback) => (file.mimetype === 'image/jpeg' ? callback(null, true) : callback(new HttpError(400, 'Upload the picture from the form, which saves it as a JPG.'))),
@@ -38,7 +38,7 @@ export function jpegSize(buffer) {
   return null
 }
 
-function checkPicture(file, { label, min = MIN_EDGE, max = MAX_EDGE }) {
+export function checkPicture(file, { label, min = MIN_EDGE, max = MAX_EDGE }) {
   const size = jpegSize(file?.buffer)
   if (!size) throw new HttpError(400, `${label}: the file is not a readable JPG. Choose the picture again.`)
   const long = Math.max(size.width, size.height)
@@ -50,24 +50,25 @@ function checkPicture(file, { label, min = MIN_EDGE, max = MAX_EDGE }) {
 const isDate = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value
 const bangkokToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' })
 
-function text(body, key, label, max, { required = false } = {}) {
+export function text(body, key, label, max, { required = false } = {}) {
   const value = body[key]
   if (value === undefined || value === null || value === '') {
     if (required) throw new HttpError(400, `${label}: fill this in.`)
     return null
   }
   if (typeof value !== 'string') throw new HttpError(400, `${label}: write it as text.`)
-  const trimmed = value.trim()
+  // A browser sends a form's line breaks as CR LF; they are kept, and counted, as one.
+  const trimmed = value.replace(/\r\n?/g, '\n').trim()
   if (required && !trimmed) throw new HttpError(400, `${label}: fill this in.`)
   if (trimmed.length > max) throw new HttpError(400, `${label}: at most ${max} characters.`)
   return trimmed || null
 }
 
 /** true/false from JSON, or "true"/"false" from a form. */
-const flag = (value, fallback) => (value === undefined ? fallback : value === true || value === 'true' || value === 'on')
+export const flag = (value, fallback) => (value === undefined ? fallback : value === true || value === 'true' || value === 'on')
 
 /** A link a slide may point to: a page on this site ("/registration") or a web address. */
-function cleanLink(value) {
+export function cleanLink(value) {
   if (!value) return null
   if (/^\/(?!\/)[^\s]*$/.test(value)) return value
   try {

@@ -607,7 +607,7 @@ check('…and only countries, not jury or volunteers', contest.json.countries.ev
 const juryTab = await jc.get('/api/admin/jury')
 const anna = juryTab.json?.jury?.find((j) => j.id === juror.id)
 check('the Jury coordinator sees each jury member with the observer they bring', juryTab.status === 200 && anna?.name === 'Anna Juror' && anna.observers.map((o) => o.name).join() === 'Jury Guest', JSON.stringify(anna))
-check('…with their contact details and travel, and nothing else about them', Object.keys(anna ?? {}).sort().join() === 'arrival,departure,email,id,name,observers,observersChosen,officialName,phone,registrationStatus,submittedAt'
+check('…with their contact details and travel, and nothing else about them', Object.keys(anna ?? {}).sort().join() === 'arrival,consent,departure,email,hasPhoto,id,memberId,name,observers,observersChosen,officialName,phone,registrationStatus,submittedAt,website'
   && Object.keys(anna.observers[0]).sort().join() === 'arrival,departure,email,id,name,officialName,phone' && anna.email === 'juror.one@iol2027.test', JSON.stringify(anna))
 check('…the phones and arrival as entered in the portal', anna.phone === '+66 81 234 5678' && anna.observers[0].phone === '+44 20 7946 0018'
   && anna.arrival?.date === '2027-07-22' && anna.arrival?.time === '14:20' && anna.departure === null && anna.observers[0].arrival === null, JSON.stringify([anna.phone, anna.observers[0], anna.arrival]))
@@ -864,6 +864,122 @@ check('check-in staff cannot change the gallery (403)', (await S.checkin.patch(`
 for (const item of [galleryPhoto, galleryVideo]) check(`the content editor removes a ${item.json.item.kind} (204)`, (await ed.req('DELETE', `/api/content/gallery/${item.json.item.id}`)).status === 204)
 check('a removed photo can no longer be loaded (404)', (await anon.req('GET', galleryPhoto.json.item.imageUrl, undefined, { header: false })).status === 404)
 check('results staff is no longer a role (400)', (await S.superadmin.post('/api/admin/accounts', { email: 'scorer@iol2027.web.app', fullName: 'Scorer', role: 'results_staff' })).status === 400)
+
+// --- the website's Jury and Volunteers pages (1 Jan 2027): people added from their registration, photo and all
+{
+  const pageOf = (name) => `/api/content/people/${name}`
+  const PAGE = pageOf('jury')
+  const shown = async (name = 'jury') => (await anon.get(`/api/site/people/${name}`)).json
+  const personForm = (fields, photo) => { const f = new FormData(); for (const [k, v] of Object.entries(fields)) f.append(k, v); if (photo) f.append('photo', new Blob([photo], { type: 'image/jpeg' }), 'p.jpg'); return f }
+  const addPerson = (who, fields, photo, name = 'jury') => who.post(pageOf(name), undefined, { form: personForm(fields, photo) })
+  const change = (who, id, fields, photo) => who.req('PATCH', `${PAGE}/${id}`, undefined, { form: personForm(fields, photo) })
+  const own = async (who, role) => (await who.c.get(`/api/registration/delegations/${who.id}`)).json.members.find((m) => m.role === role)
+  const consent = async (who, memberId, consents) => (await who.c.req('PUT', `/api/registration/delegations/${who.id}/consents`, { answers: [{ memberId, consents }] })).status
+  const upload = async (who, memberId, picture) => (await who.c.post(`/api/registration/members/${memberId}/photo`, undefined, { form: personForm({}, picture) })).status
+  const bytes = async (who, path) => { const res = await fetch(BASE + path, { headers: who.cookie ? { Cookie: who.cookie } : {} }); return { status: res.status, headers: res.headers, body: Buffer.from(await res.arrayBuffer()) } }
+  const same = (got, picture) => got.status === 200 && got.body.equals(Buffer.from(picture))
+
+  const nobody = await anon.get('/api/site/people/jury')
+  check('the Jury page starts with nobody and its built-in text, cached briefly, with no cookie', nobody.status === 200 && nobody.json.people.length === 0 && nobody.json.text === null && /public/.test(nobody.headers.get('cache-control') ?? '') && !nobody.headers.get('set-cookie'), nobody.text)
+  check('there is no public page of other people (404)', (await anon.get('/api/site/people/staff')).status === 404 && (await anon.get('/api/site/people/constructor')).status === 404 && (await S.superadmin.get(pageOf('staff'))).status === 404)
+  const viewer = (await login('viewer@iol2027.web.app')).c // the one from the start was signed out above
+  const opens = async (name, ...who) => (await Promise.all(who.map((key) => can(key === 'anon' ? anon : key === 'viewer' ? viewer : S[key], pageOf(name))))).join()
+  check('the content editor, registration, the Jury coordinator and a super admin keep the Jury page', await opens('jury', 'content', 'admin', 'jurycoord', 'superadmin') === '200,200,200,200')
+  check('…and nobody else', await opens('jury', 'finance', 'checkin', 'welfare', 'viewer', 'tl.thailand', 'anon') === '403,403,403,403,403,401', await opens('jury', 'finance', 'checkin', 'welfare', 'viewer', 'tl.thailand', 'anon'))
+  check('the Volunteers page is not the Jury coordinator’s (403)', await opens('volunteers', 'content', 'admin', 'superadmin', 'jurycoord', 'finance') === '200,200,200,403,403')
+
+  const annaSelf = await own(juror, 'jury'), benSelf = await own(juror2, 'jury'), caraSelf = await own(juror3, 'jury')
+  const unanswered = await addPerson(jc, { memberId: benSelf.id, name: 'Ben Juror' })
+  check('someone who has not answered the consent form cannot go on the website (409)', unanswered.status === 409 && /not answered the consent form/.test(unanswered.json?.error ?? ''), unanswered.text)
+  await consent(juror2, benSelf.id, false)
+  const declined = await addPerson(jc, { memberId: benSelf.id, name: 'Ben Juror' })
+  check('…nor someone who did not consent (409)', declined.status === 409 && /did not consent/.test(declined.json?.error ?? ''), declined.text)
+  await consent(juror, annaSelf.id, true)
+  const noPhotoYet = await addPerson(jc, { memberId: annaSelf.id, name: 'Anna Juror' })
+  check('…nor, with the button, someone without a photo (409)', noPhotoYet.status === 409 && /not uploaded a photo/.test(noPhotoYet.json?.error ?? ''), noPhotoYet.text)
+  const first = jpeg(800, 1000), second = jpeg(960, 1200), third = jpeg(880, 1100)
+  check('three jury members upload a photo', [await upload(juror, annaSelf.id, first), await upload(juror2, benSelf.id, second), await upload(juror3, caraSelf.id, third)].join() === '201,201,201')
+  const before = (await jc.get(PAGE)).json
+  check('the editor offers the one who consented and has a photo, and counts the others', before.ready.map((p) => p.name).join() === 'Anna Juror' && before.waiting.total === 2 && before.waiting.declined === 1 && before.waiting.noAnswer === 1 && before.people.length === 0, JSON.stringify(before))
+  const listed = (await jc.get('/api/admin/jury')).json
+  const inList = (who) => listed.jury.find((j) => j.id === who.id)
+  check('the Jury list says who has a photo and what they answered', inList(juror).hasPhoto && inList(juror).consent === true && inList(juror).memberId === annaSelf.id && inList(juror).website === null && inList(juror2).consent === false && inList(juror3).consent === null && listed.photos.join() === '3', JSON.stringify([inList(juror), listed.photos]))
+
+  const seen = await bytes(jc, `${PAGE}/registered/${annaSelf.id}/photo`)
+  check('staff see a jury member’s uploaded photo', same(seen, first) && !seen.headers.get('content-disposition') && /private/.test(seen.headers.get('cache-control') ?? ''), seen.status)
+  const kept = await bytes(jc, `${PAGE}/registered/${caraSelf.id}/photo?download=1`)
+  check('…and can download it, named after them', same(kept, third) && /attachment/.test(kept.headers.get('content-disposition') ?? '') && kept.headers.get('content-disposition').includes('Cara%20Juror.jpg'), kept.headers.get('content-disposition'))
+  check('the content editor sees only the photos of people who consented', same(await bytes(ed, `${PAGE}/registered/${annaSelf.id}/photo`), first) && (await bytes(ed, `${PAGE}/registered/${caraSelf.id}/photo`)).status === 404 && (await bytes(ed, `${PAGE}/registered/${benSelf.id}/photo`)).status === 404)
+  check('a volunteer’s photo is not reached through the Jury page (404)', (await bytes(jc, `${PAGE}/registered/${vSelf.id}/photo`)).status === 404)
+  check('nobody else reaches the photos', (await bytes(anon, `${PAGE}/registered/${annaSelf.id}/photo`)).status === 401 && (await bytes(tl, `${PAGE}/registered/${annaSelf.id}/photo`)).status === 403)
+
+  const zip = await bytes(jc, `${PAGE}/photos.zip`)
+  const zipNames = zip.body.toString('latin1')
+  check('all the photos download as one ZIP, each named after the person', zip.status === 200 && zip.headers.get('content-type') === 'application/zip' && zip.headers.get('content-disposition').includes('IOL2027-jury-photos.zip') && zipNames.startsWith('PK') && zipNames.includes('IOL 2027 jury photos/Anna Juror.jpg'), zip.headers.get('content-disposition'))
+  check('…with those who may not be published in folders that say so', zipNames.includes('Did not consent - do not publish/Ben Juror.jpg') && zipNames.includes('Consent form not answered yet/Cara Juror.jpg'))
+  const edZip = (await bytes(ed, `${PAGE}/photos.zip`)).body.toString('latin1')
+  check('…and the content editor’s ZIP holds only those who consented', edZip.includes('Anna Juror.jpg') && !edZip.includes('Ben Juror') && !edZip.includes('Cara Juror'))
+  check('a part that is not there is a 404', (await bytes(jc, `${PAGE}/photos.zip?part=2`)).status === 404)
+
+  check('a person needs a name (400)', (await addPerson(jc, { memberId: annaSelf.id, name: ' ' })).status === 400)
+  const added = await addPerson(jc, { memberId: annaSelf.id, name: 'Anna Juror', role: 'Jury member', country: 'Laos' })
+  const annaId = added.json?.person?.id
+  check('the Jury coordinator adds a jury member, and their photo comes along (201)', added.status === 201 && added.json.person.shown && added.json.person.photoUrl && added.json.person.newerPhoto === false && same(await bytes(jc, added.json.person.photoUrl), first), added.text)
+  check('the same person cannot be added twice (409)', (await addPerson(ed, { memberId: annaSelf.id, name: 'Anna' })).status === 409)
+  const onPage = (await shown()).people
+  check('the website shows their name, role, country and photo, and nothing else about them', onPage.length === 1 && Object.keys(onPage[0]).sort().join() === 'about,country,id,name,photoUrl,role' && onPage[0].name === 'Anna Juror' && onPage[0].role === 'Jury member' && onPage[0].country === 'Laos', JSON.stringify(onPage))
+  const publicPhoto = await bytes(new Client(), onPage[0].photoUrl)
+  check('anyone loads the photo, kept for an hour at most, with no cookie', same(publicPhoto, first) && publicPhoto.headers.get('content-type') === 'image/jpeg' && /max-age=3600/.test(publicPhoto.headers.get('cache-control') ?? '') && !publicPhoto.headers.get('set-cookie'), publicPhoto.headers.get('cache-control'))
+  check('the Jury list links to them on the website', (await jc.get('/api/admin/jury')).json.jury.find((j) => j.id === juror.id).website?.id === annaId)
+
+  check('a photo that is too small is refused (400)', /too small/.test((await addPerson(jc, { name: 'Small' }, jpeg(200, 250))).json?.error ?? ''))
+  const byHand = await addPerson(ed, { name: 'Dora Typed', role: 'Problem Committee', about: 'Line one.\nLine two.', place: '1' }, jpeg(800, 1000))
+  const doraId = byHand.json?.person?.id
+  check('the content editor types someone in by hand, in first place (201)', byHand.status === 201 && byHand.json.person.memberId === null && (await shown()).people.map((p) => p.name).join() === 'Dora Typed,Anna Juror', byHand.text)
+  check('someone without a photo can be typed in too', (await (async () => { const r = await addPerson(jc, { name: 'Eli Plain' }); const gone = await jc.req('DELETE', `${PAGE}/${r.json.person.id}`); return r.status === 201 && r.json.person.photoUrl === null && gone.status === 204 })()))
+  const order = await jc.put(`${PAGE}/order`, { ids: [annaId, doraId] })
+  check('the people can be put in a new order', order.status === 200 && (await shown()).people.map((p) => p.id).join() === [annaId, doraId].join())
+  check('an order that leaves someone out is refused (409)', (await jc.put(`${PAGE}/order`, { ids: [annaId] })).status === 409)
+  const edited = await change(jc, doraId, { name: 'Dora Typed', role: '', published: 'false' })
+  check('a person can be changed and hidden; what is not sent stays', edited.status === 200 && edited.json.person.role === null && edited.json.person.about === 'Line one.\nLine two.' && edited.json.person.published === false && edited.json.person.photoUrl, edited.text)
+  check('a hidden person is not on the website, nor their photo', !(await shown()).people.some((p) => p.id === doraId) && (await bytes(new Client(), `/api/site/people/jury/${doraId}/photo`)).status === 404)
+  check('…but the editor still shows both', same(await bytes(ed, edited.json.person.photoUrl), jpeg(800, 1000)))
+
+  check('a newer photo in the portal is offered, not taken by itself', await upload(juror, annaSelf.id, second) === 201 && (await jc.get(PAGE)).json.people.find((p) => p.id === annaId).newerPhoto === true && same(await bytes(new Client(), `/api/site/people/jury/${annaId}/photo`), first))
+  const newer = await change(jc, annaId, { photo: 'registration' })
+  check('…and comes over with one press', newer.status === 200 && newer.json.person.newerPhoto === false && newer.json.person.photoUrl !== added.json.person.photoUrl && newer.json.person.country === 'Laos' && same(await bytes(new Client(), `/api/site/people/jury/${annaId}/photo`), second), newer.text)
+  const ownChoice = await change(jc, annaId, {}, third)
+  check('staff can use a photo of their own instead', ownChoice.status === 200 && same(await bytes(new Client(), `/api/site/people/jury/${annaId}/photo`), third))
+
+  check('taking back the consent takes them off the website at once', await consent(juror, annaSelf.id, false) === 200 && (await shown()).people.length === 0 && (await bytes(new Client(), `/api/site/people/jury/${annaId}/photo`)).status === 404)
+  const blocked = (await jc.get(PAGE)).json.people.find((p) => p.id === annaId)
+  check('…and the editor says why', blocked.published === true && blocked.shown === false && blocked.blockedBy === 'no_consent', JSON.stringify(blocked))
+  check('…and the Jury list says they are not shown', (await jc.get('/api/admin/jury')).json.jury.find((j) => j.id === juror.id).website?.shown === false)
+  await consent(juror, annaSelf.id, true)
+  check('with the consent back, they are back', (await shown()).people.map((p) => p.name).join() === 'Anna Juror')
+
+  const words = { intro: 'Meet the people who mark the papers.', sections: [{ heading: 'What the jury does', body: 'They mark.\n\n- one\n- two', linkUrl: '/contact', linkLabel: 'Contact us' }, { heading: 'Two', body: 'Text' }] }
+  check('the page’s text can be changed', (await jc.put(`${PAGE}/text`, words)).status === 200)
+  const textNow = (await shown()).text
+  check('…and the website shows it', textNow?.intro === words.intro && textNow.sections.length === 2 && textNow.sections[0].linkLabel === 'Contact us' && textNow.sections[1].linkUrl === null, JSON.stringify(textNow))
+  const badText = async (body) => (await jc.put(`${PAGE}/text`, body)).status
+  check('text without an introduction, a section without a heading, a javascript: link and a ninth section are refused (400)', [await badText({ ...words, intro: '' }), await badText({ ...words, sections: [{ body: 'x' }] }), await badText({ ...words, sections: [{ heading: 'x', body: 'x', linkUrl: 'javascript:alert(1)' }] }), await badText({ ...words, sections: Array.from({ length: 9 }, () => ({ heading: 'x', body: 'x' })) }), await badText({ intro: 'x' })].join() === '400,400,400,400,400')
+  check('the original text comes back (204)', (await jc.req('DELETE', `${PAGE}/text`)).status === 204 && (await shown()).text === null)
+
+  const volunteerList = await S.admin.get('/api/admin/volunteers')
+  const vera = volunteerList.json?.volunteers?.find((v) => v.id === volunteer.id)
+  check('registration sees the volunteers who signed up, each with photo, consent and website', volunteerList.status === 200 && vera?.hasPhoto === true && vera.consent === true && vera.website === null && vera.email === 'volunteer.one@iol2027.test', JSON.stringify(vera))
+  check('the volunteers’ list is registration’s only (403)', [await can(jc, '/api/admin/volunteers'), await can(ed, '/api/admin/volunteers'), await can(S.finance, '/api/admin/volunteers')].join() === '403,403,403')
+  const onVolunteers = await addPerson(S.admin, { memberId: vSelf.id, name: vera.name }, null, 'volunteers')
+  check('a volunteer goes on the Volunteers page, not the Jury page', onVolunteers.status === 201 && (await shown('volunteers')).people.map((p) => p.name).join() === vera.name && !(await shown()).people.some((p) => p.name === vera.name), onVolunteers.text)
+  check('…and a jury member cannot be added there (404)', (await addPerson(S.admin, { memberId: caraSelf.id, name: 'Cara' }, null, 'volunteers')).status === 404)
+  check('someone on one page is not changed through the other (404)', (await S.admin.req('DELETE', `${PAGE}/${onVolunteers.json.person.id}`)).status === 404)
+
+  check('people are removed from the pages (204)', [(await jc.req('DELETE', `${PAGE}/${doraId}`)).status, (await jc.req('DELETE', `${PAGE}/${annaId}`)).status, (await S.admin.req('DELETE', `${pageOf('volunteers')}/${onVolunteers.json.person.id}`)).status].join() === '204,204,204')
+  check('someone removed is gone (404), and can be added again later', (await jc.req('DELETE', `${PAGE}/${annaId}`)).status === 404 && (await jc.get(PAGE)).json.ready.map((p) => p.name).join() === 'Anna Juror')
+  const logged = (await S.admin.get('/api/admin/audit')).text
+  check('the activity log has each step', ['site_person_added', 'site_person_changed', 'site_person_removed', 'site_people_reordered', 'site_page_text_changed', 'site_page_text_reset', 'photos_downloaded'].every((e) => logged.includes(e)), logged.slice(0, 300))
+}
 
 // --- the website's fee table is the portal's (24 Dec 2026)
 {
