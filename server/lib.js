@@ -116,8 +116,10 @@ export const requiredMemberColumns = {
     ['tshirt_size', 'T-shirt size'], ['polo_size', 'polo shirt size']],
   contestant: [['team_id', 'team assignment'], ['exam_language', 'individual contest language'], ['contest_access_needs', 'contest accessibility requirements']],
   team_leader: [['team_id', 'team assignment'], ['mobile_whatsapp', 'phone (WhatsApp)'], ['room_type_preference', 'single room']],
-  observer: [['mobile_whatsapp', 'phone (WhatsApp)'], ['room_type_preference', 'single room']],
-  jury: [['mobile_whatsapp', 'phone (WhatsApp)'], ['room_type_preference', 'single room']],
+  // No single room here for an observer, a jury member or a volunteer: it is answered in a step of its own (Team and
+  // observers, or Room, which since 1 Jan 2027 comes after Your details), and submitting checks that step.
+  observer: [['mobile_whatsapp', 'phone (WhatsApp)']],
+  jury: [['mobile_whatsapp', 'phone (WhatsApp)']],
   volunteer: [['mobile_whatsapp', 'phone (WhatsApp)']],
 }
 

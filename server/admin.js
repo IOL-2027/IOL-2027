@@ -5,7 +5,7 @@ import { HttpError, ROLES, filterMember, hashPassword, requireRole } from './aut
 import { buildInviteEmail, buildPaymentConfirmedEmail, buildPickupEmail, buildProofReturnedEmail, retryEmail, sendEmail } from './email.js'
 import { backProblem } from './badge-pdf.js'
 import { formatPhone } from './phone.js'
-import { sendBadgesIfSettled } from './badges.js'
+import { missingTravel, sendBadgesIfSettled } from './badges.js'
 import {
   calculateFees, cleanBadgeBack, cleanBadgeSettings, cleanEvent, cleanFees, cleanGuardianConsent, cleanInvoice, defaultFeeCategory, delegationFees, feeCategories,
   ageOn, dueDateFor, loadSettings, needsGuardianConsent, singleRoomCount,
@@ -60,14 +60,18 @@ const PAYMENT_STATUS = `CASE WHEN d.kind <> 'country' AND d.payment_status = 'aw
   AND NOT coalesce(d.single_rooms->'teamLeaders' @> 'true'::jsonb, false) THEN 'nothing_to_pay' ELSE d.payment_status END`
 
 // Travel for the lists and totals, by the rule the badges wait for (missingTravel in badges.js): complete once everyone
-// has a dated arrival and departure. A volunteer who submitted without any trip lives in or near Bangkok and needs none.
+// has a dated arrival and departure, or lives in Thailand (the user, 1 Jan 2027). A volunteer who submitted without any
+// trip before that was asked needs none either.
 const datedTrip = (direction) => `EXISTS (SELECT 1 FROM travel_record_people tp JOIN travel_records tr ON tr.id = tp.travel_record_id
   WHERE tp.member_id = m.id AND tr.direction = '${direction}' AND tr.local_date IS NOT NULL)`
 const TRAVEL_STATUS = `CASE
+  WHEN EXISTS (SELECT 1 FROM members m WHERE m.delegation_id = d.id)
+    AND NOT EXISTS (SELECT 1 FROM members m WHERE m.delegation_id = d.id AND NOT m.lives_in_thailand) THEN 'not_needed'
   WHEN NOT EXISTS (SELECT 1 FROM travel_records tr WHERE tr.delegation_id = d.id)
+    AND NOT EXISTS (SELECT 1 FROM members m WHERE m.delegation_id = d.id AND m.lives_in_thailand)
     THEN CASE WHEN d.kind = 'volunteer' AND d.registration_status NOT IN ('draft', 'cancelled') THEN 'not_needed' ELSE 'fill_later' END
   WHEN EXISTS (SELECT 1 FROM members m WHERE m.delegation_id = d.id)
-    AND NOT EXISTS (SELECT 1 FROM members m WHERE m.delegation_id = d.id AND NOT (${datedTrip('arrival')} AND ${datedTrip('departure')})) THEN 'complete'
+    AND NOT EXISTS (SELECT 1 FROM members m WHERE m.delegation_id = d.id AND NOT m.lives_in_thailand AND NOT (${datedTrip('arrival')} AND ${datedTrip('departure')})) THEN 'complete'
   ELSE 'in_progress' END`
 
 function stageOf(row) {
@@ -82,7 +86,7 @@ async function peopleRows() {
   const [settings, result] = await Promise.all([
     loadSettings(requireDb()),
     query(
-      `SELECT m.*, d.country_territory, d.payment_status, d.registration_status, t.name AS team_name, bc.status AS badge_status,
+      `SELECT m.*, d.country_territory, d.kind, d.payment_status, d.registration_status, t.name AS team_name, bc.status AS badge_status,
          (SELECT max(ce.scanned_at) FROM check_in_events ce WHERE ce.member_id = m.id AND ce.result = 'accepted') AS checked_in_at,
          EXISTS (SELECT 1 FROM attachments a WHERE a.member_id = m.id AND a.kind = 'guardian_consent') AS has_guardian_consent
        FROM members m JOIN delegations d ON d.id = m.delegation_id
@@ -140,13 +144,13 @@ const PEOPLE_PAGE = { jury: 'jury', volunteer: 'volunteers' }
 /**
  * The jury (meeting of 22 Dec 2026), and since 1 Jan 2027 the volunteers in the same way: each one who has signed up and,
  * for the jury, the observer they bring, with how to reach them (the user, 22 Dec 2026: email, WhatsApp phone, arrival and
- * departure), whether their photo is in, their consent answer, and whether they are on the website. No passports, dates
- * of birth, food or health notes, or payments.
+ * departure, or that they live in Thailand), whether their photo is in, their consent answer, and whether they are on the
+ * website. No passports, dates of birth, food or health notes, or payments.
  */
 async function signedUp(kind) {
   const [delegations, people, trips, onWebsite] = await Promise.all([
     query(`SELECT id, national_representative_name, team_leader_email, registration_status, submitted_at, number_of_observers FROM delegations WHERE kind = $1 AND registration_status <> 'cancelled' ORDER BY national_representative_name NULLS LAST, created_at`, [kind]),
-    query(`SELECT m.id, m.delegation_id, m.role, m.display_name, m.official_name, m.mobile_whatsapp, m.photo_consent, EXISTS (SELECT 1 FROM attachments a WHERE a.member_id = m.id AND a.kind = 'photo') AS has_photo
+    query(`SELECT m.id, m.delegation_id, m.role, m.display_name, m.official_name, m.mobile_whatsapp, m.photo_consent, m.lives_in_thailand, EXISTS (SELECT 1 FROM attachments a WHERE a.member_id = m.id AND a.kind = 'photo') AS has_photo
            FROM members m JOIN delegations d ON d.id = m.delegation_id WHERE d.kind = $1 AND m.role IN ($1, 'observer') ORDER BY m.created_at`, [kind]),
     query(`SELECT trp.member_id, tr.direction, tr.local_date, tr.local_time, tr.flight_service_number, tr.travel_point, tr.transport
            FROM travel_records tr JOIN travel_record_people trp ON trp.travel_record_id = tr.id JOIN delegations d ON d.id = tr.delegation_id WHERE d.kind = $1`, [kind]),
@@ -160,7 +164,7 @@ async function signedUp(kind) {
     const mine = people.rows.filter((m) => m.delegation_id === d.id)
     const self = mine.find((m) => m.role === kind)
     const person = (m, name, email) => ({
-      name, officialName: m?.official_name || null, email, phone: formatPhone(m?.mobile_whatsapp),
+      name, officialName: m?.official_name || null, email, phone: formatPhone(m?.mobile_whatsapp), livesInThailand: Boolean(m?.lives_in_thailand),
       arrival: m ? trip(m.id, 'arrival') : null, departure: m ? trip(m.id, 'departure') : null,
     })
     return {
@@ -192,6 +196,8 @@ const REAL_CODE = `country_territory NOT ILIKE '%(TEST)%'`
 async function sendInvite(invite, actorId) {
   if (invite.status !== 'active') throw new HttpError(409, 'Only active, unused codes can be sent.')
   if (!invite.contact_email) throw new HttpError(400, 'Add a contact email before sending.')
+  // The email is written to a country's contact. The jury's and the volunteers' codes go out with the organisers' own email.
+  if (invite.kind !== 'country') throw new HttpError(400, 'Only a country’s code is sent from here. Send the jury’s or the volunteers’ code with your own email.')
   const { subject, html } = buildInviteEmail({ countryTerritory: invite.country_territory, organisation: invite.accredited_organisation, code: invite.code, portalUrl })
   let emailSent = false
   try {
@@ -295,11 +301,12 @@ export function registerAdminRoutes(app, { signedIn }) {
       await insertAudit(client, { actorAccountId: req.user.id, delegationId: payment.delegation_id, eventType: 'payment_approved', entityType: 'payment', entityId: payment.id, details: { receiptNumber: payment.receipt_number } })
       return payment
     })
-    const d = (await query('SELECT country_territory, team_leader_email, national_representative_name, kind FROM delegations WHERE id = $1', [approved.delegation_id])).rows[0]
+    const d = (await query('SELECT country_territory, team_leader_email, national_representative_name, kind, registration_status FROM delegations WHERE id = $1', [approved.delegation_id])).rows[0]
     const { subject, html } = buildPaymentConfirmedEmail({
       countryTerritory: d.country_territory, fullName: d.national_representative_name, paymentReference: approved.payment_reference,
       amountPaid: approved.amount_due, currency: approved.currency || 'USD', receiptNumber: approved.receipt_number,
       travelUrl: `${portalUrl}/?step=travel`, paymentUrl: `${portalUrl}/?step=payment`, kind: d.kind,
+      travelComplete: !(await missingTravel(approved.delegation_id, { strict: true })).length, submitted: d.registration_status !== 'draft',
     })
     // Awaited so Cloud Run does not slow it down after the response. A failed send is kept and tried again later.
     await sendEmail({ pool: requireDb(), to: d.team_leader_email, subject, html, purpose: 'payment_confirmed', delegationId: approved.delegation_id, retry: true })
@@ -514,6 +521,8 @@ export function registerAdminRoutes(app, { signedIn }) {
     FROM members m JOIN delegations d ON d.id = m.delegation_id LEFT JOIN teams t ON t.id = m.team_id`
   const yesNo = (value) => (value === true ? 'yes' : value === false ? 'no' : '')
   const dietText = (row) => (row.diet ?? []).join('; ')
+  // Asked of jury members, their observers and volunteers only, so a country's people have no answer.
+  const livesHere = (row) => (row.kind === 'country' ? '' : yesNo(row.lives_in_thailand))
 
   const exportsByKind = {
     people: {
@@ -521,10 +530,10 @@ export function registerAdminRoutes(app, { signedIn }) {
         ['official_name', 'Official name'], ['id_document_text', 'ID document'], ['passport_name', 'Name on passport or ID card'], ['passport_number', 'Passport or ID card number'], ['passport_nationality', 'Nationality'],
         ['date_of_birth', 'Date of birth'], ['gender_for_room_allocation', 'Gender (rooming)'], ['exam_language', 'Individual contest language'], ['tshirt_size', 'T-shirt'],
         ['contest_access_text', 'Contest accessibility requirements'], ['contest_access_notes', 'Contest accessibility details'],
-        ['polo_size', 'Polo'], ['mobile_whatsapp', 'Phone (WhatsApp)'], ['email', 'Email'], ['single_room', 'Single room'], ['diet_text', 'Food'], ['food_allergy_notes', 'Food details'],
+        ['polo_size', 'Polo'], ['mobile_whatsapp', 'Phone (WhatsApp)'], ['email', 'Email'], ['lives_here', 'Lives in Thailand'], ['single_room', 'Single room'], ['diet_text', 'Food'], ['food_allergy_notes', 'Food details'],
         ['medical_accessibility_notes', 'Medical or accessibility'], ['photo_consent_text', 'Consents (signed form)'],
         ['needs_guardian_consent', 'Needs guardian consent'], ['has_guardian_consent', 'Guardian consent uploaded'], ['stage', 'Status'], ['missing_details', 'Missing details']],
-      rows: async () => (await peopleRows()).map((row) => ({ ...row, id_document_text: row.id_document === 'thai_id' ? 'Thai ID card' : 'Passport', single_room: singleRoom(row), diet_text: dietText(row), photo_consent_text: yesNo(row.photo_consent), contest_access_text: yesNo(row.contest_access_needs) })),
+      rows: async () => (await peopleRows()).map((row) => ({ ...row, id_document_text: row.id_document === 'thai_id' ? 'Thai ID card' : 'Passport', lives_here: livesHere(row), single_room: singleRoom(row), diet_text: dietText(row), photo_consent_text: yesNo(row.photo_consent), contest_access_text: yesNo(row.contest_access_needs) })),
     },
     // Names and progress only: what Finance and the check-in desk see in People.
     people_status: {
@@ -618,12 +627,12 @@ export function registerAdminRoutes(app, { signedIn }) {
     rooming: {
       columns: [['country_territory', 'Country'], ['display_name', 'Person'], ['role', 'Role'], ['team_name', 'Team'], ['gender_for_room_allocation', 'Gender (rooming)'],
         ['single_room', 'Single room'], ['under_20', 'Under 20 at the event'], ['welfare_note', 'Room and welfare requests (country)'],
-        ['arrival_date', 'Arrives'], ['departure_date', 'Leaves']],
+        ['arrival_date', 'Arrives'], ['departure_date', 'Leaves'], ['lives_here', 'Lives in Thailand']],
       rows: async () => {
         const { guardianConsent } = await loadSettings(requireDb())
         // Only people who need a room: a volunteer who said they do not is left out. Minors under Thai law are under 20.
         return (await query(`${peopleBase} WHERE d.needs_accommodation IS NOT FALSE ORDER BY d.country_territory, ${memberOrder}, m.gender_for_room_allocation, m.display_name`)).rows.map((row) => ({
-          ...row, single_room: singleRoom(row),
+          ...row, single_room: singleRoom(row), lives_here: livesHere(row),
           under_20: row.date_of_birth ? (ageOn(row.date_of_birth, guardianConsent.referenceDate) < 20 ? 'yes' : 'no') : '',
         }))
       },
@@ -647,11 +656,11 @@ export function registerAdminRoutes(app, { signedIn }) {
     // One row per person, each observer after their jury member, for the Jury coordinator (meeting of 22 Dec 2026).
     jury: {
       columns: [['name', 'Name'], ['role', 'Role'], ['with', 'Comes with'], ['official_name', 'Official name'], ['email', 'Email'], ['phone', 'Phone (WhatsApp)'],
-        ['arrival_date', 'Arrival date'], ['arrival_time', 'Arrival time'], ['arrival_flight', 'Arrival flight'], ['departure_date', 'Departure date'],
+        ['lives_here', 'Lives in Thailand'], ['arrival_date', 'Arrival date'], ['arrival_time', 'Arrival time'], ['arrival_flight', 'Arrival flight'], ['departure_date', 'Departure date'],
         ['departure_time', 'Departure time'], ['departure_flight', 'Departure flight'], ['registration_status', 'Registration']],
       rows: async () => (await signedUp('jury')).flatMap((j) => {
         const row = (p, role, withName) => ({
-          name: p.name ?? '', role, with: withName, official_name: p.officialName ?? '', email: p.email ?? '', phone: p.phone ?? '', registration_status: j.registrationStatus,
+          name: p.name ?? '', role, with: withName, official_name: p.officialName ?? '', email: p.email ?? '', phone: p.phone ?? '', lives_here: yesNo(p.livesInThailand), registration_status: j.registrationStatus,
           arrival_date: p.arrival?.date ?? '', arrival_time: p.arrival?.time ?? '', arrival_flight: p.arrival?.flight ?? '',
           departure_date: p.departure?.date ?? '', departure_time: p.departure?.time ?? '', departure_flight: p.departure?.flight ?? '',
         })
@@ -695,7 +704,7 @@ export function registerAdminRoutes(app, { signedIn }) {
     const [result, count] = await Promise.all([
       query(
         `SELECT e.id, e.event_type, e.entity_type, e.entity_id, e.details, e.created_at, e.delegation_id,
-           a.full_name AS actor_name, a.email AS actor_email, a.role AS actor_role, d.country_territory
+           a.full_name AS actor_name, COALESCE(a.username, a.email) AS actor_email, a.role AS actor_role, d.country_territory
          FROM audit_events e LEFT JOIN accounts a ON a.id = e.actor_account_id LEFT JOIN delegations d ON d.id = e.delegation_id
          ${filters} ORDER BY e.created_at DESC LIMIT $3 OFFSET $4`,
         [delegationId, eventType, limit, offset],
@@ -885,7 +894,8 @@ export function registerAdminRoutes(app, { signedIn }) {
   /* Accounts ------------------------------------------------------- */
 
   app.get('/api/admin/accounts', ...signedIn, requireRole('super_admin'), asyncHandler(async (_req, res) => {
-    const result = await query('SELECT id, email, full_name, role, email_verified_at, last_login_at, disabled_at, created_at FROM accounts ORDER BY role, email')
+    // The organising team's shared accounts sign in with a username and have no mailbox: that name stands for them here.
+    const result = await query('SELECT id, username, COALESCE(username, email) AS email, full_name, role, email_verified_at, last_login_at, disabled_at, created_at FROM accounts ORDER BY role, email')
     res.json({ accounts: camelizeRows(result.rows), roles: ROLES, staffRoles: STAFF_ROLES })
   }))
 
@@ -908,15 +918,16 @@ export function registerAdminRoutes(app, { signedIn }) {
   }))
 
   app.post('/api/admin/accounts/:accountId/setup-code', ...signedIn, requireRole('super_admin'), asyncHandler(async (req, res) => {
-    const account = (await query('SELECT id, email, full_name, disabled_at FROM accounts WHERE id = $1', [req.params.accountId])).rows[0]
+    const account = (await query('SELECT id, email, username, full_name, disabled_at FROM accounts WHERE id = $1', [req.params.accountId])).rows[0]
     if (!account) throw new HttpError(404, 'Account not found.')
+    if (account.username) throw new HttpError(409, 'This account signs in with a username and has no mailbox, so a code cannot be emailed to it.')
     if (account.disabled_at) throw new HttpError(409, 'Enable the account first.')
     res.status(201).json(await issuePasswordCode({ id: account.id, email: account.email, fullName: account.full_name }, { setup: true }))
   }))
 
   app.patch('/api/admin/accounts/:accountId', ...signedIn, requireRole('super_admin'), asyncHandler(async (req, res) => {
     if (req.params.accountId === req.user.id) throw new HttpError(400, 'You cannot change your own role or disable your own account.')
-    const account = (await query('SELECT id, email, role, disabled_at FROM accounts WHERE id = $1', [req.params.accountId])).rows[0]
+    const account = (await query('SELECT id, COALESCE(username, email) AS email, role, disabled_at FROM accounts WHERE id = $1', [req.params.accountId])).rows[0]
     if (!account) throw new HttpError(404, 'Account not found.')
     const role = req.body.role ?? account.role
     if (!ROLES.includes(role)) throw new HttpError(400, 'Unknown role.')
@@ -924,7 +935,7 @@ export function registerAdminRoutes(app, { signedIn }) {
     const disabled = 'disabled' in req.body ? Boolean(req.body.disabled) : Boolean(account.disabled_at)
     const result = await query(
       `UPDATE accounts SET role = $1, disabled_at = CASE WHEN $2 THEN COALESCE(disabled_at, now()) ELSE NULL END, updated_at = now()
-       WHERE id = $3 RETURNING id, email, role, disabled_at`,
+       WHERE id = $3 RETURNING id, username, COALESCE(username, email) AS email, role, disabled_at`,
       [role, disabled, account.id],
     )
     // New permissions apply straight away: the person signs in again.

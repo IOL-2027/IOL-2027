@@ -1,9 +1,9 @@
 // Creates (or recreates) the test accounts and test delegations listed in docs/ROLES.md.
-// Only rows belonging to @iol2027.test and @iol2027.web.app (staff) accounts and TEST invite codes are touched.
+// Only rows belonging to @iol2027.test accounts, the staff accounts below and TEST invite codes are touched.
 // usage: TEST_ACCOUNT_PASSWORD=... npm run db:seed-test
 import 'dotenv/config'
 import pg from 'pg'
-import { checkPasswordRules, hashPassword } from './auth.js'
+import { STAFF_DOMAIN, checkPasswordRules, hashPassword } from './auth.js'
 import { addTestCountryCodes, addTestLogins } from './test-country-codes.js'
 
 const password = process.env.TEST_ACCOUNT_PASSWORD
@@ -14,15 +14,16 @@ checkPasswordRules(password)
 const db = new pg.Client({ connectionString: process.env.DATABASE_URL })
 await db.connect()
 
+// They sign in with this username (the user, 1 Jan 2027), not with an email address.
 const staff = [
-  ['admin@iol2027.web.app', 'Registration Admin', 'registration_admin'],
-  ['finance@iol2027.web.app', 'Finance Admin', 'finance_admin'],
-  ['checkin@iol2027.web.app', 'Check-in Staff', 'checkin_staff'],
-  ['welfare@iol2027.web.app', 'Welfare Staff', 'welfare_staff'],
-  ['content@iol2027.web.app', 'Content Editor', 'content_editor'],
-  ['viewer@iol2027.web.app', 'Viewer', 'viewer'],
-  ['superadmin@iol2027.web.app', 'Super Admin', 'super_admin'],
-  ['jurycoord@iol2027.web.app', 'Jury Coordinator', 'jury_coordinator'],
+  ['admin', 'Registration Admin', 'registration_admin'],
+  ['finance', 'Finance Admin', 'finance_admin'],
+  ['checkin', 'Check-in Staff', 'checkin_staff'],
+  ['welfare', 'Welfare Staff', 'welfare_staff'],
+  ['content', 'Content Editor', 'content_editor'],
+  ['viewer', 'Viewer', 'viewer'],
+  ['superadmin', 'Super Admin', 'super_admin'],
+  ['jurycoord', 'Jury Coordinator', 'jury_coordinator'],
 ]
 
 const delegations = [
@@ -58,11 +59,11 @@ const hash = hashPassword(password)
 try {
   await db.query('BEGIN')
   // Remove previous test data: delegations first (members cascade), then accounts, then codes. Test accounts are
-  // @iol2027.test addresses, the staff ones at @iol2027.web.app, the demo address, and anyone who signed up with a test code (e.g. the demo pointed at a
+  // @iol2027.test addresses, the staff usernames, the demo address, and anyone who signed up with a test code (e.g. the demo pointed at a
   // real inbox on an earlier run, or someone trying the sign-up with IOL2027-TST-0001).
   const testCodes = `code LIKE 'IOL2027-%-TEST' OR code LIKE 'IOL2027-TST-%' OR country_territory LIKE '%(TEST)'`
   const testAccounts = (await db.query(
-    `SELECT id FROM accounts WHERE email LIKE '%@iol2027.test' OR email LIKE '%@iol2027.web.app' OR email = $1 OR id IN (SELECT used_by_account_id FROM invite_codes WHERE ${testCodes})
+    `SELECT id FROM accounts WHERE email LIKE '%@iol2027.test' OR username IS NOT NULL OR email = $1 OR id IN (SELECT used_by_account_id FROM invite_codes WHERE ${testCodes})
        OR id IN (SELECT account_id FROM delegations WHERE invite_code_id IN (SELECT id FROM invite_codes WHERE ${testCodes}))`,
     [demo.email],
   )).rows.map((row) => row.id)
@@ -70,8 +71,8 @@ try {
   await db.query('DELETE FROM accounts WHERE id = ANY($1)', [testAccounts])
   await db.query(`DELETE FROM invite_codes WHERE ${testCodes}`)
 
-  for (const [email, name, role] of staff) {
-    await db.query(`INSERT INTO accounts (email, full_name, password_hash, role, email_verified_at) VALUES ($1, $2, $3, $4, now())`, [email, name, hash, role])
+  for (const [username, name, role] of staff) {
+    await db.query(`INSERT INTO accounts (username, email, full_name, password_hash, role, email_verified_at) VALUES ($1, $2, $3, $4, $5, now())`, [username, `${username}@${STAFF_DOMAIN}`, name, hash, role])
   }
 
   for (const d of delegations) {
@@ -159,8 +160,8 @@ try {
   )).rows[0]
   await db.query(`INSERT INTO teams (delegation_id, name, code, status) VALUES ($1, 'Demoland A', 'DEM-A', 'draft')`, [demoDelegation.id])
   await db.query('COMMIT')
-  const count = (await db.query(`SELECT count(*)::int AS n FROM accounts WHERE email LIKE '%@iol2027.test' OR email LIKE '%@iol2027.web.app'`)).rows[0].n
-  console.log(`test data ready: ${count} test accounts (staff at @iol2027.web.app, the rest at @iol2027.test), 3 delegations (demo leader ${demo.email}), 2 unused invite codes, the reusable IOL2027-TST-LOOP and IOL2027-REV-0001 to -0008, 23 country codes (IOL2027-THA-TEST and so on), 3 signed-up representatives (bulgaria@, hungary@ and argentina@iol2027.test), and the shared IOL2027-JUR-TEST and IOL2027-VOL-TEST`)
+  const count = (await db.query(`SELECT count(*)::int AS n FROM accounts WHERE email LIKE '%@iol2027.test' OR username IS NOT NULL`)).rows[0].n
+  console.log(`test data ready: ${count} test accounts (staff by username, the rest at @iol2027.test), 3 delegations (demo leader ${demo.email}), 2 unused invite codes, the reusable IOL2027-TST-LOOP and IOL2027-REV-0001 to -0008, 23 country codes (IOL2027-THA-TEST and so on), 3 signed-up representatives (bulgaria@, hungary@ and argentina@iol2027.test), and the shared IOL2027-JUR-TEST and IOL2027-VOL-TEST`)
 } catch (error) {
   await db.query('ROLLBACK')
   throw error

@@ -19,7 +19,7 @@ import { badgeQrDataUrl, findBadge, issueBadge, missingTravel, sendBadgesIfSettl
 import {
   DELEGATION_ADMINS, DELEGATION_READERS, HttpError,
   checkPasswordRules, createSession, destroySession, filterMember, hashPassword, loginBlocked, recordLogin, recordWrongCode,
-  requireAuth, requireRequestHeader, requireRole, requireVerified, sessionMiddleware, verifyPassword, wrongCodesBlocked,
+  requireAuth, requireRequestHeader, requireRole, requireVerified, sessionMiddleware, signInAddress, verifyPassword, wrongCodesBlocked,
 } from './auth.js'
 import { cleanPhone } from './phone.js'
 import { checkPassportNumber, checkThaiId, cleanNationality } from './identity.js'
@@ -264,14 +264,16 @@ app.get('/api/auth/me', asyncHandler(async (req, res) => {
 }))
 
 app.post('/api/auth/login', asyncHandler(async (req, res) => {
-  const email = requiredString(req.body.email, 'Email').toLowerCase()
+  // An email address, or the username of one of the organising team's accounts.
+  const typed = requiredString(req.body.email, 'Email').toLowerCase()
+  const email = await signInAddress(requireDb(), typed)
   const password = typeof req.body.password === 'string' ? req.body.password : ''
   if (await loginBlocked(requireDb(), email)) throw new HttpError(429, 'Too many failed attempts. Try again in 15 minutes, or reset your password.')
   const result = await query('SELECT id, password_hash, disabled_at FROM accounts WHERE lower(email) = $1', [email])
   const account = result.rows[0]
   const ok = Boolean(account && !account.disabled_at && verifyPassword(password, account.password_hash))
   await recordLogin(requireDb(), email, req.ip, ok)
-  if (!ok) throw new HttpError(401, 'That email and password do not match an account.')
+  if (!ok) throw new HttpError(401, `That ${typed.includes('@') ? 'email' : 'username'} and password do not match an account.`)
   await createSession(requireDb(), req, res, account.id)
   res.json(await currentUserPayload(await userById(account.id)))
 }))
@@ -530,7 +532,9 @@ app.patch('/api/registration/delegations/:delegationId', ...signedIn, delegation
   if ('needsAccommodation' in body && typeof body.needsAccommodation !== 'boolean') throw new HttpError(400, 'Say whether you need a hotel room.')
   // Team and observers sets the amount paid, so it is locked once the proof of payment is in (admins can still change it).
   if (['numberOfTeams', 'numberOfObservers', 'observerTeams', 'singleRooms'].some((key) => key in body) && !DELEGATION_ADMINS.includes(req.user.role) && await proofIsIn(requireDb(), req.params.delegationId)) {
-    throw new HttpError(409, 'Your proof of payment has been uploaded, so Team and observers is locked: it sets the amount you paid. Email the organisers to change it.')
+    throw new HttpError(409, country
+      ? 'Your proof of payment has been uploaded, so Team and observers is locked: it sets the amount you paid. Email the organisers to change it.'
+      : 'Your proof of payment has been uploaded, so your room and observer choices are locked: they set the amount you paid. Email the organisers to change them.')
   }
   // Once submitted, what sets the fees is locked too: a jury member or volunteer with nothing to pay submits without a
   // proof, and a single room or an observer added afterwards would owe money nobody invoiced (recheck of 30 Nov 2026).
@@ -639,6 +643,9 @@ app.patch('/api/registration/delegations/:delegationId', ...signedIn, delegation
     needsAccommodation: 'needs_accommodation',
   }
   const delegation = await withTransaction(async (client) => {
+    // A jury member who adds an observer after their own consent form went out: the forms go once more, both of them,
+    // when the observer's details are in.
+    if (!country && (body.numberOfObservers ?? 0) > (current.number_of_observers ?? 0)) await client.query('UPDATE delegations SET consent_forms_emailed_at = NULL WHERE id = $1', [req.params.delegationId])
     const { sets, values } = buildUpdate(body, fieldMap)
     values.push(req.params.delegationId)
     const result = await client.query(`UPDATE delegations SET ${sets.join(', ')} WHERE id = $${values.length} RETURNING *`, values)
@@ -715,7 +722,7 @@ app.put('/api/registration/delegations/:delegationId/invoice', ...signedIn, dele
     // The amount comes from the first step (teams, observers, single rooms), so it is saved first (feedback of 17 Dec
     // 2026): an invoice made before it charged for answers never given, and sending the proof then locked them.
     if (!DELEGATION_ADMINS.includes(req.user.role) && !(delegation?.completed_steps ?? []).includes('setup')) {
-      throw new HttpError(409, `Save ${(delegation?.kind ?? 'country') === 'country' ? 'Team and observers' : 'Name and room'} first: the amount on the invoice depends on it.`)
+      throw new HttpError(409, `Save ${(delegation?.kind ?? 'country') === 'country' ? 'Team and observers' : 'Room'} first: the amount on the invoice depends on it.`)
     }
     const fees = delegationFees(settings.fees, delegation)
     const invoices = cleanInvoices(req.body, fees.total)
@@ -901,7 +908,10 @@ async function syncTeamLeaders(db, delegation, names, was = null) {
   }
 }
 
-/** A jury member's or volunteer's own record in People, named from their setup step, with the account's email. */
+/**
+ * A jury member's or volunteer's own record, with the account's email. Since 1 Jan 2027 it is made when Your details is
+ * first saved (POST members); pages from before then send the name with the first step, which makes or renames it here.
+ */
 async function syncSelf(db, delegation, name, was = null) {
   const self = (await db.query('SELECT * FROM members WHERE delegation_id = $1 AND role = $2 ORDER BY created_at LIMIT 1', [delegation.id, delegation.kind])).rows[0]
   if (self) await renameMember(db, self, name, delegation.team_leader_email, self.team_id, was)
@@ -913,6 +923,23 @@ async function syncSelf(db, delegation, name, was = null) {
   }
 }
 
+/** Their registration and account go by the name in Your details: emails and the page header greet them by it. */
+async function syncOwnName(db, delegationId) {
+  await db.query(
+    `WITH own AS (
+       SELECT d.id, d.account_id, m.display_name FROM delegations d JOIN members m ON m.delegation_id = d.id AND m.role = d.kind
+       WHERE d.id = $1 ORDER BY m.created_at LIMIT 1
+     ), named AS (
+       UPDATE delegations d SET national_representative_name = own.display_name, updated_at = now() FROM own
+       WHERE d.id = own.id AND d.national_representative_name IS DISTINCT FROM own.display_name
+     )
+     UPDATE accounts a SET full_name = own.display_name, updated_at = now() FROM own WHERE a.id = own.account_id AND a.full_name IS DISTINCT FROM own.display_name`,
+    [delegationId],
+  )
+}
+
+const OWN_RECORD_EXISTS = 'Your details are saved already. Reload the page to see them.'
+
 /**
  * People must match Team and observers, which set the fees (IOL Board, 16 Nov 2026): four contestants and one Team
  * Leader for each team, and the observers chosen there. Team Leaders are added here, after the payment (IOL Board, 21
@@ -920,21 +947,31 @@ async function syncSelf(db, delegation, name, was = null) {
  * are for the national representative.
  */
 async function checkPlace(req, delegationId, role, teamId, memberId = null) {
-  if (isAdmin(req)) return
   const d = (await query('SELECT number_of_teams, number_of_observers, kind FROM delegations WHERE id = $1', [delegationId])).rows[0]
   const others = (await query('SELECT role, team_id FROM members WHERE delegation_id = $1 AND id IS DISTINCT FROM $2', [delegationId, memberId])).rows
   const count = (test) => others.filter(test).length
+  // Someone registering themselves has one record of their own, made when Your details is first saved. Staff cannot make
+  // a second one either, nor one in a country's delegation.
+  if (role === 'jury' || role === 'volunteer') {
+    if (d.kind !== role) throw new HttpError(400, `Only a ${role === 'jury' ? 'jury member' : 'volunteer'} registering themselves has this record.`)
+    if (count((m) => m.role === role)) throw new HttpError(409, OWN_RECORD_EXISTS)
+  }
+  if (isAdmin(req)) return
   if (role === 'team_leader') {
     if (d.kind !== 'country') throw new HttpError(400, 'Only country delegations have Team Leaders.')
     if (!teamId) throw new HttpError(400, 'Choose the team this Team Leader leads.')
     if (count((m) => m.role === 'team_leader' && m.team_id === teamId)) throw new HttpError(400, 'That team already has its Team Leader: each team has one. Choose the other team, or change the one already there.')
   }
-  if (role === 'jury' || role === 'volunteer') throw new HttpError(400, 'This record is made from your own details in the first step.')
   if (role === 'contestant') {
     if (d.kind !== 'country') throw new HttpError(400, 'Only country delegations bring contestants.')
     const places = 4 * d.number_of_teams
     if (count((m) => m.role === 'contestant') >= places) throw new HttpError(400, `Your ${d.number_of_teams === 1 ? 'team has' : 'two teams have'} ${places} contestant places, and all are taken.`)
     if (teamId && count((m) => m.role === 'contestant' && m.team_id === teamId) >= 4) throw new HttpError(400, d.number_of_teams === 1 ? 'Your team already has its four contestants.' : 'That team already has its four contestants. Put this contestant in your other team, or move someone out of that team first.')
+  }
+  if (role === 'observer' && d.kind !== 'country' && count((m) => m.role === 'observer') >= d.number_of_observers) {
+    throw new HttpError(400, d.number_of_observers
+      ? 'Your observer is saved already: a jury member brings one. To bring another, email the organisers.'
+      : 'Tick “I am bringing an observer” in Your details first.')
   }
   if (role === 'observer' && count((m) => m.role === 'observer') >= d.number_of_observers) {
     throw new HttpError(400, d.number_of_observers
@@ -1091,6 +1128,9 @@ app.post('/api/registration/delegations/:delegationId/members', ...signedIn, del
   delete body.roomTypePreference // set from Team and observers (syncSingleRooms)
   await checkTeamBelongs(body.teamId, req.params.delegationId)
   await checkPlace(req, req.params.delegationId, body.role, body.teamId)
+  // Their own record carries the address they sign in with.
+  const own = ['jury', 'volunteer'].includes(body.role)
+  if (own) body.email = (await query('SELECT team_leader_email FROM delegations WHERE id = $1', [req.params.delegationId])).rows[0].team_leader_email
   await checkLanguageOpen(req, Boolean(optionalString(body.examLanguage)))
   if ('diet' in body) body.diet = cleanDiet(body.diet)
   cleanMemberFields(body)
@@ -1105,10 +1145,13 @@ app.post('/api/registration/delegations/:delegationId/members', ...signedIn, del
   const columns = ['delegation_id', ...entries.map(([, column]) => column)]
   const values = [req.params.delegationId, ...entries.map(([key]) => (body[key] === '' ? null : body[key]))]
   const result = await query(
-    `INSERT INTO members (${columns.join(', ')}) VALUES (${columns.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING *`,
+    `INSERT INTO members (${columns.join(', ')}) VALUES (${columns.map((_, i) => `$${i + 1}`).join(', ')})
+     ${own ? `ON CONFLICT (delegation_id) WHERE role IN ('jury', 'volunteer') DO NOTHING` : ''} RETURNING *`,
     values,
   )
+  if (!result.rowCount) throw new HttpError(409, OWN_RECORD_EXISTS) // saved twice at the same moment
   await syncSingleRooms(requireDb(), req.params.delegationId)
+  if (own) await syncOwnName(requireDb(), req.params.delegationId)
   await insertAudit(requireDb(), { actorAccountId: req.user.id, delegationId: req.params.delegationId, eventType: 'member_added', entityType: 'member', entityId: result.rows[0].id })
   await consentFormsWhenReady(req.params.delegationId)
   res.status(201).json({ member: camelizeRow((await query('SELECT * FROM members WHERE id = $1', [result.rows[0].id])).rows[0]) })
@@ -1123,8 +1166,9 @@ app.patch('/api/registration/members/:memberId', ...signedIn, childAccess('membe
     'SELECT m.role, m.team_id, m.exam_language, m.id_document, m.passport_number, m.email, m.date_of_birth, d.team_leader_email FROM members m JOIN delegations d ON d.id = m.delegation_id WHERE m.id = $1',
     [req.params.memberId],
   )).rows[0]
-  // The national representative's own Team Leader record, and a jury member's or volunteer's own record, come from the
-  // first step: their role and team are set there. Other Team Leaders are added in People (21 Dec 2026) and change here.
+  // The national representative's own Team Leader record comes from Team and observers, which sets their role and team;
+  // a jury member's or volunteer's own record is always theirs. Other Team Leaders are added in People (21 Dec 2026) and
+  // change here.
   const fromSetup = isOwnLeader(before, before.team_leader_email) || ['jury', 'volunteer'].includes(before.role)
   if (fromSetup && !isAdmin(req)) {
     if (body.role && normalizeRole(body.role) !== before.role) throw new HttpError(400, before.role === 'team_leader' ? 'You lead this team, as chosen in Team and observers. Change it there.' : 'Your own record stays as it is.')
@@ -1143,12 +1187,15 @@ app.patch('/api/registration/members/:memberId', ...signedIn, childAccess('membe
   cleanMemberFields(body)
   cleanIdDocument(body, before)
   checkPrintedNames(body)
+  // Everyone keeps a name, whatever else is cleared.
+  if ('displayName' in body) body.displayName = requiredString(optionalString(body.displayName) ?? body.officialName, 'Official name')
   if ('dateOfBirth' in body || role !== before.role) checkAge(role, 'dateOfBirth' in body ? body.dateOfBirth : before.date_of_birth)
   if ('photoConsent' in body && body.photoConsent !== null && typeof body.photoConsent !== 'boolean') throw new HttpError(400, 'Answer yes or no to photo and video consent.')
   const { sets, values } = buildUpdate(body, memberFields)
   values.push(req.params.memberId)
   await query(`UPDATE members SET ${sets.join(', ')} WHERE id = $${values.length}`, values)
   if (body.role) await syncSingleRooms(requireDb(), req.delegationId)
+  if (['jury', 'volunteer'].includes(role)) await syncOwnName(requireDb(), req.delegationId)
   await insertAudit(requireDb(), { actorAccountId: req.user.id, delegationId: req.delegationId, eventType: 'member_updated', entityType: 'member', entityId: req.params.memberId, details: { fields: Object.keys(req.body) } })
   await consentFormsWhenReady(req.delegationId)
   res.json({ member: camelizeRow((await query('SELECT * FROM members WHERE id = $1', [req.params.memberId])).rows[0]) })
@@ -1287,7 +1334,9 @@ async function consentAttachments(delegationId) {
 
 async function emailConsentForms(delegationId, again = false) {
   const { d, people, attachments } = await consentAttachments(delegationId)
-  if (!people.length) throw new HttpError(409, 'Enter everyone’s date of birth in People first: it decides which form each person signs.')
+  if (!people.length) throw new HttpError(409, d.kind === 'country'
+    ? 'Enter everyone’s date of birth in People first: it decides which form each person signs.'
+    : 'Enter your date of birth in Your details first: the form is filled in from there.')
   if (again) await query('UPDATE delegations SET consent_forms_emailed_at = now() WHERE id = $1', [delegationId])
   await sendEmail({
     pool: requireDb(), to: d.team_leader_email, purpose: again ? 'consent_forms_again' : 'consent_forms', delegationId, retry: true, attachments,
@@ -1429,6 +1478,14 @@ async function setTripPeople(db, travelRecordId, delegationId, peopleIds) {
     if (!own.rowCount) throw new HttpError(400, 'A person on this trip belongs to another delegation.')
     await db.query('INSERT INTO travel_record_people (travel_record_id, member_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [travelRecordId, memberId])
   }
+  // Someone on a trip is travelling, whatever was ticked before.
+  await db.query('UPDATE members SET lives_in_thailand = false, updated_at = now() WHERE id = ANY($1) AND lives_in_thailand', [peopleIds])
+}
+
+/** After the travel deadline only the organisers change how someone travels. */
+async function requireTravelOpen(req, event) {
+  const { travelDeadline } = event ?? (await loadSettings(requireDb())).event
+  if (!isAdmin(req) && pastDay(travelDeadline)) throw new HttpError(409, `Travel details could be changed until ${longDate(travelDeadline)}. To change a flight now, email the organisers.`)
 }
 
 /**
@@ -1437,7 +1494,7 @@ async function setTripPeople(db, travelRecordId, delegationId, peopleIds) {
  */
 async function checkTrip(req, body, existing = null) {
   const { event } = await loadSettings(requireDb())
-  if (!isAdmin(req) && pastDay(event.travelDeadline)) throw new HttpError(409, `Travel details could be changed until ${longDate(event.travelDeadline)}. To change a flight now, email the organisers.`)
+  await requireTravelOpen(req, event)
   const transport = body.transport ?? existing?.transport ?? 'organisers'
   if (!['organisers', 'own'].includes(transport)) throw new HttpError(400, 'Choose airport pickup, or your own way to the hotel.')
   const point = 'travelPoint' in body ? optionalString(body.travelPoint) : existing?.travel_point
@@ -1515,11 +1572,34 @@ app.patch('/api/registration/travel/:travelRecordId', ...signedIn, childAccess('
 
 // A trip added by mistake, or a flight that was cancelled.
 app.delete('/api/registration/travel/:travelRecordId', ...signedIn, childAccess('travel', 'travelRecordId'), asyncHandler(async (req, res) => {
-  const { event } = await loadSettings(requireDb())
-  if (!isAdmin(req) && pastDay(event.travelDeadline)) throw new HttpError(409, `Travel details could be changed until ${longDate(event.travelDeadline)}. To change a flight now, email the organisers.`)
+  await requireTravelOpen(req)
   await query('DELETE FROM travel_records WHERE id = $1', [req.params.travelRecordId])
   await insertAudit(requireDb(), { actorAccountId: req.user.id, delegationId: req.delegationId, eventType: 'travel_removed', entityType: 'travel_record', entityId: req.params.travelRecordId })
   res.status(204).end()
+}))
+
+// "I currently live in Thailand" (the user, 1 Jan 2027), asked of a jury member, their observer and a volunteer. The
+// organisers' pickup is from the airport only, so someone who lives here comes on their own and nothing else is asked:
+// ticking it takes them off any trip entered before.
+app.put('/api/registration/members/:memberId/lives-in-thailand', ...signedIn, childAccess('members', 'memberId'), asyncHandler(async (req, res) => {
+  const lives = req.body.livesInThailand
+  if (typeof lives !== 'boolean') throw new HttpError(400, 'Say whether this person lives in Thailand.')
+  const { kind } = (await query('SELECT kind FROM delegations WHERE id = $1', [req.delegationId])).rows[0]
+  if (kind === 'country') throw new HttpError(400, 'Only jury members, their observers and volunteers are asked this.')
+  await requireTravelOpen(req)
+  const { member, removedTrips } = await withTransaction(async (client) => {
+    const saved = (await client.query('UPDATE members SET lives_in_thailand = $1, updated_at = now() WHERE id = $2 RETURNING *', [lives, req.params.memberId])).rows[0]
+    let removed = 0
+    if (lives) {
+      const trips = (await client.query('DELETE FROM travel_record_people WHERE member_id = $1 RETURNING travel_record_id', [req.params.memberId])).rows.map((t) => t.travel_record_id)
+      // A trip nobody is left on goes too; one their observer is on stays.
+      removed = (await client.query('DELETE FROM travel_records t WHERE t.id = ANY($1) AND NOT EXISTS (SELECT 1 FROM travel_record_people p WHERE p.travel_record_id = t.id)', [trips])).rowCount
+    }
+    await insertAudit(client, { actorAccountId: req.user.id, delegationId: req.delegationId, eventType: 'lives_in_thailand_saved', entityType: 'member', entityId: req.params.memberId, details: { livesInThailand: lives, removedTrips: removed } })
+    return { member: saved, removedTrips: removed }
+  })
+  await sendBadgesIfSettled(req.delegationId).catch((e) => console.error(e.message))
+  res.json({ member: camelizeRow(filterMember(member, req.user.role)), removedTrips })
 }))
 
 // The proof of payment is one or more files: each upload adds to it (the bank's confirmation for each transfer, say)
@@ -1618,15 +1698,18 @@ app.get('/api/registration/attachments/:attachmentId', ...signedIn, asyncHandler
   ;(await readUpload(attachment.stored_path)).on('error', (e) => { console.error(e.message); res.destroy() }).pipe(res)
 }))
 
-/** Server-side check of what still blocks submission. */
-async function missingForSubmission(delegationId) {
+/**
+ * Server-side check of what still blocks submission. `strict` also counts a volunteer who has not said how they travel
+ * (that they live in Thailand, or their flights), for the organisers' list; the portal asks it before submitting.
+ */
+async function missingForSubmission(delegationId, { strict = false } = {}) {
   const d = (await query('SELECT * FROM delegations WHERE id = $1', [delegationId])).rows[0]
   const country = d.kind === 'country'
   const settings = await loadSettings(requireDb())
   const missing = []
   // Teams, People and Travel count as done once everything in them is filled in, which the checks below look at, so
   // pressing Continue on them is not needed (review of 27 Nov 2026). The first step and the review are still saved.
-  const steps = country ? [['setup', 'Team and observers'], ['welfare', 'Review and requests']] : [['setup', 'Name and room'], ['welfare', 'Review and requests']]
+  const steps = country ? [['setup', 'Team and observers'], ['welfare', 'Review and requests']] : [['setup', 'Room'], ['welfare', 'Review and requests']]
   for (const [step, label] of steps) {
     if (!d.completed_steps.includes(step)) missing.push(`Finish “${label}”`)
   }
@@ -1657,11 +1740,11 @@ async function missingForSubmission(delegationId) {
       const n = members.rows.filter((m) => m.role === 'contestant' && m.team_id === team.id).length
       if (n !== 4) missing.push(`${team.name}: ${n} of 4 contestants in People`)
     }
-  } else if (!members.rows.some((m) => m.role === d.kind)) missing.push('Your details: enter your name in the first step')
+  } else if (!members.rows.some((m) => m.role === d.kind)) missing.push('Your details: not filled in yet')
   const observers = members.rows.filter((m) => m.role === 'observer').length
-  if (observers !== d.number_of_observers) missing.push(`Observers: ${d.number_of_observers} in ${country ? 'Team and observers' : 'the first step'}, ${observers} in People`)
+  if (observers !== d.number_of_observers) missing.push(country ? `Observers: ${d.number_of_observers} in Team and observers, ${observers} in People` : `Your details: ${observers < d.number_of_observers ? 'the observer’s details are not filled in yet' : 'an observer more than was chosen'}`)
   // Everyone is on an arrival and a departure, those who make their own way too (meeting of 24 Nov 2026).
-  if (members.rows.length) for (const gap of await missingTravel(delegationId)) missing.push(`Travel: ${gap}`)
+  if (members.rows.length) for (const gap of await missingTravel(delegationId, { strict })) missing.push(`Travel: ${gap}`)
   // Consent forms (meeting of 24 Nov 2026): the signed forms uploaded, and a tick for each person.
   const unanswered = members.rows.filter((m) => m.photo_consent === null || m.photo_consent === undefined)
   if (unanswered.length) missing.push(`Consent forms: tick whether ${unanswered.map((m) => m.display_name).join(', ')} ${unanswered.length === 1 ? 'consents' : 'consent'}`)
@@ -1677,7 +1760,7 @@ app.get('/api/admin/incomplete', ...signedIn, requireRole('registration_admin', 
   const drafts = (await query(`SELECT id FROM delegations WHERE registration_status = 'draft' ORDER BY kind, country_territory`)).rows
   const rows = []
   for (const { id } of drafts) {
-    const { delegation: d, missing } = await missingForSubmission(id)
+    const { delegation: d, missing } = await missingForSubmission(id, { strict: true })
     const lastEmail = (await query(`SELECT purpose, created_at FROM email_deliveries WHERE delegation_id = $1 AND purpose LIKE 'reminder_%' ORDER BY created_at DESC LIMIT 1`, [id])).rows[0]
     rows.push({
       id, countryTerritory: d.country_territory, kind: d.kind, name: d.national_representative_name, email: d.team_leader_email, paymentStatus: d.payment_status,
