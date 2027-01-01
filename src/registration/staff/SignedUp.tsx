@@ -37,8 +37,8 @@ function EmailLink({ email }: { email: string }) {
 
 /** Without the year, which is always the Olympiad's, and with the airport's code ("Suvarnabhumi Airport (BKK)") rather
  *  than its name: so the whole table fits on a small laptop, its buttons too. */
-function TripCell({ trip }: { trip: Trip }) {
-  if (!trip?.date) return <span className="reg-muted">Not entered yet</span>
+function TripCell({ trip, none }: { trip: Trip; none: string }) {
+  if (!trip?.date) return <span className="reg-muted">{none}</span>
   const airport = trip.airport?.match(/\(([A-Z]{3})\)/)?.[1] ?? trip.airport
   const how = [trip.flight, airport].filter(Boolean).join(', ') || (trip.transport === 'own' ? 'Own way' : '')
   return <>{day(trip.date).replace(/ \d{4}$/, '')}{trip.time && `, ${trip.time}`}{how && <small>{how}</small>}</>
@@ -85,6 +85,8 @@ export default function SignedUp({ kind, onWebsite }: { kind: 'jury' | 'voluntee
             // An observer chosen in Name and room but not named yet still has a row.
             const waiting = Array.from({ length: Math.max(0, member.observersChosen - member.observers.length) }, (_, i): Person => ({ id: `${member.id}-${i}`, name: null, officialName: null, email: null, phone: null, arrival: null, departure: null }))
             const people: Person[] = [member, ...member.observers, ...waiting]
+            // As on the Statistics page: a volunteer who submitted without any trip lives in or near Bangkok.
+            const noTrip = kind === 'volunteers' && member.registrationStatus !== 'draft' && !member.arrival && !member.departure ? 'Not needed' : 'Not entered yet'
             return people.map((p, i) => (
               <tr key={p.id}>
                 <th scope="row"><div className={i === 0 ? 'reg-person-name' : undefined}>
@@ -95,8 +97,8 @@ export default function SignedUp({ kind, onWebsite }: { kind: 'jury' | 'voluntee
                 </div></th>
                 <td className="reg-contact">{p.phone ? <a href={`https://wa.me/${p.phone.replace(/\D/g, '')}`} target="_blank" rel="noreferrer">{p.phone}</a> : <span className="reg-muted">No phone yet</span>}
                   {p.email && <small><EmailLink email={p.email} /></small>}</td>
-                <td><TripCell trip={p.arrival} /></td>
-                <td><TripCell trip={p.departure} /></td>
+                <td><TripCell trip={p.arrival} none={noTrip} /></td>
+                <td><TripCell trip={p.departure} none={noTrip} /></td>
                 {i === 0 && <td rowSpan={people.length}>{human(member.registrationStatus)}{member.submittedAt && <small>{day(member.submittedAt)}</small>}</td>}
                 {i === 0 && <td rowSpan={people.length}><PhotoCell person={member} page={page} onWebsite={onWebsite} /></td>}
               </tr>
