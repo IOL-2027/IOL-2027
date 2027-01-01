@@ -33,6 +33,7 @@ import { registerAdminRoutes } from './admin.js'
 import { registerBadgeRoutes } from './badge-admin.js'
 import { registerContentRoutes, registerPublicContentRoutes } from './content.js'
 import { registerJobRoutes } from './jobs.js'
+import { registerPeopleRoutes, registerPublicPeopleRoutes } from './people-pages.js'
 import { registerVolunteerRoutes } from './volunteers.js'
 
 const port = Number(process.env.PORT || process.env.API_PORT || 4000)
@@ -49,8 +50,9 @@ app.use(express.json({ limit: '1mb' }))
 app.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next() })
 // Scheduled work signs in with a Google token, not a session (jobs.js).
 registerJobRoutes(app, { missingForSubmission })
-// The website's slides and gallery: public, cached, and never with a session cookie (content.js).
+// The website's slides, gallery, and Jury and Volunteers pages: public, cached, and never with a session cookie.
 registerPublicContentRoutes(app)
+registerPublicPeopleRoutes(app)
 app.use(sessionMiddleware(requireDb))
 app.use(requireRequestHeader)
 
@@ -1176,8 +1178,9 @@ app.post('/api/registration/members/:memberId/photo', ...signedIn, childAccess('
   await requireBeforePeopleDeadline(req)
   checkFiles([req.file], 'JPG or PNG photo')
   const storedPath = await saveUpload(`${req.delegationId}/photo-${req.params.memberId}-${crypto.randomUUID()}${req.file.mimetype === 'image/png' ? '.png' : '.jpg'}`, req.file)
+  let replaced = []
   const attachment = await withTransaction(async (client) => {
-    await client.query(`DELETE FROM attachments WHERE member_id = $1 AND kind = 'photo'`, [req.params.memberId])
+    replaced = (await client.query(`DELETE FROM attachments WHERE member_id = $1 AND kind = 'photo' RETURNING stored_path`, [req.params.memberId])).rows
     const row = (await client.query(
       `INSERT INTO attachments (delegation_id, member_id, kind, original_filename, stored_path, mime_type, size_bytes, uploaded_by_account_id)
        VALUES ($1, $2, 'photo', $3, $4, $5, $6, $7)
@@ -1187,6 +1190,8 @@ app.post('/api/registration/members/:memberId/photo', ...signedIn, childAccess('
     await insertAudit(client, { actorAccountId: req.user.id, delegationId: req.delegationId, eventType: 'photo_uploaded', entityType: 'member', entityId: req.params.memberId })
     return row
   })
+  // The photo they no longer want kept goes for good. One already on the website is a copy of its own (people-pages.js).
+  for (const old of replaced) await removeUpload(old.stored_path).catch((error) => console.error('old photo not removed', error.message))
   res.status(201).json({ attachment: camelizeRow(attachment) })
 }))
 
@@ -1836,6 +1841,7 @@ app.post('/api/registration/check-in/scan', ...signedIn, requireRole('checkin_st
 registerAdminRoutes(app, { signedIn })
 registerBadgeRoutes(app, { signedIn })
 registerContentRoutes(app, { signedIn })
+registerPeopleRoutes(app, { signedIn })
 registerVolunteerRoutes(app, { signedIn })
 
 app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Not found.')))

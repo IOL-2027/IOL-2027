@@ -1251,6 +1251,53 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
   .reg-content-slides > li > img { width: 100%; }
   .reg-content-actions { grid-column: 1; }
 }
+/* The website's Jury and Volunteers pages, and the photos in the lists of those who signed up (1 Jan 2027). Photos keep
+   the 4:5 shape people upload them in. */
+.reg-person-photo { flex: none; display: grid; place-items: center; width: 48px; height: 60px; object-fit: cover; border-radius: var(--reg-radius-xs); background: var(--reg-tint-strong); color: var(--reg-plum-text); font-size: var(--reg-fs-md); font-weight: 700; }
+.reg-person-photo.is-large { width: 160px; height: 200px; border-radius: var(--reg-radius); font-size: var(--reg-fs-sm); font-weight: 600; color: var(--reg-muted); }
+.reg-person-name { display: flex; align-items: flex-start; gap: 12px; }
+.reg-photo-cell { display: grid; justify-items: start; gap: 6px; min-width: 176px; }
+.reg-photo-cell .reg-btn-link { min-height: 32px; font-size: var(--reg-fs-sm); }
+.reg-people-ready { margin: 0 0 24px; padding: 20px 24px; border-radius: var(--reg-radius); background: var(--reg-tint); }
+.reg-people-ready h3 { margin: 0; font-size: var(--reg-fs-lg); }
+.reg-people-ready ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px 24px; margin: 16px 0; padding: 0; list-style: none; }
+.reg-people-ready li { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.reg-people-ready li strong { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.reg-people-ready li .reg-btn { flex: none; }
+.reg-people-ready > :last-child { margin-bottom: 0; }
+.reg-status-line:not(:empty) + .reg-people-ready { margin-top: 12px; }
+.reg-people-ready > .reg-btn + .reg-hint { margin-top: 12px; }
+.reg-content-people > li { grid-template-columns: 96px minmax(0, 1fr); }
+.reg-content-people > li > .reg-person-photo { width: 96px; height: 120px; aspect-ratio: auto; grid-row: span 2; border-radius: var(--reg-radius); font-size: var(--reg-fs-xl); }
+.reg-content-people > li.is-hidden > .reg-person-photo { opacity: .45; }
+.reg-content-slide-text .reg-people-about { white-space: pre-line; color: var(--reg-muted); }
+.reg-content-slide-text .reg-people-blocked { color: var(--reg-attn-text); font-weight: 600; }
+.reg-people-form-note { margin: 0 0 20px; max-width: 70ch; }
+.reg-people-photo { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 20px 24px; margin-top: 24px; }
+.reg-people-photo .reg-content-picture-actions { margin-top: 12px; }
+.reg-page-text { max-width: 76ch; }
+.reg-page-text h3 { margin: 24px 0 8px; font-size: var(--reg-fs-lg); }
+.reg-page-text p, .reg-page-text li { font-size: var(--reg-fs-md); line-height: 1.6; overflow-wrap: anywhere; }
+.reg-page-text p { margin: 0 0 12px; }
+.reg-page-text ul { margin: 0 0 12px; padding-left: 20px; }
+.reg-page-text a { color: var(--plum); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.reg-page-text-form > .reg-hint { margin: 24px 0 0; max-width: 80ch; }
+.reg-page-section { min-width: 0; margin: 20px 0 0; padding: 20px; border: 1px solid var(--reg-border); border-radius: var(--reg-radius); }
+.reg-page-section > legend { padding: 0 8px; margin-left: -8px; font-size: var(--reg-fs-sm); font-weight: 700; }
+.reg-page-section > .reg-field + .reg-field, .reg-page-section > .reg-grid { margin-top: 20px; }
+.reg-page-section > .reg-content-actions { margin-top: 20px; }
+.reg-page-add { margin-top: 20px; }
+@media (max-width: 640px) {
+  .reg-people-ready { padding: 16px; }
+  .reg-people-ready ul { grid-template-columns: minmax(0, 1fr); }
+  .reg-people-ready li { flex-wrap: wrap; }
+  .reg-people-ready li strong { flex-basis: 150px; }
+  .reg-content-people > li { grid-template-columns: 72px minmax(0, 1fr); }
+  .reg-content-people > li > .reg-person-photo { width: 72px; height: 90px; grid-row: auto; }
+  .reg-content-people .reg-content-actions { grid-column: 1 / -1; }
+  .reg-people-photo { grid-template-columns: minmax(0, 1fr); }
+  .reg-page-section { padding: 16px; }
+}
 /* Deadlines stand out a little more (meeting of 1 Dec 2026): the dates in the step list, under each step's heading,
    in "How registration works" and in the key dates at the foot of the home page. Still dates, not days left. */
 .reg-rail-text .reg-rail-deadline { display: flex; align-items: flex-start; gap: 4px; color: var(--reg-muted); font-weight: 400; }
@@ -1416,6 +1463,7 @@ textarea.reg-control { min-height: 96px; resize: vertical; }
 /* The Jury coordinator's Contest page (IOL Board, 21 Dec 2026): contestants and their languages, one per line, with any
    accessibility requirement in the attention colour so it stands out in a long table. */
 /* The Jury page's phones (WhatsApp) and emails, underlined as links. */
+.reg-contact { min-width: 184px; }
 .reg-contact a { text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
 .reg-about { max-width: 46ch; }
 .reg-about summary { cursor: pointer; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }

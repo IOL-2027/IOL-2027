@@ -15,6 +15,7 @@ import {
 const exampleFees = (fees) => calculateFees(fees, { numberOfTeams: 2, numberOfObservers: 1, category: 'accredited', singleRooms: 1 })
 import { invoicePdf } from './invoice-pdf.js'
 import { codesPdf } from './codes-pdf.js'
+import { photoDownloads, websiteEntries } from './people-pages.js'
 import { issuePasswordCode } from './codes.js'
 import {
   asyncHandler, camelizeRow, camelizeRows, insertAudit, isEmail, missingMemberDetails, optionalString, query,
@@ -133,17 +134,23 @@ async function contestRows() {
   })))
 }
 
+/** The website page each kind of registration appears on. */
+const PEOPLE_PAGE = { jury: 'jury', volunteer: 'volunteers' }
+
 /**
- * The jury, for the Jury coordinator (meeting of 22 Dec 2026): each jury member who has signed up and the observer they
- * bring, with how to reach them (the user, 22 Dec 2026: email, WhatsApp phone, arrival and departure). No passports,
- * dates of birth, food or health notes, or payments.
+ * The jury (meeting of 22 Dec 2026), and since 1 Jan 2027 the volunteers in the same way: each one who has signed up and,
+ * for the jury, the observer they bring, with how to reach them (the user, 22 Dec 2026: email, WhatsApp phone, arrival and
+ * departure), whether their photo is in, their consent answer, and whether they are on the website. No passports, dates
+ * of birth, food or health notes, or payments.
  */
-async function juryOverview() {
-  const [delegations, people, trips] = await Promise.all([
-    query(`SELECT id, national_representative_name, team_leader_email, registration_status, submitted_at, number_of_observers FROM delegations WHERE kind = 'jury' AND registration_status <> 'cancelled' ORDER BY national_representative_name NULLS LAST, created_at`),
-    query(`SELECT m.id, m.delegation_id, m.role, m.display_name, m.official_name, m.mobile_whatsapp FROM members m JOIN delegations d ON d.id = m.delegation_id WHERE d.kind = 'jury' AND m.role IN ('jury', 'observer') ORDER BY m.created_at`),
+async function signedUp(kind) {
+  const [delegations, people, trips, onWebsite] = await Promise.all([
+    query(`SELECT id, national_representative_name, team_leader_email, registration_status, submitted_at, number_of_observers FROM delegations WHERE kind = $1 AND registration_status <> 'cancelled' ORDER BY national_representative_name NULLS LAST, created_at`, [kind]),
+    query(`SELECT m.id, m.delegation_id, m.role, m.display_name, m.official_name, m.mobile_whatsapp, m.photo_consent, EXISTS (SELECT 1 FROM attachments a WHERE a.member_id = m.id AND a.kind = 'photo') AS has_photo
+           FROM members m JOIN delegations d ON d.id = m.delegation_id WHERE d.kind = $1 AND m.role IN ($1, 'observer') ORDER BY m.created_at`, [kind]),
     query(`SELECT trp.member_id, tr.direction, tr.local_date, tr.local_time, tr.flight_service_number, tr.travel_point, tr.transport
-           FROM travel_records tr JOIN travel_record_people trp ON trp.travel_record_id = tr.id JOIN delegations d ON d.id = tr.delegation_id WHERE d.kind = 'jury'`),
+           FROM travel_records tr JOIN travel_record_people trp ON trp.travel_record_id = tr.id JOIN delegations d ON d.id = tr.delegation_id WHERE d.kind = $1`, [kind]),
+    websiteEntries(PEOPLE_PAGE[kind]),
   ])
   const trip = (id, direction) => {
     const t = trips.rows.find((x) => x.member_id === id && x.direction === direction)
@@ -151,7 +158,7 @@ async function juryOverview() {
   }
   return delegations.rows.map((d) => {
     const mine = people.rows.filter((m) => m.delegation_id === d.id)
-    const self = mine.find((m) => m.role === 'jury')
+    const self = mine.find((m) => m.role === kind)
     const person = (m, name, email) => ({
       name, officialName: m?.official_name || null, email, phone: formatPhone(m?.mobile_whatsapp),
       arrival: m ? trip(m.id, 'arrival') : null, departure: m ? trip(m.id, 'departure') : null,
@@ -159,6 +166,8 @@ async function juryOverview() {
     return {
       id: d.id, ...person(self, self?.display_name || d.national_representative_name || null, d.team_leader_email),
       registrationStatus: d.registration_status, submittedAt: d.submitted_at, observersChosen: d.number_of_observers ?? 0,
+      // For the website's Jury and Volunteers pages: consent is true, false, or null until they answer.
+      memberId: self?.id ?? null, hasPhoto: Boolean(self?.has_photo), consent: self?.photo_consent ?? null, website: onWebsite.get(self?.id) ?? null,
       observers: mine.filter((m) => m.role === 'observer').map((m) => ({ id: m.id, ...person(m, m.display_name, null) })),
     }
   })
@@ -235,7 +244,14 @@ export function registerAdminRoutes(app, { signedIn }) {
 
   // The jury and their observers, in a tab of their own beside the Contest page.
   app.get('/api/admin/jury', ...signedIn, requireRole('jury_coordinator', 'registration_admin'), asyncHandler(async (_req, res) => {
-    res.json({ jury: await juryOverview() })
+    const [jury, photos] = await Promise.all([signedUp('jury'), photoDownloads('jury')])
+    res.json({ jury, photos })
+  }))
+
+  // The volunteers who have signed up with their code, as opposed to those who applied on the website (volunteers.js).
+  app.get('/api/admin/volunteers', ...signedIn, requireRole('registration_admin'), asyncHandler(async (_req, res) => {
+    const [volunteers, photos] = await Promise.all([signedUp('volunteer'), photoDownloads('volunteers')])
+    res.json({ volunteers, photos })
   }))
 
   app.get('/api/admin/delegations', ...signedIn, requireRole('registration_admin', 'finance_admin', 'welfare_staff'), asyncHandler(async (_req, res) => {
@@ -633,7 +649,7 @@ export function registerAdminRoutes(app, { signedIn }) {
       columns: [['name', 'Name'], ['role', 'Role'], ['with', 'Comes with'], ['official_name', 'Official name'], ['email', 'Email'], ['phone', 'Phone (WhatsApp)'],
         ['arrival_date', 'Arrival date'], ['arrival_time', 'Arrival time'], ['arrival_flight', 'Arrival flight'], ['departure_date', 'Departure date'],
         ['departure_time', 'Departure time'], ['departure_flight', 'Departure flight'], ['registration_status', 'Registration']],
-      rows: async () => (await juryOverview()).flatMap((j) => {
+      rows: async () => (await signedUp('jury')).flatMap((j) => {
         const row = (p, role, withName) => ({
           name: p.name ?? '', role, with: withName, official_name: p.officialName ?? '', email: p.email ?? '', phone: p.phone ?? '', registration_status: j.registrationStatus,
           arrival_date: p.arrival?.date ?? '', arrival_time: p.arrival?.time ?? '', arrival_flight: p.arrival?.flight ?? '',
