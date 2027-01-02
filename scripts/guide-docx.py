@@ -1,11 +1,12 @@
-"""Builds a guide as a Word document, from the same text and pictures as its page under /docs (src/guides/<guide>.md).
+"""Builds a guide as a PDF, and as the Word document it is made from, with the same text and pictures as its page under
+/docs (src/guides/<guide>.md).
 
     python scripts/guide-docx.py national-representatives IOL2027-national-representative-guide.docx --pdf
 
 Needs Node 24, python-docx and Pillow. With Word on Windows (and pywin32) it also works out the page numbers of the
 contents, fixes where each page starts (so that Google Docs shows the same pages) and makes a picture a little smaller
-where that fills a page which would stay half empty; --pdf then saves a PDF beside the document, to check how every page
-looks. Without Word, the page numbers are worked out when someone opens the document in Word.
+where that fills a page which would stay half empty; --pdf then saves the finished PDF beside the document, the file to hand
+out. Without Word there is no PDF, and the page numbers are worked out when someone opens the document in Word.
 """
 import argparse
 import datetime
@@ -526,7 +527,7 @@ def main():
     options = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     options.add_argument('guide', help='the name of a file in src/guides, without .md')
     options.add_argument('document', type=Path, help='where to save the Word document')
-    options.add_argument('--pdf', action='store_true', help='also save a PDF beside it (needs Word)')
+    options.add_argument('--pdf', action='store_true', help='also save the finished PDF beside it (needs Word)')
     chosen = options.parse_args()
     target = chosen.document.resolve()
     read = subprocess.run(['node', '--no-warnings', '--input-type=module', '-e', READ, '--', f'src/guides/{chosen.guide}.md'],
@@ -552,7 +553,8 @@ def main():
 
         def check(document):
             if chosen.pdf:
-                document.ExportAsFixedFormat(str(target.with_suffix('.pdf')), 17)
+                # With its title, its sections as bookmarks, and tags for screen readers; Word leaves these out unless asked.
+                document.ExportAsFixedFormat(str(target.with_suffix('.pdf')), 17, IncludeDocProps=True, CreateBookmarks=1, DocStructureTags=True)
             shown = [document.InlineShapes(number).Title for number in range(1, document.InlineShapes.Count + 1)]
             divided = [name for name in shown if name and len(set(word.ends(document, name))) > 1]
             return document.ComputeStatistics(2), word.pages(document) == pages, divided
