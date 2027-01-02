@@ -94,7 +94,7 @@ Everyone signs in at https://iol2027.ioling.org/portal, and the role decides wha
 1. Choose a password of at least 12 characters that no other account uses.
 2. With the database proxy running (`server/README.md`): `NEW_PASSWORD=... DATABASE_URL=... npm run staff:password -- finance`. The account is signed out on every device.
 3. Read `iol2027-staff-passwords` (its keys are the longer names, such as `finance@iol2027.web.app`), change that line and save the JSON as a new version: `gcloud secrets versions add iol2027-staff-passwords --data-file=- --project=iol2027`.
-4. Correct the password in that team's manual, in both the Thai and the English part, and give the team the new file.
+4. Correct the password in the Word original of that team's manual, in both the Thai and the English part, save it as a PDF and give the team the new file.
 
 **Do not run `db:seed-test` against the shared database.** It would delete the registrations made with test codes and set every staff account back to one shared password.
 

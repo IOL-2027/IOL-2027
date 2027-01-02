@@ -88,7 +88,7 @@ development  ──merge──▶  prelaunch  ──PR──▶  main (public si
 
 The pages under `/docs` are written in `src/guides/*.md`; `src/guides/parse.ts` explains the few marks they use. To change a text, edit the file and deploy. Every button name in bold is the name in the portal, so change it in the guide too when a button or a date changes.
 
-The Word versions are built from the same files:
+The PDF guides, for sending as attachments, are built from the same files:
 
 ```bash
 python scripts/guide-docx.py national-representatives IOL2027-national-representative-guide.docx --pdf
@@ -96,7 +96,7 @@ python scripts/guide-docx.py jury IOL2027-jury-guide.docx --pdf
 python scripts/guide-docx.py volunteers IOL2027-volunteer-guide.docx --pdf
 ```
 
-It needs `python-docx` and Pillow, and Word on Windows (with `pywin32`) to work out the page numbers; look through the PDF before sending the document. Word documents and PDFs are not committed.
+Each command saves the PDF and the Word document it is made from; hand out the PDF. It needs `python-docx` and Pillow, and Word on Windows (with `pywin32`) for the page numbers and the PDF; look through the PDF before sending it. Word documents and PDFs are not committed.
 
 The pictures in `public/assets/guides` are screenshots of the portal with a made-up country, taken on a private copy of the database, never with real people's data: two pixels for each one shown, 814 wide for most pages, numbers in `#b5473c`. Save them as WebP (lossless with 256 colours is the smallest and sharpest) and write their sizes in `src/guides/pictures.json`. A few lines under each picture say what the numbers point at.
 
